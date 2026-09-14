@@ -262,7 +262,11 @@ def main() -> NoReturn:
   config_realtime_process([0, 1, 2, 3], 5)
 
   pm = messaging.PubMaster(['liveCalibration'])
-  sm = messaging.SubMaster(['cameraOdometry', 'carState'], poll='cameraOdometry')
+  # carState is published at 100 Hz but this loop is driven by 20 Hz cameraOdometry.
+  # Its sampled alive/frequency checks can transiently fail even while the latest
+  # CAN-valid carState is healthy, which falsely invalidates liveCalibration.
+  # Keep carState.valid in all_checks so real CAN errors still propagate.
+  sm = messaging.SubMaster(['cameraOdometry', 'carState'], poll='cameraOdometry', ignore_alive=['carState'])
 
   params_reader = Params()
   CP = messaging.log_from_bytes(params_reader.get("CarParams", block=True), car.CarParams)

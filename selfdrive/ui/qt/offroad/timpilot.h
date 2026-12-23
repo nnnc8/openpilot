@@ -29,7 +29,7 @@ private:
   void processFinished(int exit_code, QProcess::ExitStatus exit_status);
   void processError(QProcess::ProcessError error);
   void writeLog(const QByteArray &output);
-  QString speedText() const;
+  QStringList speedText() const;
   QString errorText() const;
   QString openpilotRoot() const;
   QString cacheRoot() const;

@@ -122,10 +122,11 @@ void DrivingModelSelectorControl::selectModel() {
 }
 
 // The dialog scrolls, so nothing of a long error gets cut off
-static QString resultText(const QString &title, const QString &text, const QStringList &details = {}) {
-  QString html = QString("<p style='font-size: 60px;'>%1</p><p style='font-size: 48px;'>%2</p>").arg(title.toHtmlEscaped(), text.toHtmlEscaped());
+static QString resultText(const QString &title, const QStringList &text, const QStringList &details = {}) {
+  auto paragraph = [](const QStringList &lines) { return lines.join('\n').toHtmlEscaped().replace('\n', "<br>"); };
+  QString html = QString("<p style='font-size: 60px;'>%1</p><p style='font-size: 48px;'>%2</p>").arg(paragraph({title}), paragraph(text));
   if (!details.isEmpty()) {
-    html += tesla_theme::css("<p style='font-size: 36px; color: @muted;'>%1</p>").arg(details.join('\n').toHtmlEscaped().replace('\n', "<br>"));
+    html += tesla_theme::css("<p style='font-size: 36px; color: @muted;'>%1</p>").arg(paragraph(details));
   }
   return html;
 }
@@ -245,12 +246,15 @@ void DrivingModelSelectorControl::handleProgressLine(const QByteArray &line) {
   }
 }
 
-QString DrivingModelSelectorControl::speedText() const {
-  if (install_speed.size() != 2) {
-    return "";
+QStringList DrivingModelSelectorControl::speedText() const {
+  QStringList text;
+  if (install_speed.size() == 2) {
+    if (install_speed[0].toDouble() > install_speed[1].toDouble()) {
+      text << tr("Too slow, don't drive with this model.");
+    }
+    text << tr("One frame takes %1 ms on this device, the limit is %2 ms.").arg(install_speed[0], install_speed[1]);
   }
-  const QString text = tr("One frame takes %1 ms on this device, the limit is %2 ms.").arg(install_speed[0], install_speed[1]);
-  return install_speed[0].toDouble() > install_speed[1].toDouble() ? tr("Too slow, don't drive with this model.") + " " + text : text;
+  return text;
 }
 
 QString DrivingModelSelectorControl::errorText() const {
@@ -379,7 +383,7 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
       setValue(tr("Failed"));
       const QString version = QString::fromStdString(params.get("GitBranch") + " " + params.get("GitCommit").substr(0, 7));
       ConfirmationDialog::rich(resultText(tr("%1 could not be installed").arg(pending_model_name),
-                                          errorText() + " " + tr("The model that you were using is still selected."),
+                                          {errorText(), tr("The model that you were using is still selected.")},
                                           QStringList{version} + error_lines), this);
     }
   }

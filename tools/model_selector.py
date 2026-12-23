@@ -52,7 +52,7 @@ CACHE_MAX_BYTES = 1024 * 1024 * 1024
 CACHE_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 DOWNLOAD_ATTEMPTS = 4
 MODEL_MAX_MS = 40.  # highest average that openpilot's own device test accepts (selfdrive/test/test_onroad.py)
-SHOWN_ERROR_LINES = 10
+SHOWN_ERROR_LINES = 7  # as many as fit in the dialog, so that one photo shows all of it
 OUT_OF_MEMORY = ("MemoryError", "Cannot allocate memory", "out of memory")
 
 

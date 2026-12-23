@@ -151,6 +151,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     steeringModelLost @112;
     greenLight @113;
     steeringUnavailable @114;
+    steerTempUnavailableAlwaysOn @115;
   }
 }
 

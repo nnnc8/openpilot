@@ -87,7 +87,7 @@ static void update_state(UIState *s) {
   scene.alka_active = sm["topControlsState"].getTopControlsState().getAlkaActive();
   scene.selfdrive_lost = scene.started && sm.rcv_frame("selfdriveState") >= scene.started_frame &&
                          sm.frame - sm.rcv_frame("selfdriveState") > UI_FREQ;
-  scene.steering_paused = scene.started && sm["selfdriveState"].getSelfdriveState().getActive() &&
+  scene.steering_paused = scene.started && (sm["selfdriveState"].getSelfdriveState().getActive() || scene.alka_active) &&
                           sm.rcv_frame("carControl") >= scene.started_frame && !sm["carControl"].getCarControl().getLatActive() &&
                           sm["carState"].getCarState().getVEgo() > 1.;  // it never steers when nearly stopped
 

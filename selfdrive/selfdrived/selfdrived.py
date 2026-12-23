@@ -250,6 +250,10 @@ class SelfdriveD(CruiseHelper):
       self.events.add(EventName.steeringUnavailable if self.steering_taken_over else EventName.steeringModelLost)
       self.steering_taken_over |= CS.steeringPressed
 
+    # A temporary fault releases the wheel. openpilot's own soft disable alert says so, but only while it is active
+    if EventName.steerTempUnavailable in self.events.names and alka_available and not self.active:
+      self.events.add(EventName.steerTempUnavailableAlwaysOn)
+
     # Create events for temperature, disk space, and memory
     if self.sm['deviceState'].thermalStatus >= ThermalStatus.red:
       self.events.add(EventName.overheat)

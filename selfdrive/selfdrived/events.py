@@ -500,6 +500,15 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.LOW, VisualAlert.steerRequired, AudibleAlert.prompt, 1.8),
   },
 
+  # steerTempUnavailable while only the always-on steering is active
+  EventName.steerTempUnavailableAlwaysOn: {
+    ET.WARNING: Alert(
+      "方向盤暫時不受系統控制",
+      "",
+      AlertStatus.userPrompt, AlertSize.small,
+      Priority.LOW, VisualAlert.steerRequired, AudibleAlert.prompt, 1.8),
+  },
+
   EventName.preDriverDistracted: {
     ET.PERMANENT: Alert(
       "注意",

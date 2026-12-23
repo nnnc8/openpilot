@@ -22,7 +22,7 @@
           <button data-tab="trips">行程</button>
           <button data-tab="events">事件</button>
           <button data-tab="saved">已保存</button>
-          <button data-tab="merged" id="merged-tab" hidden>合成影片</button>
+          <button data-tab="made" id="made-tab" hidden>製作的影片</button>
         </div>
         <div id="toolbar" class="toolbar" hidden>
           <details class="muted">
@@ -73,7 +73,10 @@
             </div>
           </div>
         </div>
-        <input id="seek" type="range" min="0" step="1" aria-label="播放位置">
+        <div class="timeline">
+          <i id="clip-mark"></i>
+          <input id="seek" type="range" min="0" step="1" aria-label="播放位置">
+        </div>
 
         <div class="controls">
           <div>
@@ -99,9 +102,10 @@
               <button id="clip-end" class="outline">設為結尾</button>
             </div>
           </div>
-          <p class="file-name">檔名　<span id="clip-name"></span></p>
+          <p class="file-name">原始檔　<span id="clip-name"></span></p>
           <div class="actions">
-            <button id="download" class="primary">下載原畫質片段</button>
+            <button id="share" class="primary"></button>
+            <button id="download" class="outline"></button>
             <button id="save" class="outline"></button>
             <button id="merge" class="outline"></button>
             <button id="report" class="outline">回報這個時間點</button>

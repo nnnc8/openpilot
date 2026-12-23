@@ -29,6 +29,8 @@ function createTrackMap({onDrag, onDrop, onPick}) {
   let points = [];           // time, latitude, longitude
   let pixels = null;         // the same points at this zoom level, and how far each is along the track
   let time = 0;
+  let clip = [0, 0];         // the times of the part that is chosen
+  let clipLine = null;
   let distance = 0;          // of the handle along the track, while dragging
   let direction = 0;
   let dragging = false;
@@ -144,6 +146,11 @@ function createTrackMap({onDrag, onDrop, onPick}) {
     map.setZoomAround(isVisible() ? handle.getLatLng() : map.getCenter(), Math.round(map.getZoom()) + change);
   }
 
+  function renderClip() {
+    const [start, end] = clip;
+    clipLine.setLatLngs([placeAt(start), ...points.filter(([t]) => start < t && t < end).map(([, lat, lon]) => [lat, lon]), placeAt(end)]);
+  }
+
   function renderTrack(events) {
     const parts = [[]], gaps = [];
     points.forEach(([t, lat, lon], i) => {
@@ -155,6 +162,8 @@ function createTrackMap({onDrag, onDrop, onPick}) {
       parts.at(-1).push([lat, lon]);
     });
     const line = (coordinates, className) => L.polyline(coordinates, {className, interactive: false}).addTo(layers);
+    clipLine = line([], "map-clip");
+    renderClip();
     line([...parts, ...gaps], "map-outline");
     line(gaps, "map-gap");
     line(parts, "map-track");
@@ -236,6 +245,11 @@ function createTrackMap({onDrag, onDrop, onPick}) {
       handle.setLatLng(placeAt(time));
       renderTrack(events);
       renderButtons();
+    },
+
+    setClip(start, end) {
+      clip = [start, end];
+      if (points.length) renderClip();
     },
 
     // While playing, the map only follows as long as the user doesn't look at another part of it.

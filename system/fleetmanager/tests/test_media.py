@@ -125,8 +125,8 @@ def test_power_loss(video_route, log_root, damage, tmp_path):
   output = tmp_path / "trip.mp4"
   output.write_bytes(b"".join(fleet.stream_ffmpeg(media.build_trip_command(trip, "fcamera"))))
   assert frames(output).count("blue") == len(recorded["fcamera"])
-  queue = media.MergeQueue(lambda: True)
-  job = queue.add(trip, 0, trip["duration"])
+  queue = media.RenderQueue(lambda: True)
+  job = queue.add_merge(trip, 0, trip["duration"])
   assert queue.run_next() and queue.list()[0]["status"] == "done"
   colors = frames(queue.output_path(job["id"]))
   assert colors[:240] == ["red"] * 120 + ["green"] * 120 and colors.count("blue") == len(recorded["fcamera"])
@@ -181,14 +181,14 @@ def test_empty_clip_is_an_error(video_route, monkeypatch):
 
 def test_merge(video_route):
   may_encode = [False]
-  queue = media.MergeQueue(lambda: may_encode[0])
-  job = queue.add(library.get_trip(video_route), 4, 14)
-  assert queue.add(library.get_trip(video_route), 4, 14)["id"] == job["id"]
+  queue = media.RenderQueue(lambda: may_encode[0])
+  job = queue.add_merge(library.get_trip(video_route), 4, 14)
+  assert queue.add_merge(library.get_trip(video_route), 4, 14)["id"] == job["id"]
   assert not queue.run_next() and queue.list()[0]["status"] == "queued"
 
   # the queue survives a restart
   may_encode[0] = True
-  queue = media.MergeQueue(lambda: may_encode[0])
+  queue = media.RenderQueue(lambda: may_encode[0])
   assert queue.run_next()
   assert [(j["status"], j["progress"]) for j in queue.list()] == [("done", 1)]
   assert job["name"].endswith("_多鏡頭.mp4")
@@ -216,8 +216,8 @@ def test_merge_with_driver_camera(video_route, tmp_path):
 
 def test_interrupted_merge_continues_with_the_next_part(video_route, monkeypatch):
   may_encode = [True]
-  queue = media.MergeQueue(lambda: may_encode[0])
-  queue.add(library.get_trip(video_route), 4, 14)
+  queue = media.RenderQueue(lambda: may_encode[0])
+  queue.add_merge(library.get_trip(video_route), 4, 14)
   rendered = []
   run_ffmpeg = fleet.run_ffmpeg
 
@@ -239,15 +239,66 @@ def test_interrupted_merge_continues_with_the_next_part(video_route, monkeypatch
   may_encode[0] = True
   rendered.clear()
   monkeypatch.setattr(fleet, "run_ffmpeg", lambda command: rendered.append(command) or run_ffmpeg(command))
-  queue = media.MergeQueue(lambda: may_encode[0])
+  queue = media.RenderQueue(lambda: may_encode[0])
   queue.run_next()
   assert queue.list()[0]["status"] == "done"
   assert [fleet.is_encoding(command) for command in rendered] == [True, True, False]
 
 
+def test_share(video_route, monkeypatch):
+  monkeypatch.setattr(media, "SHARE_PART_SEC", 3)
+  trip = library.get_trip(video_route)
+  queue = media.RenderQueue(lambda: True)
+  job = queue.add_share(trip, "fcamera", 4, 14)
+  assert queue.add_share(trip, "fcamera", 4, 14)["id"] == job["id"] != queue.add_share(trip, "qcamera", 4, 14)["id"]
+  assert queue.run_next() and queue.run_next() and not queue.run_next()
+  for job in queue.list():
+    path = queue.output_path(job["id"])
+    assert (job["status"], job["progress"], job["bytes"]) == ("done", 1, os.path.getsize(path))
+    assert job["name"].endswith("_分享.mp4")
+    stream, = probe(path)["streams"]  # no sound
+    assert (stream["codec_name"], stream["pix_fmt"], stream["width"], stream["height"]) == ("h264", "yuv420p", 128, 80)
+    # it starts at a keyframe, and nothing is missing or twice where the parts come together
+    pixels = frames(path)
+    red = pixels.count("red")
+    assert 40 <= red <= 70 and pixels == ["red"] * red + ["green"] * 120 + ["blue"] * 40
+
+
+def test_share_is_not_too_long(video_route, monkeypatch):
+  monkeypatch.setattr(media, "SHARE_PART_SEC", 3)
+  monkeypatch.setattr(media, "MAX_SHARE_SEC", 10)
+  queue = media.RenderQueue(lambda: True)
+  job = queue.add_share(library.get_trip(video_route), "fcamera", 4, 14)
+  assert queue.run_next()
+  assert float(probe(queue.output_path(job["id"]))["format"]["duration"]) == pytest.approx(9.5, abs=0.06)
+
+
+def test_share_goes_before_a_merge(video_route, monkeypatch):
+  trip = library.get_trip(video_route)
+  queue = media.RenderQueue(lambda: True)
+  merge = queue.add_merge(trip, 0, 18)
+  rendered = []
+  run_ffmpeg = fleet.run_ffmpeg
+
+  def share_after_the_first_part(command):
+    if not rendered:
+      queue.add_share(trip, "qcamera", 1, 5)
+    rendered.append("xstack" in " ".join(command))
+    run_ffmpeg(command)
+
+  monkeypatch.setattr(fleet, "run_ffmpeg", share_after_the_first_part)
+  assert queue.run_next()
+  assert [(job["status"], job["progress"]) for job in queue.list()] == [("queued", 0.333), ("queued", 0)]
+  assert queue.run_next() and queue.run_next() and not queue.run_next()
+  assert {job["status"] for job in queue.list()} == {"done"}
+  # the merge didn't start over
+  assert rendered[0] and sum(rendered) == 3 and rendered[-3:] == [True, True, False]
+  assert len(frames(queue.output_path(merge["id"]))) == 360
+
+
 def test_failed_merge(video_route, log_root):
-  queue = media.MergeQueue(lambda: True)
-  queue.add(library.get_trip(video_route), 4, 14)
+  queue = media.RenderQueue(lambda: True)
+  queue.add_merge(library.get_trip(video_route), 4, 14)
   (log_root / f"{video_route}--1" / "ecamera.hevc").unlink()
   assert queue.run_next()
   assert queue.list()[0]["status"] == "failed"
@@ -256,7 +307,7 @@ def test_failed_merge(video_route, log_root):
 
 def test_old_merges_are_removed(log_root, monkeypatch):
   monkeypatch.setattr(media, "MERGED_MAX_BYTES", 25)
-  queue = media.MergeQueue(lambda: True)
+  queue = media.RenderQueue(lambda: True)
   for age, (name, size) in enumerate({"newest": 20, "older": 5, "oldest": 1}.items()):
     path = queue.output_path(name)
     os.makedirs(os.path.dirname(path), exist_ok=True)

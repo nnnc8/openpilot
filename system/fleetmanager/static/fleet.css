@@ -92,6 +92,8 @@ input {
   color: var(--muted-strong);
 }
 
+.brand-lockup img { justify-self: start; }
+
 .brand-lockup strong {
   display: block;
   font-size: 1.12rem;

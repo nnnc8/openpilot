@@ -37,7 +37,7 @@ $("export").onclick = () => run($("export"), async () => {
   const settings = await api("/api/settings");
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([JSON.stringify(settings, null, 2)], {type: "application/json"}));
-  link.download = `FRIDAY設定_${settings.created.slice(0, 10)}.json`;
+  link.download = `DSF設定_${settings.created.slice(0, 10)}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 });
@@ -49,11 +49,11 @@ $("file").onchange = () => run($("choose"), async () => {
   $("file").value = "";  // so the same file can be chosen again
   $("preview").hidden = true;
   if (!file) return;
-  if (file.size > 65536) throw new Error("這不是 FRIDAY 的設定檔");
+  if (file.size > 65536) throw new Error("這不是 DSF 的設定檔");
   try {
     backup = JSON.parse(await file.text());
   } catch {
-    throw new Error("這不是 FRIDAY 的設定檔");
+    throw new Error("這不是 DSF 的設定檔");
   }
 
   const {changes, unknown} = await post("/api/settings/preview");

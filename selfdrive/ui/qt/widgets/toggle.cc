@@ -27,7 +27,7 @@ void Toggle::paintEvent(QPaintEvent *e) {
   p.setPen(Qt::NoPen);
   p.setRenderHint(QPainter::Antialiasing, true);
 
-  // the track changes color as the knob passes
+  // the track and the knob change color as the knob passes
   const double progress = double(_x_circle - _radius) / (width() - 2 * _radius);
   QColor on_color = green;
   on_color.setAlphaF(std::clamp(progress, 0.0, 1.0));
@@ -39,6 +39,10 @@ void Toggle::paintEvent(QPaintEvent *e) {
 
   const int knob = _height_rect / 2 - 8;
   p.setBrush(circleColor);
+  p.drawEllipse(QPointF(_x_circle, _y_circle), knob, knob);
+  QColor knob_on_color = tesla_theme::on_accent();
+  knob_on_color.setAlphaF(on_color.alphaF());
+  p.setBrush(knob_on_color);
   p.drawEllipse(QPointF(_x_circle, _y_circle), knob, knob);
 }
 
@@ -81,9 +85,9 @@ void Toggle::setEnabled(bool value) {
   enabled = value;
   if (value) {
     circleColor = tesla_theme::text();
-    green = tesla_theme::blue();
+    green = tesla_theme::accent();
   } else {
     circleColor = tesla_theme::text_disabled();
-    green = tesla_theme::blue_dark(110);
+    green = tesla_theme::text_disabled();
   }
 }

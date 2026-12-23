@@ -93,8 +93,8 @@ TogglesPanel::TogglesPanel(SettingsWindow *parent) : ListWidget(parent) {
   // accel controller
   std::vector<QString> accel_personality_texts{tr("Sport"), tr("Normal"), tr("Eco"), tr("Stock")};
   accel_personality_setting = new ButtonParamControl("AccelPersonality", tr("Acceleration Personality"),
-                                          tr("Normal is recommended. In sport mode, FRIDAY will provide aggressive acceleration for a dynamic driving experience. "
-                                             "In eco mode, FRIDAY will apply smoother and more relaxed acceleration. On supported cars, you can cycle through these "
+                                          tr("Normal is recommended. In sport mode, DSF will provide aggressive acceleration for a dynamic driving experience. "
+                                             "In eco mode, DSF will apply smoother and more relaxed acceleration. On supported cars, you can cycle through these "
                                              "acceleration personality within Onroad Settings on the driving screen."),
                                           "../assets/icons/friday_accel.svg",
                                           accel_personality_texts);
@@ -560,7 +560,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
     {tr("Software"), "../assets/icons/friday_nav_software.svg", new SoftwarePanel(this)},
     {tr("Journey Board"), "../assets/icons/friday_nav_achievements.svg", new JourneyBoardPanel(this)},
     {tr("Developer"), "../assets/icons/friday_nav_developer.svg", new DeveloperPanel(this)},
-    {tr("FRIDAY"), "../assets/icons/friday_logo.png", new TimpilotPanel(this)},
+    {tr("DSF"), "../assets/icons/dsf_logo.svg", new TimpilotPanel(this)},
   };
 
   nav_btns = new QButtonGroup(this);

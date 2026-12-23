@@ -42,6 +42,7 @@ signals:
 private:
   void showEvent(QShowEvent *event) override;
   void hideEvent(QHideEvent *event) override;
+  void paintEvent(QPaintEvent *event) override;
   void refresh();
   void refreshTrip();
   QWidget *createSummary();
@@ -51,6 +52,7 @@ private:
   QTimer* timer;
   ElidedLabel* version;
   QStackedLayout* center_layout;
+  QPixmap background_img;
   UpdateAlert *update_widget;
   OffroadAlert* alerts_widget;
   QPushButton* alert_notif;

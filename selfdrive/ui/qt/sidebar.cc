@@ -38,7 +38,7 @@ void Sidebar::drawMetric(QPainter &p, const ItemStatus &status, int y) {
   p.drawText(QRect(MARGIN, y + 48, width, 60), Qt::AlignLeft | Qt::AlignVCenter, status.first.second);
 }
 
-Sidebar::Sidebar(QWidget *parent) : QFrame(parent), onroad(false), flag_pressed(false), settings_pressed(false), mic_indicator_pressed(false) {
+Sidebar::Sidebar(QWidget *parent) : QFrame(parent), onroad(false), recording_audio(false), flag_pressed(false), settings_pressed(false), mic_indicator_pressed(false) {
   flag_img = loadPixmap("../assets/icons/friday_bookmark.svg", QSize(64, 64));
   settings_img = loadPixmap("../assets/icons/friday_settings.svg", QSize(64, 64));
   mic_img = loadPixmap("../assets/icons/microphone.png", QSize(36, 36));

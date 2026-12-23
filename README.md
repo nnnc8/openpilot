@@ -49,10 +49,11 @@ Tuned for safety, smoothness, and responsiveness:
 * **AEB Safety Gate:** Safety interlock that automatically gates and disables custom brake hold commands during Autonomous Emergency Braking (AEB) activations.
 * **Corolla TSS2 Dynamic Follow Tune:** Tighter, more responsive headways specifically optimized for Corolla TSS2 platforms to prevent aggressive cut-ins.
 
-### 3. Drive Telemetry & Journey Board v2
+### 3. Journey Board
 Keep track of your driving statistics directly from the device:
-* **Journey Board v2:** A telemetry dashboard that replaces legacy achievements with pure drive statistics.
-* **Active Assist Metrics:** Tracks real-time steering/pedal assist ratios and mileage.
+* **Trips:** Distance, time and stops of every trip, from the first to the last time the car moved.
+* **Who was driving:** Every trip is split into full assist, steering only, and manual driving.
+* **Survives power loss:** An interrupted trip is finished on the next start instead of being merged into the next one. The history is in `/data/journey`.
 * **Localized Layouts:** Clean layouts with full Traditional Chinese (`zh-CHT`) and Simplified Chinese (`zh-CHS`) translation support.
 
 ### 4. Audio Control
@@ -110,7 +111,7 @@ scons -j$(nproc)
 Verify code format and run the local sanity checks:
 ```bash
 pytest selfdrive/selfdrived/tests/test_comm_issue.py
-scons common/tests/test_friday_journey_board
+scons common/tests/test_common && common/tests/test_common "journey*"
 ```
 
 ---

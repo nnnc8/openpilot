@@ -12,7 +12,7 @@ from flask import Flask, Response, jsonify, redirect, render_template, request, 
 
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.fleetmanager import auth, library, media, signals
+from openpilot.system.fleetmanager import auth, library, media, settings_backup, signals
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
@@ -251,6 +251,46 @@ def api_signals(route_id):
   # without the place, since this is for sharing
   return stream_download(signals.pack(segments, lambda: vehicle_state() != DRIVE), "application/zip",
                          f"{library.time_stem(trip, segments[0]['t'])}_車輛訊號.zip")
+
+
+def read_backup() -> tuple[dict, int]:
+  if (request.content_length or 0) > settings_backup.MAX_BYTES:
+    raise ApiError("這不是 FRIDAY 的設定檔", 400)
+  try:
+    return settings_backup.parse(json_body().get("backup"))
+  except settings_backup.InvalidBackup as e:
+    raise ApiError(str(e), 400) from None
+
+
+@app.route("/settings")
+def settings_page():
+  return render_template("settings.html", count=len(settings_backup.TOGGLES) + len(settings_backup.CHOICES))
+
+
+@app.route("/api/settings")
+def api_settings():
+  require(OFF, PARK)
+  return jsonify(settings_backup.export(Params()))
+
+
+@app.route("/api/settings/preview", methods=["POST"])
+def api_settings_preview():
+  require(OFF, PARK)
+  settings, unknown = read_backup()
+  return jsonify({"changes": settings_backup.get_changes(Params(), settings), "unknown": unknown})
+
+
+@app.route("/api/settings/restore", methods=["POST"])
+def api_settings_restore():
+  require(OFF, PARK)
+  settings, _ = read_backup()
+  params = Params()
+  changes = settings_backup.restore(params, settings)
+  # most settings are only read at the start, so restart openpilot like the toggles on the device do
+  restarting = bool(changes) and vehicle_state() == PARK
+  if restarting:
+    params.put_bool("OnroadCycleRequested", True)
+  return jsonify({"changes": changes, "restarting": restarting})
 
 
 @app.route("/about")

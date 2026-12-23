@@ -71,7 +71,8 @@ class TestDeleter(UploaderTestCase):
       self.make_file_with_data(self.seg_format2.format(0), self.f_type),
     ])
 
-  def test_delete_many_preserved(self):
+  def test_delete_many_preserved(self, mocker):
+    mocker.patch.object(deleter, "PRESERVE_MIN_SEGMENTS", 5)
     self.assertDeleteOrder([
       self.make_file_with_data(self.seg_format.format(0), self.f_type),
       self.make_file_with_data(self.seg_format.format(1), self.f_type, preserve_xattr=deleter.PRESERVE_ATTR_VALUE),
@@ -80,6 +81,20 @@ class TestDeleter(UploaderTestCase):
       self.make_file_with_data(self.seg_format2.format(i), self.f_type, preserve_xattr=deleter.PRESERVE_ATTR_VALUE)
       for i in range(5)
     ])
+
+  def test_preserved_after_first_check(self):
+    # segments get marked by other processes after the deleter has already looked at them
+    self.make_file_with_data(self.seg_format.format(4), self.f_type)
+    segment = self.seg_format.format(4)
+    assert deleter.get_preserved_segments([segment]) == set()
+    deleter.xattr.setxattr(str(Path(deleter.Paths.log_root()) / segment), deleter.PRESERVE_ATTR_NAME, deleter.PRESERVE_ATTR_VALUE)
+    assert deleter.get_preserved_segments([segment]) == {self.seg_format.format(i) for i in (2, 3, 4)}
+
+  def test_preserved_limit_follows_disk_size(self):
+    self.fake_stats = Stats(f_bavail=0, f_blocks=10, f_frsize=4096)
+    assert deleter.max_preserved_segments() == deleter.PRESERVE_MIN_SEGMENTS
+    self.fake_stats = Stats(f_bavail=0, f_blocks=10**12 // 4096, f_frsize=4096)
+    assert 1000 < deleter.max_preserved_segments() < 1200
 
   def test_delete_last(self):
     self.assertDeleteOrder([

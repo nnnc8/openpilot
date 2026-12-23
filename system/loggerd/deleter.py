@@ -2,11 +2,13 @@
 import os
 import shutil
 import threading
+
+import xattr
+
 from openpilot.system.hardware.hw import Paths
 from openpilot.common.swaglog import cloudlog
 from openpilot.system.loggerd.config import get_available_bytes, get_available_percent
 from openpilot.system.loggerd.uploader import listdir_by_creation
-from openpilot.system.loggerd.xattr_cache import getxattr
 
 MIN_BYTES = 5 * 1024 * 1024 * 1024
 MIN_PERCENT = 10
@@ -15,18 +17,35 @@ DELETE_LAST = ['boot', 'crash']
 
 PRESERVE_ATTR_NAME = 'user.preserve'
 PRESERVE_ATTR_VALUE = b'1'
-PRESERVE_COUNT = 5
+PRESERVE_MAX_PERCENT = 30  # of the disk, so that saved footage never gets in the way of new recordings
+PRESERVE_MIN_SEGMENTS = 15
+SEGMENT_BYTES = 250 * 1024 * 1024  # one minute of all cameras and logs
 
 
 def has_preserve_xattr(d: str) -> bool:
-  return getxattr(os.path.join(Paths.log_root(), d), PRESERVE_ATTR_NAME) == PRESERVE_ATTR_VALUE
+  # not cached, since loggerd and fleetmanager set and clear this while we're running
+  try:
+    value: bytes = xattr.getxattr(os.path.join(Paths.log_root(), d), PRESERVE_ATTR_NAME)
+  except OSError:
+    return False
+  return value == PRESERVE_ATTR_VALUE
+
+
+def max_preserved_segments() -> int:
+  try:
+    statvfs = os.statvfs(Paths.log_root())
+    disk_bytes = statvfs.f_blocks * statvfs.f_frsize
+  except OSError:
+    disk_bytes = 0
+  return max(PRESERVE_MIN_SEGMENTS, int(disk_bytes * PRESERVE_MAX_PERCENT / 100 / SEGMENT_BYTES))
 
 
 def get_preserved_segments(dirs_by_creation: list[str]) -> set[str]:
-  # skip deleting most recent N preserved segments (and their prior segment)
-  preserved = set()
-  for n, d in enumerate(filter(has_preserve_xattr, reversed(dirs_by_creation))):
-    if n == PRESERVE_COUNT:
+  # skip deleting the most recent preserved segments (and their two prior segments)
+  preserved: set[str] = set()
+  max_segments = max_preserved_segments()
+  for d in filter(has_preserve_xattr, reversed(dirs_by_creation)):
+    if len(preserved) >= max_segments:
       break
     date_str, _, seg_str = d.rpartition("--")
 

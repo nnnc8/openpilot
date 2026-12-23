@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>設定備份</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <div class="page backup">
+    <a class="back" href="/">‹ 回行車紀錄</a>
+    <h1>設定備份</h1>
+
+    <section>
+      <h2>匯出</h2>
+      <p class="muted">把車機上的 {{ count }} 項設定存成一個檔案。不含密碼、金鑰、裝置識別碼和位置，也不含駕駛模型和語言。</p>
+      <button id="export" class="primary">下載設定檔</button>
+    </section>
+
+    <section>
+      <h2>還原</h2>
+      <p class="muted">熄火後才能還原。選好檔案後會先列出差異，確認後才會寫入。</p>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <button id="choose" class="outline">選擇設定檔</button>
+      <div id="preview" hidden>
+        <ul id="changes"></ul>
+        <button id="restore" class="primary">還原這些設定</button>
+      </div>
+    </section>
+    <p id="message" role="status"></p>
+  </div>
+  <script src="{{ url_for('static', filename='settings.js') }}"></script>
+</body>
+</html>

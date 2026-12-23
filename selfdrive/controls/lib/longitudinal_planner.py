@@ -14,6 +14,8 @@ from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDX
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.controls.lib.coast_mode import CoastMode
+from openpilot.selfdrive.controls.lib.early_lead_braking import EarlyLeadBraking
 from openpilot.top.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerTOP
 
 LON_MPC_STEP = 0.2  # first step is 0.2s
@@ -78,6 +80,8 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
     self.params = Params()
     self.dynamic_follow = False
     self.dynamic_follow = self.params.get_bool("Dynamic_Follow")
+    self.coast_mode = CoastMode(self.params, dt)
+    self.early_lead_braking = EarlyLeadBraking(self.params, dt)
 
   @staticmethod
   def parse_model(model_msg):
@@ -166,6 +170,7 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
       clipped_accel_coast_interp = np.interp(v_ego, [MIN_ALLOW_THROTTLE_SPEED, MIN_ALLOW_THROTTLE_SPEED*2], [accel_clip[1], clipped_accel_coast])
       accel_clip[1] = min(accel_clip[1], clipped_accel_coast_interp)
 
+    v_cruise_set = v_cruise
     # Get new v_cruise and a_desired from the TOP longitudinal planner.
     v_cruise, self.a_desired = LongitudinalPlannerTOP.update_targets(self, sm, self.v_desired_filter.x, self.a_desired, v_cruise)
 
@@ -206,6 +211,13 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
     else:
       output_a_target = min(output_a_target_mpc, output_a_target_e2e)
       self.output_should_stop = output_should_stop_e2e or output_should_stop_mpc
+
+    # only for the set speed: not for turns, the driver monitoring's slowdown, or stops
+    can_coast = mode == 'acc' and not reset_state and not self.output_should_stop and v_cruise >= v_cruise_set
+    output_a_target = self.coast_mode.update(sm['radarState'], v_ego, v_cruise_set, pitch_rad, self.mpc.desired_gap, output_a_target, can_coast)
+
+    # it only ever brakes more than planned, and never decides to stop
+    output_a_target = self.early_lead_braking.update(sm['radarState'].leadOne, v_ego, self.mpc.desired_gap, output_a_target, reset_state)
 
     for idx in range(2):
       accel_clip[idx] = np.clip(accel_clip[idx], self.prev_accel_clip[idx] - 0.05, self.prev_accel_clip[idx] + 0.05)

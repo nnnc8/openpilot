@@ -1371,6 +1371,46 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>按方向盤上的車道維持鍵，系統會放開方向盤，再按一次恢復。不影響車速控制。每次重新發動後，轉向都會恢復開啟。</translation>
     </message>
     <message>
+        <source>Steering Fault Protection</source>
+        <translation>急彎防轉向中斷</translation>
+    </message>
+    <message>
+        <source>Toyota&apos;s steering can cut out for a while when the wheel turns quickly for too long. This lets go for a split second at a lower turning speed to avoid that.</source>
+        <translation>方向盤快速轉動太久時，原廠轉向系統可能會暫時罷工。開啟後，系統會在較低的轉動速度就瞬間放手一下，避免發生。</translation>
+    </message>
+    <message>
+        <source>Brake Early with the Car Ahead</source>
+        <translation>跟隨前車提早煞車</translation>
+    </message>
+    <message>
+        <source>Above 36 km/h, starts slowing down gently as soon as the radar sees the car ahead brake, before the gap shrinks.</source>
+        <translation>時速 36 公里以上，雷達一看到前車減速就先輕煞，不等距離縮短。</translation>
+    </message>
+    <message>
+        <source>Coasting Mode</source>
+        <translation>滑行模式</translation>
+    </message>
+    <message>
+        <source>Above 54 km/h, small speed corrections are done without the brakes. On a free road the car also rolls on downhill, up to about 5 km/h over the set speed. It ends at once for a car ahead.</source>
+        <translation>時速 54 公里以上，只需小幅減速時不踩煞車。前方淨空時，下坡也會順勢滑行，最多比設定車速快約 5 公里。前方有車接近時立刻停止滑行。</translation>
+    </message>
+    <message>
+        <source>Reminders from the Instrument Cluster</source>
+        <translation>儀表板提示音</translation>
+    </message>
+    <message>
+        <source>Short reminders beep from the car instead of this device. Repeating and urgent warnings, and engaging and disengaging, still sound here.</source>
+        <translation>短提示音改由車子的儀表板發出。連續或緊急的警示，以及啟用和解除的聲音，仍由這台裝置播放。</translation>
+    </message>
+    <message>
+        <source>Dim the Screen with the Instrument Cluster</source>
+        <translation>螢幕亮度跟隨儀表板</translation>
+    </message>
+    <message>
+        <source>Dims this screen right away when the headlights dim the instrument cluster, following its brightness dial.</source>
+        <translation>開大燈使儀表板變暗時，這個螢幕也會立刻變暗，並跟隨儀表板的亮度調整。</translation>
+    </message>
+    <message>
         <source>Lead Departure Alert</source>
         <translation>前車起步提醒</translation>
     </message>

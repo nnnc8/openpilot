@@ -67,6 +67,8 @@ typedef struct UIScene {
   cereal::LongitudinalPlanTOP::AccelerationPersonality accel_personality;
 
   float light_sensor = -1;
+  bool meter_brightness = false;
+  int meter_dimmed_brightness = -1;  // percent, -1 when the instrument cluster isn't dimmed
   bool started, ignition, is_metric, recording_audio, longitudinal_control, alka_active;
   uint64_t started_frame;
   bool lite = false;

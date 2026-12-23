@@ -397,6 +397,7 @@ class LongitudinalMpc:
 
     if self.downhill:
       t_follow += 0.5
+    self.desired_gap = t_follow * v_ego + stop_distance
 
     self.status = radarstate.leadOne.status or radarstate.leadTwo.status
 

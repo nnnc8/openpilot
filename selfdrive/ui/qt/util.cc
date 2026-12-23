@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QHash>
+#include <QIcon>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -89,12 +90,11 @@ QString timeAgo(const QDateTime &date) {
 }
 
 QString uiFontFamily() {
-  static QString family;
-  if (family.isEmpty()) {
-    const int font_id = QFontDatabase::addApplicationFont("../assets/fonts/Cubic_11.ttf");
-    const QStringList families = QFontDatabase::applicationFontFamilies(font_id);
-    family = families.empty() ? QStringLiteral("Cubic 11") : families.first();
-  }
+  static const QString family = [] {
+    QFontDatabase::addApplicationFont("../assets/fonts/FRIDAYSans-Medium.ttf");
+    QFontDatabase::addApplicationFont("../assets/fonts/FRIDAYSans-Bold.ttf");
+    return QStringLiteral("FRIDAY Sans");
+  }();
   return family;
 }
 
@@ -166,6 +166,16 @@ void swagLogMessageHandler(QtMsgType type, const QMessageLogContext &context, co
 QWidget* topWidget(QWidget* widget) {
   while (widget->parentWidget() != nullptr) widget=widget->parentWidget();
   return widget;
+}
+
+void setButtonIcon(QAbstractButton *button, const QString &fileName, int size, int gap) {
+  QPixmap pixmap(size + gap, size);
+  pixmap.fill(Qt::transparent);
+  QPainter p(&pixmap);
+  QIcon(fileName).paint(&p, 0, 0, size, size);
+  p.end();
+  button->setIcon(QIcon(pixmap));
+  button->setIconSize(pixmap.size());
 }
 
 QPixmap loadPixmap(const QString &fileName, const QSize &size, Qt::AspectRatioMode aspectRatioMode) {

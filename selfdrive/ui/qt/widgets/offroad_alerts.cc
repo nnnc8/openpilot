@@ -13,6 +13,7 @@
 #include "system/hardware/hw.h"
 #include "selfdrive/ui/qt/util.h"
 #include "selfdrive/ui/qt/widgets/scrollview.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 
 AbstractAlert::AbstractAlert(bool hasRebootBtn, QWidget *parent) : QFrame(parent) {
   QVBoxLayout *main_layout = new QVBoxLayout(this);
@@ -21,6 +22,7 @@ AbstractAlert::AbstractAlert(bool hasRebootBtn, QWidget *parent) : QFrame(parent
 
   QWidget *widget = new QWidget;
   scrollable_layout = new QVBoxLayout(widget);
+  scrollable_layout->setSpacing(16);
   widget->setStyleSheet("background-color: transparent;");
   main_layout->addWidget(new ScrollView(widget));
 
@@ -29,13 +31,13 @@ AbstractAlert::AbstractAlert(bool hasRebootBtn, QWidget *parent) : QFrame(parent
   main_layout->addLayout(footer_layout);
 
   QPushButton *dismiss_btn = new QPushButton(tr("Close"));
-  dismiss_btn->setFixedSize(400, 125);
+  dismiss_btn->setFixedSize(400, 128);
   footer_layout->addWidget(dismiss_btn, 0, Qt::AlignBottom | Qt::AlignLeft);
   QObject::connect(dismiss_btn, &QPushButton::clicked, this, &AbstractAlert::dismiss);
 
   action_btn = new QPushButton();
   action_btn->setVisible(false);
-  action_btn->setFixedHeight(125);
+  action_btn->setFixedHeight(128);
   footer_layout->addWidget(action_btn, 0, Qt::AlignBottom | Qt::AlignRight);
   QObject::connect(action_btn, &QPushButton::clicked, [=]() {
     if (!alerts["Offroad_ExcessiveActuation"]->text().isEmpty()) {
@@ -45,36 +47,40 @@ AbstractAlert::AbstractAlert(bool hasRebootBtn, QWidget *parent) : QFrame(parent
     }
   });
   QObject::connect(action_btn, &QPushButton::clicked, this, &AbstractAlert::dismiss);
-  action_btn->setStyleSheet("color: #07101A; background-color: #7AAECE; padding-left: 60px; padding-right: 60px;");
+  action_btn->setStyleSheet("padding-left: 48px; padding-right: 48px;");
 
   if (hasRebootBtn) {
     QPushButton *rebootBtn = new QPushButton(tr("Reboot and Update"));
-    rebootBtn->setFixedSize(600, 125);
+    rebootBtn->setObjectName("primary");
+    rebootBtn->setFixedSize(600, 128);
     footer_layout->addWidget(rebootBtn, 0, Qt::AlignBottom | Qt::AlignRight);
     QObject::connect(rebootBtn, &QPushButton::clicked, [=]() { Hardware::reboot(); });
   }
 
-  setStyleSheet(R"(
+  setStyleSheet(tesla_theme::css(R"(
     * {
-      font-size: 46px;
-      color: #F4F6FA;
-      font-family: "Cubic 11", "[Cubic 11]", Inter, "Noto Sans CJK TC";
+      font-size: 44px;
+      color: @text;
     }
     QFrame {
-      border-radius: 24px;
-      background-color: #0D111B;
-      border: 1px solid rgba(122, 174, 206, 72);
+      border-radius: 20px;
+      background-color: @card;
     }
     QPushButton {
-      color: #07101A;
-      font-weight: 650;
-      border-radius: 18px;
-      background-color: #7AAECE;
+      border-radius: 16px;
+      background-color: @button;
     }
     QPushButton:pressed {
-      background-color: #497C9C;
+      background-color: @button_pressed;
     }
-  )");
+    #primary {
+      color: @on_accent;
+      background-color: @accent;
+    }
+    #primary:pressed {
+      background-color: @accent_pressed;
+    }
+  )"));
 }
 
 int OffroadAlert::refresh() {
@@ -93,11 +99,9 @@ int OffroadAlert::refresh() {
     for (auto &[key, severity] : sorted) {
       QLabel *l = new QLabel(this);
       alerts[key] = l;
-      l->setMargin(60);
+      l->setMargin(48);
       l->setWordWrap(true);
-      l->setStyleSheet(QString("background-color: %1; border-radius: 14px; border: 1px solid %2;")
-                           .arg(severity ? "#C92231" : "#161D2C")
-                           .arg(severity ? "rgba(255, 255, 255, 72)" : "rgba(122, 174, 206, 48)"));
+      l->setStyleSheet(tesla_theme::css(severity ? "background-color: @danger_fill; border-radius: 16px;" : "background-color: @button; border-radius: 16px;"));
       scrollable_layout->addWidget(l);
     }
     scrollable_layout->addStretch(1);

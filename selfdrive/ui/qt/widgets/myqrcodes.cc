@@ -13,6 +13,7 @@
 
 #include "common/params.h"
 #include "selfdrive/ui/qt/request_repeater.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 #include "selfdrive/ui/qt/util.h"
 #include "selfdrive/ui/qt/qt_window.h"
 
@@ -62,8 +63,8 @@ void MyFootageQRWidget::updateQrCode(const QString &text) {
     }
   }
 
-  // Integer division to prevent anti-aliasing
-  int final_sz = ((width() / sz) - 1) * sz;
+  // Integer division to prevent anti-aliasing, with a 4 module white margin so phones can find the code
+  int final_sz = (width() / (sz + 8)) * sz;
   img = QPixmap::fromImage(im.scaled(final_sz, final_sz, Qt::KeepAspectRatio), Qt::MonoOnly);
 }
 
@@ -81,42 +82,46 @@ MyFootagePopup::MyFootagePopup(QWidget *parent) : DialogBase(parent) {
   hlayout->setContentsMargins(0, 0, 0, 0);
   hlayout->setSpacing(0);
 
-  setStyleSheet("MyFootagePopup { background-color: #E0E0E0; }");
+  setStyleSheet(tesla_theme::css(R"(
+    MyFootagePopup { background-color: @background; }
+    QLabel { color: @text; font-size: 44px; }
+    #title { font-size: 56px; font-weight: bold; }
+    #password { font-size: 88px; font-weight: bold; }
+    #caption { color: @muted; font-size: 36px; }
+    QPushButton { border: none; border-radius: 56px; background-color: @button; }
+    QPushButton:pressed { background-color: @button_pressed; }
+  )"));
 
-  // text
+  auto add_label = [this](QVBoxLayout *layout, const QString &text, const QString &name = "") {
+    QLabel *label = new QLabel(text, this);
+    label->setObjectName(name);
+    label->setWordWrap(true);
+    layout->addWidget(label);
+  };
+
   QVBoxLayout *vlayout = new QVBoxLayout();
-  vlayout->setContentsMargins(85, 70, 50, 70);
-  vlayout->setSpacing(50);
+  vlayout->setContentsMargins(80, 64, 80, 64);
+  vlayout->setSpacing(0);
   hlayout->addLayout(vlayout, 1);
-  {
-    QPushButton *close = new QPushButton(QIcon(":/icons/close.svg"), "", this);
-    close->setIconSize(QSize(80, 80));
-    close->setStyleSheet("border: none;");
-    vlayout->addWidget(close, 0, Qt::AlignLeft);
-    QObject::connect(close, &QPushButton::clicked, this, &QDialog::reject);
 
-    vlayout->addSpacing(30);
+  QPushButton *close = new QPushButton(this);
+  close->setIcon(QIcon("../assets/icons/friday_close.svg"));
+  close->setIconSize(QSize(48, 48));
+  close->setFixedSize(112, 112);
+  vlayout->addWidget(close, 0, Qt::AlignLeft);
+  QObject::connect(close, &QPushButton::clicked, this, &QDialog::reject);
 
-    QLabel *title = new QLabel(tr("Watch and/or download recordings from comma device cameras"), this);
-    title->setStyleSheet("font-size: 75px; color: black;");
-    title->setWordWrap(true);
-    vlayout->addWidget(title);
-
-    const QString password = QString::fromStdString(Params().get("FleetManagerPassword"));
-    QLabel *instructions = new QLabel(QString(R"(
-      <ol type='1' style='margin-left: 15px;'>
-        <li style='margin-bottom: 50px;'>%1</li>
-        <li style='margin-bottom: 50px;'>%2</li>
-      </ol>
-    )").arg(tr("Connect your smartphone and comma device to the same Wi-Fi network"))
-    .arg(tr("Scan the QR code on the right to log in. The password is %1").arg(password.isEmpty() ? "-" : password)), this);
-
-    instructions->setStyleSheet("font-size: 47px; font-weight: bold; color: black;");
-    instructions->setWordWrap(true);
-    vlayout->addWidget(instructions);
-
-    vlayout->addStretch();
-  }
+  const QString password = QString::fromStdString(Params().get("FleetManagerPassword"));
+  vlayout->addStretch();
+  add_label(vlayout, tr("Watch and/or download recordings from comma device cameras"), "title");
+  vlayout->addSpacing(48);
+  add_label(vlayout, tr("Connect your smartphone and comma device to the same Wi-Fi network"));
+  vlayout->addSpacing(24);
+  add_label(vlayout, tr("Scan the QR code on the right to log in"));
+  vlayout->addSpacing(72);
+  add_label(vlayout, tr("Password"), "caption");
+  add_label(vlayout, password.isEmpty() ? "-" : password, "password");
+  vlayout->addStretch();
 
   // QR code
   MyFootageQRWidget *qr = new MyFootageQRWidget(this);

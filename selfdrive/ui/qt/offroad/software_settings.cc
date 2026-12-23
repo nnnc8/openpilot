@@ -26,11 +26,8 @@ void SoftwarePanel::checkForUpdates() {
 
 SoftwarePanel::SoftwarePanel(QWidget* parent) : ListWidget(parent) {
   onroadLbl = new QLabel(tr("Updates are only downloaded while the car is off."));
-  onroadLbl->setStyleSheet("font-size: 50px; font-weight: 400; text-align: left; padding-top: 30px; padding-bottom: 30px;");
+  onroadLbl->setStyleSheet("font-size: 44px; padding: 32px 0;");
   addItem(onroadLbl);
-
-  modelLbl = new LabelControl(tr("Current Model"), "");
-  addItem(modelLbl);
 
   modelSelector = new DrivingModelSelectorControl(this);
   addItem(modelSelector);
@@ -216,7 +213,13 @@ void SoftwarePanel::updateLabels() {
   bool failed = std::atoi(params.get("UpdateFailedCount").c_str()) > 0;
   if (updater_state != "idle") {
     downloadBtn->setEnabled(false);
-    downloadBtn->setValue(updater_state);
+    // Written by updated.py, listed here so they can be translated
+    static const QMap<QString, QString> states = {
+      {"checking...", tr("checking...")},
+      {"downloading...", tr("downloading...")},
+      {"finalizing update...", tr("finalizing update...")},
+    };
+    downloadBtn->setValue(states.value(updater_state, updater_state));
   } else {
     if (failed) {
       downloadBtn->setText(tr("CHECK"));
@@ -225,22 +228,19 @@ void SoftwarePanel::updateLabels() {
       downloadBtn->setText(tr("DOWNLOAD"));
       downloadBtn->setValue(tr("update available"));
     } else {
-      QString lastUpdate = tr("never");
       auto tm = params.get("LastUpdateTime");
-      if (!tm.empty()) {
-        lastUpdate = timeAgo(QDateTime::fromString(QString::fromStdString(tm + "Z"), Qt::ISODate));
-      }
       downloadBtn->setText(tr("CHECK"));
-      downloadBtn->setValue(tr("up to date, last checked %1").arg(lastUpdate));
+      if (tm.empty()) {
+        downloadBtn->setValue(tr("not checked yet"));
+      } else {
+        const QString last_update = timeAgo(QDateTime::fromString(QString::fromStdString(tm + "Z"), Qt::ISODate));
+        downloadBtn->setValue(tr("up to date, last checked %1").arg(last_update));
+      }
     }
     downloadBtn->setEnabled(true);
   }
   targetBranchBtn->setValue(QString::fromStdString(params.get("UpdaterTargetBranch")));
 
-  QString model_name = QString::fromStdString(params.get("DrivingModelNameV5"));
-  QString model_id = QString::fromStdString(params.get("DrivingModelV5"));
-  modelLbl->setText(model_name.isEmpty() ? tr("Stock") : model_name);
-  modelLbl->setDescription(model_id.isEmpty() ? tr("Factory driving model bundle") : tr("Installed model id: %1").arg(model_id));
   modelSelector->refresh();
 
   installBtn->setVisible(!is_onroad && params.getBool("UpdateAvailable"));

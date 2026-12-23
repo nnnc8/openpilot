@@ -1,4 +1,5 @@
 #include "selfdrive/ui/qt/widgets/keyboard.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 
 #include <vector>
 
@@ -61,15 +62,15 @@ KeyboardLayout::KeyboardLayout(QWidget* parent, const std::vector<QVector<QStrin
       if (p == BACKSPACE_KEY) {
         btn->setAutoRepeat(true);
       } else if (p == ENTER_KEY) {
-        btn->setStyleSheet(R"(
+        btn->setStyleSheet(tesla_theme::css(R"(
           QPushButton {
-            color: #07101A;
-            background-color: #7AAECE;
+            color: @on_accent;
+            background-color: @accent;
           }
           QPushButton:pressed {
-            background-color: #497C9C;
+            background-color: @accent_pressed;
           }
-        )");
+        )"));
       }
       btn->setFixedHeight(135 + key_spacing_vertical);
       btn_group->addButton(btn);
@@ -91,13 +92,13 @@ KeyboardLayout::KeyboardLayout(QWidget* parent, const std::vector<QVector<QStrin
       margin-top: %2px;
       margin-bottom: %2px;
       padding: 0px;
-      border-radius: 10px;
-      color: #F4F6FA;
-      background-color: #161D2C;
-      border: 1px solid rgba(122, 174, 206, 52);
+      border-radius: 16px;
+      color: @text;
+      background-color: @button;
+      border: none;
     }
     QPushButton:pressed {
-      background-color: #1F2A3C;
+      background-color: @button_pressed;
     }
   )").arg(key_spacing_vertical / 2).arg(key_spacing_horizontal / 2));
 }
@@ -153,7 +154,7 @@ void Keyboard::handleCapsPress() {
   for (KeyButton* btn : main_layout->currentWidget()->findChildren<KeyButton*>()) {
     if (btn->text() == SHIFT_KEY || btn->text() == CAPS_LOCK_KEY) {
       btn->setText(shift_state == 2 ? CAPS_LOCK_KEY : SHIFT_KEY);
-      btn->setStyleSheet(is_uppercase ? "background-color: #7AAECE; color: #07101A;" : "");
+      btn->setStyleSheet(is_uppercase ? tesla_theme::css("background-color: @accent; color: @on_accent;") : "");
     }
   }
 }

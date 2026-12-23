@@ -167,37 +167,33 @@ OffroadHome::OffroadHome(QWidget* parent) : QFrame(parent) {
 
   update_notif = new QPushButton(tr("UPDATE"));
   update_notif->setVisible(false);
-  update_notif->setStyleSheet(QString(R"(
+  update_notif->setStyleSheet(tesla_theme::css(R"(
     QPushButton {
-      background-color: #7AAECE;
-      border: 1px solid rgba(255, 255, 255, 52);
-      border-radius: 12px;
-      color: #F4F6FA;
-      font-family: "%1", "Cubic 11", "[Cubic 11]", Inter, "Noto Sans CJK TC";
+      background-color: @accent;
+      border: none;
+      border-radius: 16px;
+      color: @on_accent;
       font-size: 36px;
-      font-weight: 650;
-      padding: 14px 28px;
+      padding: 16px 32px;
     }
-    QPushButton:pressed { background-color: #497C9C; }
-  )").arg(uiFontFamily()));
+    QPushButton:pressed { background-color: @accent_pressed; }
+  )"));
   QObject::connect(update_notif, &QPushButton::clicked, [=]() { center_layout->setCurrentIndex(1); });
   header_layout->addWidget(update_notif, 0, Qt::AlignHCenter | Qt::AlignLeft);
 
   alert_notif = new QPushButton();
   alert_notif->setVisible(false);
-  alert_notif->setStyleSheet(QString(R"(
+  alert_notif->setStyleSheet(tesla_theme::css(R"(
     QPushButton {
-      background-color: #C92231;
-      border: 1px solid rgba(255, 255, 255, 52);
-      border-radius: 12px;
-      color: #FFFFFF;
-      font-family: "%1", "Cubic 11", "[Cubic 11]", Inter, "Noto Sans CJK TC";
+      background-color: @danger_fill;
+      border: none;
+      border-radius: 16px;
+      color: @text;
       font-size: 36px;
-      font-weight: 650;
-      padding: 14px 28px;
+      padding: 16px 32px;
     }
-    QPushButton:pressed { background-color: #E82127; }
-  )").arg(uiFontFamily()));
+    QPushButton:pressed { background-color: @danger_fill; }
+  )"));
   QObject::connect(alert_notif, &QPushButton::clicked, [=] { center_layout->setCurrentIndex(2); });
   header_layout->addWidget(alert_notif, 0, Qt::AlignHCenter | Qt::AlignLeft);
 
@@ -231,21 +227,19 @@ OffroadHome::OffroadHome(QWidget* parent) : QFrame(parent) {
   timer = new QTimer(this);
   timer->callOnTimeout(this, &OffroadHome::refresh);
 
-  setStyleSheet(R"(
+  setStyleSheet(tesla_theme::css(R"(
     * {
-      color: #F4F6FA;
-      font-family: "Cubic 11", "[Cubic 11]", Inter, "Noto Sans CJK TC";
+      color: @text;
     }
     OffroadHome {
-      background-color: #03060E;
+      background-color: @background;
     }
     OffroadHome > QPushButton {
       padding: 15px 30px;
-      border-radius: 12px;
+      border-radius: 16px;
       font-size: 36px;
-      font-weight: 650;
     }
-  )");
+  )"));
   version->setStyleSheet(text_style(36, tesla_theme::text_muted()));
 }
 
@@ -329,7 +323,7 @@ void OffroadHome::refresh() {
   } else {
     model_item->setValue(model.isEmpty() ? "內建" : model);
   }
-  mode_item->setValue(params.getBool("ExperimentalMode") ? "實驗模式" : "輕鬆模式");
+  mode_item->setValue(params.getBool("ExperimentalMode") ? "實驗模式" : "一般模式");
 
   bool updateAvailable = update_widget->refresh();
   int alerts = alerts_widget->refresh();

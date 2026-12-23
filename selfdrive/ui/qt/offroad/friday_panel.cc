@@ -15,7 +15,7 @@ FridayToggle::FridayToggle(const QString &param, const QString &title, const QSt
   note_label = new QLabel;
   note_label->setObjectName("note");
   note_label->setWordWrap(true);
-  note_label->setContentsMargins(100, 0, 40, 24);  // lines up with the title
+  note_label->setContentsMargins(100, 0, 40, 32);  // lines up with the title
   note_label->setVisible(false);
   static_cast<QVBoxLayout *>(layout())->insertWidget(1, note_label);
 }
@@ -179,14 +179,15 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     #backBtn {
       font-size: 44px;
       padding: 16px 24px;
-      border: 1px solid %2;
-      border-radius: 20px;
+      border: none;
+      border-radius: 16px;
       color: %1;
+      background-color: %5;
     }
     QStackedWidget {
       border: none;
     }
-  )").arg(tesla_theme::text().name(), tesla_theme::text_muted().name(), tesla_theme::blue().name(), tesla_theme::warning_yellow().name()));
+  )").arg(tesla_theme::text().name(), tesla_theme::text_muted().name(), tesla_theme::blue().name(), tesla_theme::warning_yellow().name(), tesla_theme::panel_hover().name()));
 }
 
 FridayToggle *TimpilotPanel::addToggle(const QString &param, const QString &title, const QString &desc, const QString &icon, const QString &effect) {

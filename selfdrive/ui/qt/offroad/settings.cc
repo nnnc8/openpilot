@@ -18,6 +18,7 @@
 #include "selfdrive/ui/qt/widgets/scrollview.h"
 #include "selfdrive/ui/qt/offroad/developer_panel.h"
 #include "selfdrive/ui/qt/offroad/timpilot.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 
 TogglesPanel::TogglesPanel(SettingsWindow *parent) : ListWidget(parent) {
   // param, title, desc, icon, restart needed
@@ -97,7 +98,6 @@ TogglesPanel::TogglesPanel(SettingsWindow *parent) : ListWidget(parent) {
                                              "acceleration personality within Onroad Settings on the driving screen."),
                                           "../assets/icons/friday_accel.svg",
                                           accel_personality_texts);
-  accel_personality_setting->showDescription();
 
   // set up uiState update for personality setting
   QObject::connect(uiState(), &UIState::uiUpdate, this, &TogglesPanel::updateState);
@@ -232,8 +232,6 @@ void TogglesPanel::updateToggles() {
 }
 
 DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent), parentWindow(parent) {
-  setSpacing(50);
-
   auto footagePopup = new MyFootagePopup(this);
   auto qrcodeBtn = new ButtonControl(tr("DashCam footage"), tr("QR-Code"),
                                      tr("Watch and/or download recordings from comma device cameras"),
@@ -340,15 +338,13 @@ DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent), parentWin
 
   QPushButton *reboot_btn = new QPushButton(tr("Reboot"));
   reboot_btn->setObjectName("reboot_btn");
-  reboot_btn->setIcon(QIcon("../assets/icons/friday_reboot.svg"));
-  reboot_btn->setIconSize(QSize(54, 54));
+  setButtonIcon(reboot_btn, "../assets/icons/friday_reboot.svg", 48);
   power_layout->addWidget(reboot_btn);
   QObject::connect(reboot_btn, &QPushButton::clicked, this, &DevicePanel::reboot);
 
   QPushButton *poweroff_btn = new QPushButton(tr("Power Off"));
   poweroff_btn->setObjectName("poweroff_btn");
-  poweroff_btn->setIcon(QIcon("../assets/icons/friday_power.svg"));
-  poweroff_btn->setIconSize(QSize(54, 54));
+  setButtonIcon(poweroff_btn, "../assets/icons/friday_power.svg", 48);
   power_layout->addWidget(poweroff_btn);
   QObject::connect(poweroff_btn, &QPushButton::clicked, this, &DevicePanel::poweroff);
 
@@ -356,12 +352,10 @@ DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent), parentWin
 //    connect(uiState(), &UIState::offroadTransition, poweroff_btn, &QPushButton::setVisible);
 //  }
 
-  setStyleSheet(R"(
-    #reboot_btn { height: 112px; border-radius: 12px; background-color: #7AAECE; border: 1px solid rgba(255, 255, 255, 52); font-size: 42px; color: #07101A; font-weight: 650; }
-    #reboot_btn:pressed { background-color: #497C9C; }
-    #poweroff_btn { height: 112px; border-radius: 12px; background-color: #E82127; font-size: 42px; color: #FFFFFF; }
-    #poweroff_btn:pressed { background-color: #FF2424; }
-  )");
+  setStyleSheet(tesla_theme::css(R"(
+    #reboot_btn, #poweroff_btn { height: 128px; border-radius: 16px; background-color: @button; font-size: 44px; }
+    #reboot_btn:pressed, #poweroff_btn:pressed { background-color: @button_pressed; }
+  )"));
   addItem(power_layout);
 }
 
@@ -524,24 +518,22 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
   panel_widget = new QStackedWidget();
 
   // close button
-  QPushButton *close_btn = new QPushButton(tr("×"));
-  close_btn->setStyleSheet(R"(
+  QPushButton *close_btn = new QPushButton();
+  close_btn->setIcon(QIcon("../assets/icons/friday_close.svg"));
+  close_btn->setIconSize(QSize(48, 48));
+  close_btn->setStyleSheet(tesla_theme::css(R"(
     QPushButton {
-      font-size: 120px;
-      padding-bottom: 20px;
-      border-radius: 100px;
-      background-color: #0D111B;
-      border: 1px solid rgba(122, 174, 206, 118);
-      color: #F4F6FA;
-      font-weight: 400;
+      border: none;
+      border-radius: 56px;
+      background-color: @button;
     }
     QPushButton:pressed {
-      background-color: #161D2C;
+      background-color: @button_pressed;
     }
-  )");
-  close_btn->setFixedSize(140, 140);
-  sidebar_layout->addSpacing(40);
+  )"));
+  close_btn->setFixedSize(112, 112);
   sidebar_layout->addWidget(close_btn, 0, Qt::AlignLeft);
+  sidebar_layout->addSpacing(24);
   QObject::connect(close_btn, &QPushButton::clicked, this, &SettingsWindow::closeSettings);
 
   // setup panels
@@ -577,37 +569,31 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
     btn->setObjectName("navButton");
     btn->setCheckable(true);
     btn->setChecked(nav_btns->buttons().size() == 0);
-    btn->setIcon(QIcon(icon));
-    btn->setIconSize(QSize(48, 48));
-    btn->setStyleSheet(R"(
+    setButtonIcon(btn, icon, 48);
+    btn->setStyleSheet(tesla_theme::css(R"(
       QPushButton#navButton {
-        color: #A6B0BE;
-        border: 1px solid transparent;
-        border-left: 5px solid transparent;
-        border-radius: 10px;
-        background-color: transparent;
-        font-size: 46px;
-        font-weight: 650;
+        color: @muted;
+        border: none;
+        border-radius: 16px;
+        font-size: 44px;
         text-align: left;
-        padding-left: 18px;
+        padding-left: 24px;
       }
       QPushButton#navButton:checked {
-        color: #F4F6FA;
-        background-color: rgba(122, 174, 206, 32);
-        border: 1px solid rgba(122, 174, 206, 82);
-        border-left: 5px solid #7AAECE;
+        color: @text;
+        background-color: @button;
       }
       QPushButton#navButton:pressed {
-        color: #FFFFFF;
-        background-color: rgba(122, 174, 206, 52);
+        color: @text;
+        background-color: @button_pressed;
       }
-    )");
+    )"));
     btn->setMinimumHeight(108);
     btn->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
     nav_btns->addButton(btn);
-    sidebar_layout->addWidget(btn, 0, Qt::AlignLeft);
+    sidebar_layout->addWidget(btn);
 
-    const int lr_margin = name != tr("Network") ? 50 : 0;  // Network panel handles its own margins
+    const int lr_margin = name != tr("Network") ? 56 : 0;  // Network panel handles its own margins
     panel->setContentsMargins(lr_margin, 25, lr_margin, 25);
 
     ScrollView *panel_frame = new ScrollView(panel, this);
@@ -618,31 +604,31 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
       panel_widget->setCurrentWidget(w);
     });
   }
-  sidebar_layout->setContentsMargins(50, 50, 100, 50);
+  sidebar_layout->setContentsMargins(40, 40, 40, 40);
+  sidebar_layout->setSpacing(8);
 
   // main settings layout, sidebar + main panel
   QHBoxLayout *main_layout = new QHBoxLayout(this);
 
-  sidebar_widget->setFixedWidth(500);
+  sidebar_widget->setFixedWidth(480);
   main_layout->addWidget(sidebar_widget);
   main_layout->addWidget(panel_widget);
 
-  setStyleSheet(R"(
+  setStyleSheet(tesla_theme::css(R"(
     * {
-      color: #F4F6FA;
-      font-size: 46px;
-      font-family: "Cubic 11", "[Cubic 11]", Inter, "Noto Sans CJK TC";
+      color: @text;
+      font-size: 44px;
     }
     QWidget {
       background-color: transparent;
     }
     SettingsWindow {
-      background-color: #03060E;
+      background-color: @background;
     }
     QStackedWidget, ScrollView {
-      background-color: #0D111B;
-      border: 1px solid rgba(122, 174, 206, 56);
-      border-radius: 18px;
+      background-color: @card;
+      border: none;
+      border-radius: 20px;
     }
-  )");
+  )"));
 }

@@ -40,7 +40,7 @@ FRIDAY is a customized fork built to improve daily drivability, safety, and visu
 FRIDAY completely revamps the stock openpilot interface with a premium design language:
 * **Zandvoort Blue Theme:** A beautifully unified accent color palette applied across all offroad and onroad settings panels.
 * **Tesla-Inspired Dashboard UI:** Clean, modern drive dashboards featuring custom vehicle models and transparent FSD status markers.
-* **Cubic 11 Font Integration:** Standard system fonts are replaced with [Cubic 11 (立方 11)](https://github.com/AkiCode/cubic-11) for crisp, beautiful Traditional Chinese and English text legibility.
+* **FRIDAY Sans:** One font for the whole interface: Noto Sans CJK TC for Traditional Chinese and Inter for Latin letters and digits, cut down to the characters in common use.
 * **Tabler Icons:** Over 70 customized vector SVG icons integrated throughout the settings panels.
 
 ### 2. Advanced Toyota Optimization & Safety Gates
@@ -119,7 +119,7 @@ scons common/tests/test_common && common/tests/test_common "journey*"
 ## ⚖️ Safety & Licensing
 
 * **Safety Compliance:** FRIDAY maintains openpilot's ISO26262 safety guidelines and compiles safety parameters into the panda firmware. See [SAFETY.md](docs/SAFETY.md) for more details.
-* **Licensing:** FRIDAY is released under the **MIT License**. The [Cubic 11](selfdrive/assets/fonts/Cubic_11_OFL.txt) font is licensed under the SIL Open Font License (OFL).
+* **Licensing:** FRIDAY is released under the **MIT License**. The [FRIDAY Sans](selfdrive/assets/fonts/FRIDAYSans_OFL.txt) font is licensed under the SIL Open Font License (OFL).
 
 ---
 

@@ -13,6 +13,7 @@
 
 #include "common/timing.h"
 #include "selfdrive/ui/qt/journey_recorder.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 #include "selfdrive/ui/qt/widgets/input.h"
 
 namespace {
@@ -21,15 +22,14 @@ const int RECENT_TRIPS = 8;
 const int UTC_OFFSET = 8 * 3600;  // the device's own clock setting is UTC
 
 // the more openpilot does, the brighter
-const QColor FULL_COLOR(0x7A, 0xAE, 0xCE);
+const QColor FULL_COLOR = tesla_theme::blue();
 const QColor STEER_COLOR(0x3F, 0x6A, 0x86);
 const QColor MANUAL_COLOR(0x36, 0x42, 0x53);
 
-const QString PRIMARY = "#F4F6FA";
-const QString SECONDARY = "#A6B0BE";
+const QString PRIMARY = tesla_theme::text().name();
+const QString SECONDARY = tesla_theme::text_muted().name();
 
-// the font is made of pixels, and is only sharp at multiples of 11
-const int SMALL = 33, MEDIUM = 44, LARGE = 110;
+const int SMALL = 36, MEDIUM = 44, LARGE = 110;
 
 QDateTime local_time(double t) {
   return QDateTime::fromSecsSinceEpoch(t, Qt::OffsetFromUTC, UTC_OFFSET);
@@ -338,11 +338,11 @@ JourneyBoardPanel::JourneyBoardPanel(QWidget *parent) : QWidget(parent) {
     row_layout->setContentsMargins(0, 0, 0, 0);
     row_layout->setSpacing(24);
     row.time = make_label(SMALL, SECONDARY);
-    row.time->setFixedWidth(300);
+    row.time->setFixedWidth(360);
     row.distance = make_label(SMALL, PRIMARY);
     row.distance->setFixedWidth(180);
     row.duration = make_label(SMALL, SECONDARY);
-    row.duration->setFixedWidth(230);
+    row.duration->setFixedWidth(260);
     row.bar = new JourneySplitBar(12);
     row.events = make_label(SMALL, SECONDARY);
     row.events->setFixedWidth(290);
@@ -385,9 +385,9 @@ JourneyBoardPanel::JourneyBoardPanel(QWidget *parent) : QWidget(parent) {
 
   QPushButton *reset_btn = new QPushButton("清除旅程資料");
   reset_btn->setStyleSheet(QString(R"(
-    QPushButton { font-size: %1px; color: %2; padding: 24px 40px; border: 1px solid rgba(255, 255, 255, 42); border-radius: 12px; }
-    QPushButton:pressed { background-color: #161D2C; }
-  )").arg(SMALL).arg(SECONDARY));
+    QPushButton { font-size: %1px; color: %2; padding: 24px 40px; border: none; border-radius: 16px; background-color: %3; }
+    QPushButton:pressed { background-color: %4; }
+  )").arg(SMALL).arg(PRIMARY, tesla_theme::panel_hover().name(), tesla_theme::panel_pressed().name()));
   QObject::connect(reset_btn, &QPushButton::clicked, this, &JourneyBoardPanel::reset);
   layout->addWidget(reset_btn, 0, Qt::AlignLeft);
   main_layout->addStretch(0);

@@ -4,6 +4,7 @@
 #include <QStyleOption>
 
 #include "selfdrive/ui/qt/util.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 
 AbstractControl::AbstractControl(const QString &title, const QString &desc, const QString &icon, QWidget *parent) : QFrame(parent) {
   QVBoxLayout *main_layout = new QVBoxLayout(this);
@@ -11,50 +12,46 @@ AbstractControl::AbstractControl(const QString &title, const QString &desc, cons
 
   hlayout = new QHBoxLayout;
   hlayout->setMargin(0);
-  hlayout->setSpacing(20);
+  hlayout->setSpacing(24);
 
   // left icon
   icon_label = new QLabel(this);
   hlayout->addWidget(icon_label);
   if (!icon.isEmpty()) {
-    icon_pixmap = QPixmap(icon).scaledToWidth(80, Qt::SmoothTransformation);
+    icon_pixmap = QPixmap(icon).scaledToWidth(ICON_SIZE, Qt::SmoothTransformation);
     icon_label->setPixmap(icon_pixmap);
-    icon_label->setSizePolicy(QSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed));
+    icon_label->setFixedWidth(ICON_SIZE + 20);  // the text starts at 100
   }
   icon_label->setVisible(!icon.isEmpty());
 
   // title
   title_label = new QPushButton(title);
-  title_label->setFixedHeight(120);
-  title_label->setStyleSheet(QString(R"(
-    font-family: "%1", "Cubic 11", "[Cubic 11]", Inter, "Noto Sans CJK TC";
-    font-size: 42px;
-    font-weight: 650;
+  title_label->setFixedHeight(128);
+  title_label->setStyleSheet(tesla_theme::css(R"(
+    font-size: 44px;
     text-align: left;
     border: none;
-    color: #F4F6FA;
+    color: @text;
     background-color: transparent;
-  )").arg(uiFontFamily()));
+  )"));
   hlayout->addWidget(title_label, 1);
 
   // value next to control button
   value = new ElidedLabel();
   value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-  value->setStyleSheet("color: #A6B0BE; background-color: transparent;");
+  value->setStyleSheet(tesla_theme::css("font-size: 36px; color: @muted; background-color: transparent;"));
   hlayout->addWidget(value);
 
   main_layout->addLayout(hlayout);
 
   // description
   description = new QLabel(desc);
-  description->setContentsMargins(40, 20, 40, 20);
-  description->setStyleSheet(QString(R"(
-    font-family: "%1", "Cubic 11", "[Cubic 11]", Inter, "Noto Sans CJK TC";
-    font-size: 32px;
-    line-height: 120%;
-    color: #A6B0BE;
+  description->setContentsMargins(icon.isEmpty() ? 0 : 100, 0, 40, 32);
+  description->setStyleSheet(tesla_theme::css(R"(
+    font-size: 36px;
+    color: @muted;
     background-color: transparent;
-  )").arg(uiFontFamily()));
+  )"));
   description->setWordWrap(true);
   description->setVisible(false);
   main_layout->addWidget(description);
@@ -86,27 +83,23 @@ ButtonControl::ButtonControl(const QString &title, const QString &text, const QS
 
 ButtonControl::ButtonControl(const QString &title, const QString &text, const QString &desc, const QString &icon, QWidget *parent) : AbstractControl(title, desc, icon, parent) {
   btn.setText(text);
-  btn.setStyleSheet(QString(R"(
+  btn.setStyleSheet(tesla_theme::css(R"(
     QPushButton {
       padding: 0;
-      border-radius: 12px;
-      font-size: 34px;
-      font-weight: 650;
-      font-family: "%1", "Cubic 11", "[Cubic 11]", Inter, "Noto Sans CJK TC";
-      color: #F4F6FA;
-      background-color: #7AAECE;
-      border: 1px solid rgba(255, 255, 255, 46);
+      border-radius: 16px;
+      font-size: 36px;
+      color: @text;
+      background-color: @button;
+      border: none;
     }
     QPushButton:pressed {
-      background-color: #497C9C;
+      background-color: @button_pressed;
     }
     QPushButton:disabled {
-      color: #55F4F4F4;
-      background-color: #161D2C;
-      border: 1px solid rgba(255, 255, 255, 26);
+      color: @disabled;
     }
-  )").arg(uiFontFamily()));
-  btn.setFixedSize(240, 92);
+  )"));
+  btn.setFixedSize(240, 96);
   QObject::connect(&btn, &QPushButton::clicked, this, &ButtonControl::clicked);
   hlayout->addWidget(&btn);
 }

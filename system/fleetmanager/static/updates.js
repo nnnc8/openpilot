@@ -110,7 +110,10 @@ function updateText({step, current, new: next, available, branch, checked, error
   if (status.state !== "off") return "切到 ACC（未發動）才能檢查和安裝更新。";
   if (step) return `${step}…`;
   if (error) return "上次檢查或下載失敗，請確認 C3 能上網後再試一次。";
-  if (next) return `已下載新版本：${next.branch}，${next.date}（${next.commit}）。重新開機就會安裝。`;
+  if (next) {
+    const effect = available ? "現在有比它更新的版本，建議先按「下載更新」。" : "重新開機就會安裝。";
+    return `已下載新版本：${next.branch}，${next.date}（${next.commit}）。${effect}`;
+  }
   if (available) return `有新版本可以下載${branch && branch !== current?.branch ? `，在另一個分支 ${branch}` : ""}。`;
   if (!checked) return "尚未檢查。";
   const {month, day, time} = taiwan(checked);
@@ -124,9 +127,10 @@ function renderUpdate(update) {
   $("update-text").textContent = updateText(update);
   $("update-error").hidden = !off || !error || Boolean(step);
   $("update-error").textContent = error || "";
+  $("download").hidden = !off || !available;
   $("restart").hidden = !off || !next;
-  $("download").hidden = !off || !available || Boolean(next);
-  for (const id of ["restart", "download", "check"]) $(id).disabled = !off || Boolean(step) || Boolean(rebooting);
+  $("restart").className = available ? "outline" : "primary";
+  for (const id of ["download", "restart", "check"]) $(id).disabled = !off || Boolean(step) || Boolean(rebooting);
 }
 
 async function control(action) {

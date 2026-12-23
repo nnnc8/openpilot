@@ -51,6 +51,42 @@ def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, c
   path.write_bytes(zstd.compress(bytes(payload), 3))
 
 
+def write_rlog(path: Path, seconds=3) -> list[bytes]:
+  """Has the messages on the CAN bus, and much that is nobody's business. Returns all of its events."""
+  events = []
+
+  def add(which, t, size=None):
+    msg = messaging.new_message(which, size, valid=True, logMonoTime=5_000_000_000 + int(t * 1e9))
+    events.append(msg)
+    return getattr(msg, which) if which else msg
+
+  init = add("initData", 0)
+  init.version, init.gitCommit, init.wallTimeNanos = "0.10.1", "abc123", START * 1_000_000_000
+  init.dongleId, init.kernelArgs, init.gitRemote = "PRIVATE", ["serialno=PRIVATE"], "PRIVATE"
+  entry, = init.params.init("entries", 1)
+  entry.key, entry.value = "GithubSshKeys", b"PRIVATE"
+  car_params = add("carParams", 0)
+  car_params.carFingerprint, car_params.carVin = "TOYOTA_COROLLA_TSS2", "PRIVATE"
+  add(None, 0).logMessage = "PRIVATE"
+  for i in range(seconds * 100):
+    for which, size in (("can", 600 if i == 0 else 3), ("sendcan", 2)):  # the first one doesn't fit in one capnp segment
+      for n, frame in enumerate(add(which, i / 100, size)):
+        frame.address, frame.dat, frame.src = 0x100 + n, bytes([i % 256, n % 256] * 4), (0, 1, 2, 128)[n % 4]
+    add("carState", i / 100).vEgo = i
+    add("modelV2", i / 100)
+    if i % 50 == 0:
+      device = add("deviceState", i / 100)
+      device.started, device.wifiIpAddress, device.networkInfo.operator = True, "PRIVATE", "PRIVATE"
+      add("pandaStates", i / 100, 1)[0].ignitionLine = True
+      gps = add("gpsLocation", i / 100)
+      gps.latitude, gps.longitude = TAIPEI
+      add("clocks", i / 100).wallTimeNanos = START * 1_000_000_000
+      add("rawAudioData", i / 100).data = b"PRIVATE"
+  data = [event.to_bytes() for event in events]
+  path.write_bytes(zstd.compress(b"".join(data), 3))
+  return data
+
+
 @pytest.fixture
 def log_root(tmp_path, monkeypatch) -> Path:
   root: Path = tmp_path / "logs"

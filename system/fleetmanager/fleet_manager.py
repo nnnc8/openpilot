@@ -12,7 +12,7 @@ from flask import Flask, Response, jsonify, redirect, render_template, request, 
 
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.fleetmanager import auth, library, media
+from openpilot.system.fleetmanager import auth, library, media, signals
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
@@ -66,6 +66,11 @@ def parse_clip(values) -> tuple[float, float]:
   if end - start > media.MAX_CLIP_SEC:
     raise ApiError("片段最長 10 分鐘", 400)
   return start, end
+
+
+def stream_download(chunks, mimetype: str, name: str) -> Response:
+  # headers can only be ASCII
+  return Response(chunks, mimetype=mimetype, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
 
 
 def json_body() -> dict:
@@ -202,10 +207,7 @@ def api_full(route_id, camera):
     command = media.build_trip_command(trip, camera)
   except (FileNotFoundError, KeyError):
     raise ApiError("這趟行程裡，這顆鏡頭沒有完整的錄影", 404) from None
-  # headers can only be ASCII
-  name = quote(f"{library.file_stem(trip)}_{fleet.CAMERA_LABELS[camera]}.mp4")
-  return Response(fleet.stream_ffmpeg(command), mimetype="video/mp4",
-                  headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"})
+  return stream_download(fleet.stream_ffmpeg(command), "video/mp4", f"{library.file_stem(trip)}_{fleet.CAMERA_LABELS[camera]}.mp4")
 
 
 @app.route("/api/trips/<route_id>/merge", methods=["POST"])
@@ -234,6 +236,21 @@ def api_evidence(route_id):
   trip = get_trip(route_id)
   path = fleet.build_evidence_pack(route_id, trip)
   return send_file(path, mimetype="application/zip", as_attachment=True, download_name=f"{library.file_stem(trip)}_診斷封包.zip")
+
+
+@app.route("/api/trips/<route_id>/signals.zip")
+def api_signals(route_id):
+  require(OFF, PARK)
+  start, end = parse_range(request.args)
+  if end - start > signals.MAX_SIGNALS_SEC:
+    raise ApiError("車輛訊號一次最長 30 分鐘", 400)
+  trip = get_trip(route_id)
+  segments = [s for s in library.segments_between(trip, start, end) if os.path.exists(signals.get_log_path(s["id"]))]
+  if not segments:
+    raise ApiError("這段時間沒有車輛訊號的紀錄", 404)
+  # without the place, since this is for sharing
+  return stream_download(signals.pack(segments, lambda: vehicle_state() != DRIVE), "application/zip",
+                         f"{library.time_stem(trip, segments[0]['t'])}_車輛訊號.zip")
 
 
 @app.route("/about")

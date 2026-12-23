@@ -11,6 +11,7 @@
 
 #include <QrCode.hpp>
 
+#include "common/params.h"
 #include "selfdrive/ui/qt/request_repeater.h"
 #include "selfdrive/ui/qt/util.h"
 #include "selfdrive/ui/qt/qt_window.h"
@@ -35,9 +36,16 @@ void MyFootageQRWidget::hideEvent(QHideEvent *event) {
 }
 
 void MyFootageQRWidget::refresh() {
-  wifi = new WifiManager(this);
+  if (wifi == nullptr) {
+    wifi = new WifiManager(this);
+  }
   QString myIp = wifi->getIp4Address();
-  QString qrString = "http://" + myIp + ":8082/footage";
+  // made by the web server when it starts for the first time
+  QString password = QString::fromStdString(Params().get("FleetManagerPassword"));
+  QString qrString = "http://" + myIp + ":8082/login";
+  if (!password.isEmpty()) {
+    qrString += "?key=" + password;
+  }
   this->updateQrCode(qrString);
   update();
 }
@@ -95,13 +103,14 @@ MyFootagePopup::MyFootagePopup(QWidget *parent) : DialogBase(parent) {
     title->setWordWrap(true);
     vlayout->addWidget(title);
 
+    const QString password = QString::fromStdString(Params().get("FleetManagerPassword"));
     QLabel *instructions = new QLabel(QString(R"(
       <ol type='1' style='margin-left: 15px;'>
         <li style='margin-bottom: 50px;'>%1</li>
         <li style='margin-bottom: 50px;'>%2</li>
       </ol>
-    )").arg(tr("Connect your smartphone and comma device to the same Wi-Fi network and disconnect from the car's CAN signal"))
-    .arg(tr("Scan the QR code on the right")), this);
+    )").arg(tr("Connect your smartphone and comma device to the same Wi-Fi network"))
+    .arg(tr("Scan the QR code on the right to log in. The password is %1").arg(password.isEmpty() ? "-" : password)), this);
 
     instructions->setStyleSheet("font-size: 47px; font-weight: bold; color: black;");
     instructions->setWordWrap(true);

@@ -1,0 +1,97 @@
+import subprocess
+from pathlib import Path
+
+import pytest
+import zstandard as zstd
+
+import cereal.messaging as messaging
+from openpilot.system.fleetmanager import helpers as fleet
+from openpilot.system.fleetmanager import library
+
+ROUTE = "0000012a--c20ba54385"
+START = 1782000000  # 2026-06-21 08:00:00 in Taiwan
+TAIPEI = (25.0445, 121.5230)  # 中正區
+
+
+def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, critical=None, bookmarks=(), gps=TAIPEI, seconds=60, video_start=None) -> None:
+  """accels, enabled and critical are functions of the time in the segment"""
+  payload = bytearray()
+  boot = 5_000_000_000
+
+  def add(which, t):
+    msg = messaging.new_message(which)
+    msg.logMonoTime = boot + int(t * 1e9)
+    msg.valid = True
+    return msg
+
+  for i in range(seconds * 10):
+    t = i / 10
+    msg = add("carState", t)
+    msg.carState.vEgo = speed
+    msg.carState.aEgo = accels(t) if accels else 0.
+    payload += msg.to_bytes()
+    msg = add("selfdriveState", t)
+    msg.selfdriveState.enabled = enabled(t) if enabled else False
+    msg.selfdriveState.alertStatus = "critical" if critical and critical(t) else "normal"
+    payload += msg.to_bytes()
+    if gps and i % 10 == 0:
+      msg = add("gpsLocation", t)
+      msg.gpsLocation.hasFix = True
+      msg.gpsLocation.latitude, msg.gpsLocation.longitude = gps
+      msg.gpsLocation.unixTimestampMillis = int((start + t) * 1000)
+      payload += msg.to_bytes()
+  if video_start is not None:
+    for frame in range(3):
+      msg = add("roadEncodeIdx", video_start + frame * 0.05 + 0.1)  # sent a little later, when it's encoded
+      msg.roadEncodeIdx.segmentId = frame
+      msg.roadEncodeIdx.timestampEof = boot + int((video_start + frame * 0.05) * 1e9)
+      payload += msg.to_bytes()
+  for t in bookmarks:
+    payload += add("userBookmark", t).to_bytes()
+  path.write_bytes(zstd.compress(bytes(payload), 3))
+
+
+@pytest.fixture
+def log_root(tmp_path, monkeypatch) -> Path:
+  root: Path = tmp_path / "logs"
+  root.mkdir()
+  monkeypatch.setattr(fleet, "PC", True)
+  monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(root))
+  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(tmp_path / "cache"))
+  monkeypatch.setattr(library, "_index_cache", {})
+  return root
+
+
+@pytest.fixture
+def add_segment(log_root):
+  def add(num: int, cameras=("qcamera", "fcamera", "ecamera"), route=ROUTE, recording=False, **qlog) -> Path:
+    directory: Path = log_root / f"{route}--{num}"
+    directory.mkdir()
+    for camera in cameras:
+      (directory / fleet.CAMERA_FILES[camera]).write_bytes(b"video")
+    if recording:
+      (directory / "rlog.lock").touch()
+    else:
+      write_qlog(directory / "qlog.zst", START + num * 60, **qlog)
+    return directory
+  return add
+
+
+def make_video(path: Path, color: str, seconds: float = 60) -> None:
+  hevc = path.suffix == ".hevc"
+  codec = ["-c:v", "libx265", "-x265-params", "log-level=none:keyint=30:min-keyint=30:bframes=0", "-f", "hevc"] if hevc else \
+          ["-c:v", "libx264", "-g", "15", "-bf", "0", "-f", "mpegts"]
+  subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", f"color=c={color}:s=128x80:r=20:d={seconds}",
+                  "-preset", "ultrafast", *codec, str(path)], check=True)
+
+
+@pytest.fixture
+def video_route(log_root, monkeypatch) -> str:
+  """Three short segments of real video, each with its own color. The middle one has no driver camera."""
+  monkeypatch.setattr(fleet, "SEGMENT_SEC", 6)
+  for num, color in enumerate(("red", "green", "blue")):
+    directory = log_root / f"{ROUTE}--{num}"
+    directory.mkdir()
+    for camera in ("qcamera", "fcamera", "ecamera") if num == 1 else ("qcamera", "fcamera", "ecamera", "dcamera"):
+      make_video(directory / fleet.CAMERA_FILES[camera], color, 6)
+  return ROUTE

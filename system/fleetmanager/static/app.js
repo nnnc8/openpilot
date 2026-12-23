@@ -1,0 +1,593 @@
+"use strict";
+
+const SEGMENT_SEC = 60;
+const LEAD_SEC = 10;   // how long before an event to start playing
+const CLIP_SEC = 30;
+const MAX_CLIP_SEC = 600;
+const CAMERAS = [
+  {id: "qcamera", label: "前鏡頭", megabytes: 2},  // per minute
+  {id: "fcamera", label: "前鏡頭原畫質", megabytes: 75},
+  {id: "ecamera", label: "廣角", megabytes: 75},
+  {id: "dcamera", label: "車內", megabytes: 75},
+];
+const EVENTS = {hard_brake: "重煞車", takeover: "接管", mark: "手動標記"};
+const WEEKDAYS = "日一二三四五六";
+
+const $ = (id) => document.getElementById(id);
+const video = $("video");
+
+let trips = [];
+let vehicle = null;         // off, park or drive
+let jobs = [];
+let tab = "trips";
+let trip = null;
+let camera = "qcamera";
+let clip = {start: 0, end: 0};
+let segment = null;         // the one that is loaded
+let position = 0;           // in the trip
+let wantPlay = false;
+let compatible = false;     // re-encoded, for browsers that can't play HEVC
+let warmed = null;
+let nameTimer = null;
+let pendingTime = null;     // for when the video is loaded
+let dragging = false;       // the position slider
+let listScroll = 0;
+
+const phone = matchMedia("(max-width: 860px)");
+
+// ---- helpers ----
+
+function element(tag, properties = {}, children = []) {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children);
+  return node;
+}
+
+async function api(path, body) {
+  const options = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
+  const response = await fetch(path, options);
+  if (response.status === 401) location.href = "/login";
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+const pad = (n) => String(n).padStart(2, "0");
+
+// always in Taiwan time, like the file names, whatever the phone is set to
+function taiwan(seconds) {
+  const d = new Date((seconds + 8 * 3600) * 1000);
+  return {
+    year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), weekday: WEEKDAYS[d.getUTCDay()],
+    time: `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`, seconds: pad(d.getUTCSeconds()), dayNumber: Math.floor(seconds / 86400 + 1 / 3),
+  };
+}
+
+function dayName(seconds) {
+  const d = taiwan(seconds);
+  const ago = taiwan(Date.now() / 1000).dayNumber - d.dayNumber;
+  const prefix = ago === 0 ? "今天　" : ago === 1 ? "昨天　" : "";
+  const year = d.year === taiwan(Date.now() / 1000).year ? "" : `${d.year}/`;
+  return `${prefix}${year}${d.month}/${d.day} 週${d.weekday}`;
+}
+
+const townName = (place) => place ? place.town : "";
+
+function tripTitle(t) {
+  if (!t.from && !t.to) return "地點不明";
+  return t.from && t.to && t.from.town !== t.to.town ? `${t.from.town} → ${t.to.town}` : townName(t.from || t.to);
+}
+
+const normalize = (text) => text.toLowerCase().replaceAll("臺", "台").replaceAll(/\s+/g, "");
+
+function searchText(t, events) {
+  const texts = events.length ? events.flatMap((e) => dateTexts(t.start + e.t)) : [];
+  for (const place of [t.from, t.to, ...events.map((e) => e.place)]) if (place) texts.push(place.county + place.town);
+  return normalize([...dateTexts(t.start), ...texts, ...events.map((e) => e.label)].join("\n").replaceAll("\n", "|"));
+}
+
+function dateTexts(seconds) {
+  const d = taiwan(seconds);
+  return [`${d.year}/${d.month}/${d.day}`, `${d.year}-${pad(d.month)}-${pad(d.day)}`, `${pad(d.month)}/${pad(d.day)}`,
+          `${d.month}月${d.day}日`, `週${d.weekday}`, `星期${d.weekday}`, d.time];
+}
+
+const matches = (text, query) => query.every((word) => text.includes(word));
+
+function setMessage(text) {
+  $("message").textContent = text;
+}
+
+// ---- list ----
+
+function renderList() {
+  for (const button of $("tabs").children) button.setAttribute("aria-pressed", button.dataset.tab === tab);
+  if (tab === "merged") return renderJobs();
+  const query = $("search").value.trim().split(/\s+/).map(normalize).filter(Boolean);
+  const days = new Map();
+  const add = (seconds, row) => {
+    const day = dayName(seconds);
+    if (!days.has(day)) days.set(day, []);
+    days.get(day).push(row);
+  };
+
+  for (const t of trips) {
+    if (tab === "trips") {
+      if (matches(searchText(t, t.events), query)) add(t.start, tripRow(t));
+      continue;
+    }
+    for (const event of [...t.events].reverse()) {
+      if (tab === "saved" && !event.saved) continue;
+      if (matches(searchText({...t, from: null, to: null}, [event]), query)) add(t.start + event.t, eventRow(t, event));
+    }
+  }
+
+  const nodes = [...days].flatMap(([day, rows]) => [element("h3", {textContent: day}), ...rows]);
+  if (!nodes.length) {
+    const empty = query.length ? "找不到符合的紀錄。換個地點或日期試試。"
+      : tab === "saved" ? "還沒有保存的片段。" : tab === "events" ? "目前沒有事件。" : "裝置上還沒有錄影。";
+    nodes.push(element("p", {className: "muted", textContent: empty}));
+  }
+  $("list").replaceChildren(...nodes);
+
+  const waiting = trips.filter((t) => !t.indexed).length;
+  $("indexing").hidden = waiting === 0;
+  $("indexing").textContent = vehicle === "off" ? `正在整理 ${waiting} 趟行程的事件和地點。` : `有 ${waiting} 趟行程會在熄火後整理事件和地點。`;
+}
+
+function row(seconds, title, details, onClick, pressed) {
+  const button = element("button", {className: "row"}, [
+    element("time", {textContent: taiwan(seconds).time}),
+    element("span", {}, [element("strong", {textContent: title}), ...details]),
+  ]);
+  button.setAttribute("aria-pressed", pressed);
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+function tripRow(t) {
+  const parts = [`${Math.max(1, Math.round(t.duration / 60))} 分`];
+  if (t.distance >= 100) parts.push(`${(t.distance / 1000).toFixed(t.distance < 10000 ? 1 : 0)} 公里`);
+  if (t.events.length) parts.push(`${t.events.length} 個事件`);
+  const ticks = element("span", {className: "ticks"}, t.events.map((e) => {
+    const tick = element("i", {className: e.type});
+    tick.style.left = `${Math.min(99, 100 * e.t / t.duration)}%`;
+    return tick;
+  }));
+  ticks.setAttribute("aria-hidden", "true");
+  return row(t.start, tripTitle(t), [element("small", {textContent: parts.join("・")}), ticks],
+             () => openTrip(t, 0, true), trip !== null && t.id === trip.id);
+}
+
+function eventRow(t, event) {
+  const text = EVENTS[event.type] + (event.saved ? "・已保存" : "");
+  const pressed = trip !== null && t.id === trip.id && clip.start <= event.t && event.t <= clip.end;
+  return row(t.start + event.t, townName(event.place) || "地點不明",
+             [element("small", {className: `kind ${event.type}`, textContent: text})],
+             () => openTrip(t, event.t - LEAD_SEC, true), pressed);
+}
+
+async function loadTrips() {
+  trips = (await api("/api/trips")).trips;
+  if (trip) trip = trips.find((t) => t.id === trip.id) || trip;
+  if (!trip && trips.length && !phone.matches) {
+    trip = trips[0];
+    seek(0);
+    selectClip(0);
+  }
+  $("viewer").hidden = trip === null;
+  renderList();
+  renderViewer();
+}
+
+// ---- player ----
+
+const segmentAt = (t) => trip.segments.find((s) => t >= s.t && t < s.t + SEGMENT_SEC);
+
+function openTrip(t, start, play) {
+  const changed = trip?.id !== t.id;
+  trip = t;
+  start = Math.max(0, start);
+  if (changed) segment = null;
+  setMessage("");
+  if (phone.matches && !document.body.classList.contains("viewing")) {
+    listScroll = scrollY;
+    document.body.classList.add("viewing");
+    history.pushState({viewing: true}, "");
+  }
+  $("viewer").hidden = false;
+  selectClip(start);
+  seek(start, play);
+  renderList();
+  renderViewer();
+  scrollTo(0, 0);
+}
+
+function closeViewer() {
+  document.body.classList.remove("viewing");
+  wantPlay = false;
+  video.pause();
+  scrollTo(0, listScroll);
+}
+
+function videoUrl(s) {
+  const query = new URLSearchParams();
+  // a segment that is still recording grows, so ask for one copy of it and stick to that
+  if (s.recording) query.set("r", Date.now());
+  if (compatible && camera !== "qcamera") query.set("compatible", "1");
+  return `/video/${s.id}/${camera}.mp4?${query}`;
+}
+
+function seek(t, play = wantPlay) {
+  position = Math.min(Math.max(0, t), trip.duration);
+  wantPlay = play && vehicle !== "drive";
+  if (vehicle === null || vehicle === "drive") return renderPosition();
+
+  // continue with the next one when a part has been deleted
+  const next = segmentAt(position) || trip.segments.find((s) => s.t >= position);
+  if (!next) {
+    wantPlay = false;
+    return renderPosition();
+  }
+  position = Math.max(position, next.t);
+  if (!next.cameras.includes(camera)) {
+    unload();
+    segment = next;
+    showNotice("未錄影", camera === "dcamera" ? "要在裝置的設定裡開啟「錄製駕駛鏡頭」，之後的行程才會有車內影片。" : "這段時間沒有這顆鏡頭的影片。");
+    return renderPosition();
+  }
+
+  hideNotice();
+  if (segment?.id !== next.id || !video.getAttribute("src")) {
+    segment = next;
+    video.src = videoUrl(next);
+  }
+  pendingTime = position - next.t;
+  video.currentTime = pendingTime;
+  if (wantPlay) video.play().catch(() => {});
+  else video.pause();
+  renderPosition();
+}
+
+function unload() {
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  segment = null;
+}
+
+function warmNext() {
+  const next = trip.segments.find((s) => s.t > segment.t);
+  if (!next || next.recording || !next.cameras.includes(camera)) return;
+  const url = videoUrl(next);
+  if (warmed === url) return;
+  warmed = url;
+  fetch(url, {headers: {Range: "bytes=0-0"}}).catch(() => {});
+}
+
+function showNotice(title, text = "", button = "", onClick = null) {
+  $("notice").hidden = false;
+  $("notice-title").textContent = title;
+  $("notice-text").textContent = text;
+  $("notice-button").hidden = !button;
+  $("notice-button").textContent = button;
+  $("notice-button").onclick = onClick;
+}
+
+function hideNotice() {
+  $("notice").hidden = true;
+}
+
+video.addEventListener("error", async () => {
+  const failed = video.getAttribute("src");
+  if (!failed) return;
+  // the browser doesn't say why, so ask the device
+  let status = 0, message = "";
+  try {
+    const response = await fetch(failed, {headers: {Range: "bytes=0-0"}});
+    status = response.status;
+    if (!response.ok) message = (await response.json()).error;
+  } catch { /* no connection */ }
+  if (video.getAttribute("src") !== failed) return;
+  if (status === 401) {
+    location.href = "/login";
+  } else if (status === 423) {
+    poll();
+  } else if (status === 0) {
+    showNotice("連不上裝置", "請確認手機和裝置在同一個網路。", "重試", retry);
+  } else if (message) {
+    showNotice(message, "", "重試", retry);
+  } else if (camera === "qcamera" || compatible) {
+    showNotice("這段影片無法播放", "檔案可能不完整。");
+  } else if (vehicle === "off") {
+    showNotice("這個瀏覽器不支援原始格式", "可以改播裝置轉檔後的版本，每分鐘的影片要先等一下。", "播放相容版本", () => {
+      compatible = true;
+      retry();
+    });
+  } else {
+    showNotice("這個瀏覽器不支援原始格式", "熄火後可以改播相容版本，或直接下載原檔。");
+  }
+});
+
+function retry() {
+  const at = position;
+  unload();
+  seek(at, true);
+}
+
+// Safari ignores a position that is set before this
+video.addEventListener("loadedmetadata", () => {
+  if (Math.abs(video.currentTime - pendingTime) > 0.5) video.currentTime = pendingTime;
+});
+video.addEventListener("timeupdate", () => {
+  if (!segment || !video.getAttribute("src") || video.seeking || video.readyState < 2) return;
+  position = segment.t + video.currentTime;
+  if (!video.paused && video.currentTime > SEGMENT_SEC / 2) warmNext();
+  renderPosition();
+});
+video.addEventListener("ended", () => {
+  const next = trip.segments.find((s) => s.t > segment.t);
+  if (next) seek(next.t, true);
+  else {
+    wantPlay = false;
+    renderPosition();
+  }
+});
+video.addEventListener("play", renderPosition);
+video.addEventListener("pause", renderPosition);
+
+// ---- viewer ----
+
+function selectClip(start) {
+  clip = {start, end: Math.min(trip.duration, start + CLIP_SEC)};
+  if (clip.end - clip.start < 1) clip.start = Math.max(0, clip.end - CLIP_SEC);
+  renderClip();
+}
+
+function clipSegments() {
+  return trip.segments.filter((s) => s.t < clip.end && s.t + SEGMENT_SEC > clip.start);
+}
+
+// the best copy that there is
+const downloadCamera = () => camera === "qcamera" && clipSegments().every((s) => s.cameras.includes("fcamera")) ? "fcamera" : camera;
+
+function renderClock(t) {
+  const now = taiwan(trip.start + t);
+  $("clock").textContent = `${now.year}/${pad(now.month)}/${pad(now.day)}　${now.time}:${now.seconds}`;
+}
+
+function size(cameraId, seconds) {
+  const megabytes = CAMERAS.find((c) => c.id === cameraId).megabytes * seconds / 60;
+  return megabytes < 1000 ? `${Math.max(1, Math.round(megabytes))} MB` : `${(megabytes / 1000).toFixed(1)} GB`;
+}
+
+function renderPosition() {
+  if (!dragging) {
+    renderClock(position);
+    $("seek").max = trip.duration;
+    $("seek").value = position;
+  }
+  $("play").textContent = !video.paused && !video.ended ? "暫停" : "播放";
+}
+
+function renderClip() {
+  const time = (t) => {
+    const d = taiwan(trip.start + t);
+    return `${d.time}:${d.seconds}`;
+  };
+  $("clip-length").textContent = `片段 ${Math.round(clip.end - clip.start)} 秒`;
+  $("clip-times").textContent = `${time(clip.start)} 到 ${time(clip.end)}`;
+  const saved = clipSegments().length > 0 && clipSegments().every((s) => s.saved);
+  $("save").textContent = saved ? "已保存，取消保存" : "保存這段";
+  $("save").classList.toggle("on", saved);
+
+  clearTimeout(nameTimer);
+  const id = trip.id, {start, end} = clip;
+  nameTimer = setTimeout(async () => {
+    try {
+      const {name} = await api(`/api/trips/${id}/name?${new URLSearchParams({start, end})}`);
+      if (trip.id === id && clip.start === start && clip.end === end) {
+        const label = CAMERAS.find((c) => c.id === camera).label.replace("原畫質", "");
+        $("clip-name").textContent = `${name}_${label}.mp4（約 ${size(downloadCamera(), end - start)}）`;
+      }
+    } catch { /* shown when downloading */ }
+  }, 200);
+}
+
+function renderViewer() {
+  if (!trip) return;
+  const start = taiwan(trip.start), end = taiwan(trip.start + trip.duration);
+  $("title").textContent = tripTitle(trip);
+  $("subtitle").textContent = `${dayName(trip.start)}　${start.time} 到 ${end.time}`;
+
+  $("events").replaceChildren(...trip.events.map((event) => {
+    const button = element("button", {className: event.type, textContent: `${taiwan(trip.start + event.t).time} ${EVENTS[event.type]}`});
+    button.addEventListener("click", () => openTrip(trip, event.t - LEAD_SEC, true));
+    return button;
+  }));
+  if (!trip.events.length) {
+    $("events").append(element("span", {className: "muted", textContent: trip.indexed ? "這趟沒有事件" : "熄火後會整理這趟的事件"}));
+  }
+
+  $("cameras").replaceChildren(...CAMERAS.map(({id, label}) => {
+    const recorded = trip.segments.some((s) => s.cameras.includes(id));
+    const button = element("button", {textContent: recorded ? label : `${label}（未錄影）`});
+    button.setAttribute("aria-pressed", id === camera);
+    button.addEventListener("click", () => {
+      const playing = !video.paused;
+      camera = id;
+      unload();
+      seek(position, playing);
+      renderViewer();
+    });
+    return button;
+  }));
+
+  const driving = vehicle === "drive";
+  for (const id of ["back", "play", "forward", "seek", "download", "full"]) $(id).disabled = driving;
+  $("merge").textContent = vehicle === "off" ? "合成多鏡頭影片" : "熄火後合成多鏡頭";
+  const label = CAMERAS.find((c) => c.id === camera).label;
+  $("full-summary").textContent = `整趟行程（${label}約 ${size(camera, trip.duration)}）`;
+  renderPosition();
+  renderClip();
+}
+
+function renderJobs() {
+  const percent = (job) => job.progress ? `，已完成 ${Math.round(100 * job.progress)}%` : "";
+  const status = {
+    queued: (job) => (vehicle === "off" ? "排隊中" : "熄火後開始") + percent(job),
+    working: (job) => `合成中${percent(job)}`,
+    failed: () => "合成失敗，原始影片可能已經刪除",
+    done: () => "完成，打到 P 檔就能下載",
+  };
+  $("indexing").hidden = true;
+  $("list").replaceChildren(...[...jobs].reverse().map((job) => element("p", {className: "job"}, [
+    job.name,
+    job.status === "done" && vehicle !== "drive" ? element("a", {href: `/api/jobs/${job.id}/file`, download: "", textContent: "下載"})
+      : element("span", {className: "muted", textContent: status[job.status](job)}),
+  ])));
+}
+
+// ---- actions ----
+
+function startDownload(url) {
+  const link = element("a", {href: url, download: ""});
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+async function run(button, action) {
+  button.disabled = true;
+  try {
+    await action();
+  } catch (error) {
+    setMessage(error instanceof TypeError ? "連不上裝置，請再試一次。" : error.message);
+  } finally {
+    button.disabled = false;
+    renderViewer();
+  }
+}
+
+$("tabs").addEventListener("click", (event) => {
+  if (!event.target.dataset.tab) return;
+  tab = event.target.dataset.tab;
+  renderList();
+});
+$("search").addEventListener("input", renderList);
+$("play").addEventListener("click", () => {
+  if (!video.paused) {
+    wantPlay = false;
+    video.pause();
+  } else {
+    seek(position >= trip.duration - 1 ? 0 : position, true);
+  }
+});
+$("back").addEventListener("click", () => seek(position - 10));
+$("forward").addEventListener("click", () => seek(position + 10));
+$("seek").addEventListener("input", () => {
+  dragging = true;
+  renderClock(Number($("seek").value));
+});
+$("seek").addEventListener("change", () => {
+  dragging = false;
+  seek(Number($("seek").value));
+});
+$("clip-earlier").addEventListener("click", () => {
+  if (clip.end - clip.start + 5 <= MAX_CLIP_SEC) clip.start = Math.max(0, clip.start - 5);
+  renderClip();
+});
+$("clip-later").addEventListener("click", () => {
+  if (clip.end - clip.start + 5 <= MAX_CLIP_SEC) clip.end = Math.min(trip.duration, clip.end + 5);
+  renderClip();
+});
+$("clip-start").addEventListener("click", () => {
+  const start = Math.floor(position);
+  if (start >= clip.end - 1) return selectClip(start);
+  clip = {start, end: Math.min(clip.end, start + MAX_CLIP_SEC)};
+  renderClip();
+});
+$("clip-end").addEventListener("click", () => {
+  const end = Math.max(1, Math.min(trip.duration, Math.ceil(position)));
+  clip = {start: end <= clip.start + 1 ? Math.max(0, end - CLIP_SEC) : Math.max(clip.start, end - MAX_CLIP_SEC), end};
+  renderClip();
+});
+$("close").addEventListener("click", () => history.back());
+addEventListener("popstate", closeViewer);
+history.replaceState(null, "");
+$("mark").addEventListener("click", async () => {
+  const button = $("mark");
+  button.disabled = true;
+  try {
+    await api("/api/mark", {});
+    button.textContent = "已標記並保存";
+    loadTrips().catch(() => {});
+  } catch (error) {
+    button.textContent = error instanceof TypeError ? "連不上裝置" : error.message;
+  }
+  setTimeout(() => {
+    button.textContent = "標記此刻";
+    button.disabled = false;
+  }, 3000);
+});
+$("save").addEventListener("click", () => run($("save"), async () => {
+  const saved = !$("save").classList.contains("on");
+  await api(`/api/trips/${trip.id}/save`, {...clip, saved});
+  setMessage(saved ? "已保存這段前後的完整影片，空間不足時會最後才刪除。" : "已取消保存。");
+  await loadTrips();
+}));
+$("download").addEventListener("click", () => {
+  setMessage("裝置正在準備檔案，下載會自動開始。");
+  startDownload(`/api/trips/${trip.id}/clip/${downloadCamera()}?${new URLSearchParams(clip)}`);
+});
+$("full").addEventListener("click", () => {
+  setMessage("開始下載。離開 P 檔會中斷。");
+  startDownload(`/api/trips/${trip.id}/full/${camera}`);
+});
+$("evidence").addEventListener("click", () => startDownload(`/api/trips/${trip.id}/evidence.zip`));
+
+async function merge(button, range) {
+  await run(button, async () => {
+    await api(`/api/trips/${trip.id}/merge`, range);
+    setMessage(vehicle === "off" ? "已開始合成，完成後可以在清單的「合成影片」下載。" : "已排入，熄火後自動處理，再到清單的「合成影片」下載。");
+    await poll();
+  });
+}
+$("merge").addEventListener("click", () => merge($("merge"), clip));
+$("merge-full").addEventListener("click", () => merge($("merge-full"), {start: 0, end: trip.duration}));
+
+// ---- vehicle state ----
+
+async function poll() {
+  let result;
+  try {
+    result = await api("/api/state");
+  } catch {
+    $("offline").hidden = false;
+    return;
+  }
+  $("offline").hidden = true;
+  jobs = result.jobs;
+  $("merged-tab").hidden = jobs.length === 0;
+  if (tab === "merged") renderList();
+  if (result.state === vehicle) return;
+
+  const before = vehicle;
+  vehicle = result.state;
+  if (vehicle !== "off") compatible = false;
+  $("driving").hidden = vehicle !== "drive";
+  if (vehicle === "drive") {
+    wantPlay = false;
+    unload();
+    showNotice("打到 P 檔就能播放");
+  } else if (before === "drive" || before === null) {
+    hideNotice();
+    if (trip) seek(position, false);
+  }
+  await loadTrips();
+}
+
+poll();
+setInterval(() => { if (!document.hidden) poll(); }, 3000);
+setInterval(() => { if (!document.hidden && vehicle !== "drive") loadTrips().catch(() => {}); }, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });

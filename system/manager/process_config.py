@@ -81,9 +81,6 @@ def reset_install_status(params: Params) -> None:
 def flask_ready_and_second_boot(started: bool, params: Params, CP: car.CarParams) -> bool:
   return check_packages_and_install()
 
-def flask_ready_offroad_only(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return (not started) and check_packages_and_install()
-
 def flask_simple_check(started: bool, params: Params, CP: car.CarParams) -> bool:
   return importlib.util.find_spec("flask") is not None
 
@@ -147,7 +144,8 @@ procs = [
   PythonProcess("feedbackd", "selfdrive.ui.feedback.feedbackd", only_onroad, enabled=not os.getenv("LITE")),
 
   # TOP
-  NativeProcess("fleetmanager", "system/fleetmanager", ["./fleet_manager.py"], flask_ready_offroad_only),
+  # A daemon is not part of managerState, so a crash of this optional web server can't disengage openpilot
+  DaemonProcess("fleetmanager", "system.fleetmanager.manage_fleetmanager", "FleetManagerPid"),
   PythonProcess("friday_healthd", "system.friday_health.friday_healthd", always_run),
   NativeProcess("locationd_llk", "top/selfdrive/locationd", ["./locationd"], only_onroad),
 

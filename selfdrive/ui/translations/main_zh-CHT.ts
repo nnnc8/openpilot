@@ -658,12 +658,12 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>觀看或下載comma設備的行車記錄影像</translation>
     </message>
     <message>
-        <source>Connect your smartphone and comma device to the same Wi-Fi network and disconnect from the car&apos;s CAN signal</source>
-        <translation>請先將您的手機和comma裝置連接到同一個 Wi-Fi 網路上，並且與車子的CAN訊號斷開</translation>
+        <source>Connect your smartphone and comma device to the same Wi-Fi network</source>
+        <translation>請先將您的手機和 comma 裝置連接到同一個 Wi-Fi 網路</translation>
     </message>
     <message>
-        <source>Scan the QR code on the right</source>
-        <translation>掃描右側行動條碼</translation>
+        <source>Scan the QR code on the right to log in. The password is %1</source>
+        <translation>掃描右側的 QR 碼就會自動登入，密碼是 %1</translation>
     </message>
 </context>
 <context>

@@ -1,70 +1,99 @@
-{% extends "layout.html" %}
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="{{ url_for('static', filename='favicon.ico') }}" rel="icon">
+  <link href="{{ url_for('static', filename='app.css') }}" rel="stylesheet">
+  <title>行車紀錄</title>
+</head>
+<body>
+  <p id="offline" class="banner" role="status" hidden>連不上裝置，請確認手機和裝置在同一個網路。</p>
+  <div id="driving" class="driving" hidden>
+    <span>行駛中可以瀏覽清單，打到 P 檔就能播放。</span>
+    <button id="mark">標記此刻</button>
+  </div>
+  <div class="page">
+    <header>
+      <h1>行車紀錄</h1>
+      <label class="search">找地點、日期或事件
+        <input id="search" type="search" placeholder="例如：信義、12/20、重煞車" autocomplete="off">
+      </label>
+    </header>
 
-{% block title %}首頁{% endblock %}
+    <div class="columns">
+      <section class="library" aria-label="清單">
+        <div id="tabs" class="tabs">
+          <button data-tab="trips">行程</button>
+          <button data-tab="events">事件</button>
+          <button data-tab="saved">已保存</button>
+          <button data-tab="merged" id="merged-tab" hidden>合成影片</button>
+        </div>
+        <p id="indexing" class="muted" hidden></p>
+        <div id="list"></div>
+        <nav class="links"><a href="/health">健康中心</a><a href="/error_logs">錯誤日誌</a><a href="/about">關於</a></nav>
+      </section>
 
-{% block main %}
-  <section class="hero-panel">
-    <div>
-      <p class="eyebrow">以監看為核心的本機檢視</p>
-      <h1>像看車機監看牆一樣回看路線。</h1>
-      <p class="lede">快速打開正確路線、保持所有鏡頭同步，直接在手機上下載片段或整段影片。</p>
-      <div class="button-row">
-        <a class="primary-button" href="/footage">打開路線庫</a>
-        <a class="ghost-button" href="/about">這版做了什麼</a>
-      </div>
-    </div>
-    <div class="feature-stack">
-      <article class="info-card">
-        <span class="metric-label">監看優先</span>
-        <strong>多鏡頭同步播放</strong>
-        <p>直式維持 2x2 監看牆，橫式會放大選取鏡頭，其餘鏡頭仍保持同步。</p>
-      </article>
-      <article class="info-card">
-        <span class="metric-label">更快找到影片</span>
-        <strong>路線卡片與事件標記</strong>
-        <p>先找到正確路線再開始拖時間軸，也能直接匯出單段、整條路線或四鏡頭合成影片。</p>
-      </article>
-    </div>
-  </section>
+      <main id="viewer" hidden>
+        <button id="close" class="close">‹ 回清單</button>
+        <div class="screen">
+          <video id="video" playsinline preload="metadata"></video>
+          <p id="clock" class="clock"></p>
+          <div id="notice" class="notice" hidden>
+            <strong id="notice-title"></strong>
+            <span id="notice-text"></span>
+            <button id="notice-button" hidden></button>
+          </div>
+        </div>
 
-  <section class="page-section">
-    {% set event_labels = {"hard_brake": "重煞車", "stop": "停車", "start": "起步", "manual_steer": "人工轉向"} %}
-    <div class="section-row">
-      <div>
-        <p class="eyebrow">最近路線</p>
-        <h2>從最近的行程快速接續</h2>
-      </div>
-      <a class="ghost-button" href="/footage">查看全部路線</a>
-    </div>
-    <div class="route-grid">
-      {% for route in recent_routes %}
-        <a class="route-card" href="/footage/{{ route.routeId }}">
-          <div class="route-media">
-            <img src="{{ route.previewUrl }}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true; this.parentElement.classList.add('is-fallback')">
-            <div class="route-media-fallback">
-              <span class="route-media-chip">{{ route.startedAt[11:16] }} → {{ route.endedAt[11:16] }}</span>
-              <strong>{{ route.cameras | length }} 鏡頭畫面</strong>
+        <div class="title-row">
+          <h2 id="title"></h2>
+          <span id="subtitle" class="muted"></span>
+        </div>
+        <input id="seek" type="range" min="0" step="1" aria-label="播放位置">
+        <div id="events" class="chips"></div>
+
+        <div class="controls">
+          <div>
+            <button id="back">−10 秒</button>
+            <button id="play" class="primary">播放</button>
+            <button id="forward">＋10 秒</button>
+          </div>
+          <div id="cameras" class="tabs"></div>
+        </div>
+
+        <section class="clip" aria-label="片段">
+          <div class="clip-row">
+            <div class="clip-range">
+              <strong id="clip-length"></strong>
+              <button id="clip-earlier" aria-label="開頭提早 5 秒">−</button>
+              <span id="clip-times"></span>
+              <button id="clip-later" aria-label="結尾延後 5 秒">＋</button>
+            </div>
+            <div class="actions">
+              <button id="clip-start" class="outline">設為開頭</button>
+              <button id="clip-end" class="outline">設為結尾</button>
             </div>
           </div>
-          <div class="route-card-body">
-            <div class="route-card-header">
-              <strong>{{ route.routeId }}</strong>
-              <span>{{ route.segmentCount }} 段</span>
-            </div>
-            <p>{{ (route.durationSec // 60) | int }}分 {{ "%02d"|format(route.durationSec % 60) }}秒 · {{ route.cameras | length }} 鏡頭</p>
-            <div class="badge-row">
-              {% for event_type, count in route.eventCounts.items() if count %}
-                <span class="event-badge">{{ event_labels.get(event_type, event_type) }} · {{ count }}</span>
-              {% endfor %}
-            </div>
+          <p class="file-name">檔名　<span id="clip-name"></span></p>
+          <div class="actions">
+            <button id="download" class="primary">下載原畫質片段</button>
+            <button id="save" class="outline"></button>
+            <button id="merge" class="outline"></button>
           </div>
-        </a>
-      {% else %}
-        <article class="empty-state">
-          <strong>目前還沒有任何路線。</strong>
-          <p>請讓手機和 FRIDAY 連到同一個網路，開車產生影片後再重新整理這頁。</p>
-        </article>
-      {% endfor %}
+          <p id="message" class="muted" aria-live="polite"></p>
+          <details>
+            <summary id="full-summary"></summary>
+            <div class="actions">
+              <button id="full" class="outline">下載整趟影片</button>
+              <button id="merge-full" class="outline">合成整趟多鏡頭</button>
+              <button id="evidence" class="outline">下載診斷封包</button>
+            </div>
+          </details>
+        </section>
+      </main>
     </div>
-  </section>
-{% endblock %}
+  </div>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

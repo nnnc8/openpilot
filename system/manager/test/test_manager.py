@@ -6,7 +6,7 @@ import time
 from cereal import car
 from openpilot.common.params import Params
 import openpilot.system.manager.manager as manager
-from openpilot.system.manager.process import ensure_running
+from openpilot.system.manager.process import DaemonProcess, ensure_running
 from openpilot.system.manager.process_config import managed_processes, procs
 from openpilot.system.hardware import HARDWARE
 
@@ -38,14 +38,11 @@ class TestManager:
     # TODO: ensure there are blacklisted procs until we have a dedicated test
     assert len(BLACKLIST_PROCS), "No blacklisted procs to test not_run"
 
-  def test_fleetmanager_runs_offroad_only(self, monkeypatch):
+  def test_fleetmanager_can_not_disengage(self):
+    # selfdrived disengages when a process in managerState stops unexpectedly
     fleetmanager = managed_processes["fleetmanager"]
-    monkeypatch.setattr("openpilot.system.manager.process_config.check_packages_and_install", lambda: True)
-    params = Params()
-    CP = car.CarParams.new_message()
-
-    assert fleetmanager.should_run(False, params, CP)
-    assert not fleetmanager.should_run(True, params, CP)
+    assert isinstance(fleetmanager, DaemonProcess)
+    assert not fleetmanager.get_process_state_msg().shouldBeRunning
 
   def test_clear_legacy_top_params_removes_unknown_keys(self):
     params = Params()

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="{{ url_for('static', filename='favicon.ico') }}" rel="icon">
+  <link href="{{ url_for('static', filename='app.css') }}" rel="stylesheet">
+  <title>行車紀錄</title>
+</head>
+<body>
+  <form class="login" method="post" action="/login">
+    <h1>行車紀錄</h1>
+    <label>密碼
+      <input name="key" inputmode="numeric" autocomplete="current-password" required autofocus>
+    </label>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button class="primary">登入</button>
+    <p class="muted">密碼顯示在裝置「設定」的「行車記錄影像」QR 碼旁邊。掃描 QR 碼可以直接登入。</p>
+  </form>
+</body>
+</html>

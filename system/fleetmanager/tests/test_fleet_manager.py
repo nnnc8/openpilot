@@ -1,219 +1,166 @@
+import io
+import json
+import zipfile
+
+import pytest
+
+from openpilot.common.params import Params
+from openpilot.system.fleetmanager import auth, fleet_manager, indexer
 from openpilot.system.fleetmanager import helpers as fleet
-from openpilot.system.fleetmanager.fleet_manager import app
+from openpilot.system.fleetmanager.tests.conftest import ROUTE
+from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
 
-def _write_segment(log_root, route_id, segment_num):
-  segment_dir = log_root / f"{route_id}--{segment_num}"
-  segment_dir.mkdir(parents=True, exist_ok=True)
-  (segment_dir / "qcamera.ts").write_bytes(b"video")
+@pytest.fixture
+def client(log_root, monkeypatch):
+  app = fleet_manager.app
+  monkeypatch.setattr(app, "testing", True)
+  monkeypatch.setattr(app, "secret_key", auth.get_session_key())
+  monkeypatch.setattr(fleet_manager, "merges", fleet_manager.media.MergeQueue(lambda: False))
+  auth._failures.clear()
+  return app.test_client()
 
 
-def test_api_routes_returns_library_payload(tmp_path, monkeypatch):
-  route_id = "2026-06-07--18-00-00"
-  cache_root = tmp_path / "cache"
-  monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(tmp_path))
-  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(cache_root))
-  _write_segment(tmp_path, route_id, 0)
-
-  app.testing = True
-  client = app.test_client()
-
-  response = client.get("/api/routes")
-
-  assert response.status_code == 200
-  payload = response.get_json()
-  assert payload["routes"][0]["routeId"] == route_id
+@pytest.fixture
+def user(client):
+  assert client.get(f"/login?key={auth.get_password()}").location == "/"
+  return client
 
 
-def test_api_route_manifest_returns_viewer_payload(tmp_path, monkeypatch):
-  route_id = "2026-06-07--19-00-00"
-  cache_root = tmp_path / "cache"
-  monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(tmp_path))
-  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(cache_root))
-  _write_segment(tmp_path, route_id, 0)
-
-  app.testing = True
-  client = app.test_client()
-
-  response = client.get(f"/api/routes/{route_id}")
-
-  assert response.status_code == 200
-  payload = response.get_json()
-  assert payload["routeId"] == route_id
-  assert payload["segments"][0]["segmentId"] == f"{route_id}--0"
+@pytest.fixture
+def vehicle(monkeypatch):
+  def set_state(state):
+    monkeypatch.setattr(fleet_manager, "vehicle_state", lambda: state)
+  set_state(OFF)
+  return set_state
 
 
-def test_api_route_preview_returns_png(tmp_path, monkeypatch):
-  preview_path = tmp_path / "preview.png"
-  preview_path.write_bytes(b"\x89PNG\r\n\x1a\n")
-  monkeypatch.setattr(fleet, "get_route_preview_image", lambda route_id: str(preview_path))
-  monkeypatch.setattr(fleet, "is_valid_route", lambda route_id: True)
-
-  app.testing = True
-  client = app.test_client()
-
-  response = client.get("/api/routes/2026-06-07--19-00-00/preview")
-
-  try:
-    assert response.status_code == 200
-    assert response.mimetype == "image/png"
-  finally:
-    response.close()
+def test_vehicle_state():
+  params = Params()
+  assert get_vehicle_state(params) == OFF
+  params.put_bool("IsOnroad", True)
+  assert get_vehicle_state(params) == DRIVE
+  params.put_bool("InPark", True)
+  assert get_vehicle_state(params) == PARK
 
 
-def test_api_route_preview_falls_back_to_placeholder_svg(monkeypatch):
-  def missing_preview(route_id):
-    raise FileNotFoundError(route_id)
-
-  monkeypatch.setattr(fleet, "is_valid_route", lambda route_id: True)
-  monkeypatch.setattr(fleet, "get_route_preview_image", missing_preview)
-
-  app.testing = True
-  client = app.test_client()
-
-  response = client.get("/api/routes/2026-06-07--19-00-00/preview")
-
-  try:
-    assert response.status_code == 200
-    assert response.mimetype == "image/svg+xml"
-    assert "四鏡頭路線檢視" in response.get_data(as_text=True)
-  finally:
-    response.close()
+def test_everything_needs_a_login(client):
+  open_rules = {"login", "static"}
+  for rule in fleet_manager.app.url_map.iter_rules():
+    if rule.endpoint in open_rules:
+      continue
+    path = rule.build(dict.fromkeys(rule.arguments, "x"))[1]
+    response = client.open(path, method="POST" if "POST" in rule.methods else "GET")
+    assert response.status_code == 401 or response.location == "/login", path
 
 
-def test_api_segment_merged_download_returns_mp4(tmp_path, monkeypatch):
-  video_path = tmp_path / "segment-merged.mp4"
-  video_path.write_bytes(b"mp4")
-  monkeypatch.setattr(fleet, "is_valid_segment", lambda segment_id: True)
-  monkeypatch.setattr(fleet, "get_segment_composite_path", lambda segment_id: str(video_path))
-
-  app.testing = True
-  client = app.test_client()
-
-  response = client.get("/api/segments/2026-06-07--20-00-00--0/download/merged")
-
-  try:
-    assert response.status_code == 200
-    assert response.mimetype == "video/mp4"
-  finally:
-    response.close()
+def test_login(client):
+  assert client.post("/login", data={"key": "wrong"}).status_code == 403
+  response = client.post("/login", data={"key": auth.get_password()})
+  assert response.location == "/"
+  assert "HttpOnly" in response.headers["Set-Cookie"] and "SameSite=Lax" in response.headers["Set-Cookie"]
+  assert client.get("/").status_code == 200
 
 
-def test_api_route_merged_download_returns_mp4(tmp_path, monkeypatch):
-  video_path = tmp_path / "route-merged.mp4"
-  video_path.write_bytes(b"mp4")
-  monkeypatch.setattr(fleet, "is_valid_route", lambda route_id: True)
-  monkeypatch.setattr(fleet, "get_route_composite_path", lambda route_id: str(video_path))
-
-  app.testing = True
-  client = app.test_client()
-
-  response = client.get("/api/routes/2026-06-07--20-00-00/download/merged")
-
-  try:
-    assert response.status_code == 200
-    assert response.mimetype == "video/mp4"
-  finally:
-    response.close()
+def test_password_can_not_be_guessed(client):
+  for _ in range(auth.MAX_FAILURES):
+    client.post("/login", data={"key": "wrong"})
+  response = client.post("/login", data={"key": auth.get_password()})
+  assert response.status_code == 403 and "一分鐘" in response.text
 
 
-def test_api_invalid_route_returns_404(tmp_path, monkeypatch):
-  cache_root = tmp_path / "cache"
-  monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(tmp_path))
-  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(cache_root))
-
-  app.testing = True
-  client = app.test_client()
-
-  response = client.get("/api/routes/not-a-route")
-
-  assert response.status_code == 404
+def test_changing_the_password_ends_sessions(user, monkeypatch):
+  Params().put("FleetManagerPassword", "12345678")
+  monkeypatch.setattr(fleet_manager.app, "secret_key", auth.get_session_key())
+  assert user.get("/api/state").status_code == 401
 
 
-def test_api_invalid_segment_returns_404(tmp_path, monkeypatch):
-  cache_root = tmp_path / "cache"
-  monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(tmp_path))
-  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(cache_root))
-
-  app.testing = True
-  client = app.test_client()
-
-  response = client.get("/api/segments/not-a-segment/stream/qcamera")
-
-  assert response.status_code == 404
+def test_pages(user):
+  for path in ("/", "/about", "/health", "/error_logs"):
+    assert user.get(path).status_code == 200, path
+  assert user.get("/footage/some-route").location == "/"
 
 
-def test_api_clip_download_rejects_invalid_ranges(tmp_path, monkeypatch):
-  route_id = "2026-06-07--20-00-00"
-  cache_root = tmp_path / "cache"
-  monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(tmp_path))
-  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(cache_root))
-  _write_segment(tmp_path, route_id, 0)
+@pytest.mark.parametrize("state, play, compatible", [(OFF, 200, 200), (PARK, 200, 423), (DRIVE, 423, 423)])
+def test_what_is_allowed(user, vehicle, video_route, state, play, compatible):
+  vehicle(state)
+  assert user.get("/api/trips").status_code == 200
+  assert user.get(f"/video/{video_route}--0/qcamera.mp4").status_code == play
+  assert user.get(f"/video/{video_route}--0/qcamera.mp4?compatible=1").status_code == compatible
+  assert user.get(f"/api/trips/{video_route}/clip/fcamera?start=1&end=8").status_code == play
+  assert user.get(f"/api/trips/{video_route}/full/fcamera").status_code == play
+  assert user.post(f"/api/trips/{video_route}/merge", json={"start": 1, "end": 8}).status_code == 200
 
-  app.testing = True
-  client = app.test_client()
 
-  response = client.get(f"/api/routes/{route_id}/download/qcamera?startSec=30&endSec=10")
+def test_video_can_be_seeked(user, vehicle, video_route):
+  # iPhones don't play a video without this
+  response = user.get(f"/video/{video_route}--0/fcamera.mp4", headers={"Range": "bytes=0-1"})
+  assert response.status_code == 206 and len(response.data) == 2
 
-  assert response.status_code == 400
 
-def test_api_health(tmp_path, monkeypatch):
-  monkeypatch.setattr(fleet, "get_health_state", lambda: {"score": 100})
-  app.testing = True
-  client = app.test_client()
-  response = client.get("/api/health")
-  assert response.status_code == 200
-  payload = response.get_json()
-  assert payload["score"] == 100
+def test_download_names(user, vehicle, video_route):
+  for path in ("clip/fcamera?start=1&end=8", "full/fcamera"):
+    header = user.get(f"/api/trips/{video_route}/{path}").headers["Content-Disposition"]
+    assert "filename*=UTF-8''" in header and "%E5%89%8D%E9%8F%A1%E9%A0%AD.mp4" in header
 
-def test_api_route_health_valid_and_invalid(tmp_path, monkeypatch):
-  route_id = "2026-06-07--21-00-00"
-  cache_root = tmp_path / "cache"
-  monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(tmp_path))
-  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(cache_root))
-  _write_segment(tmp_path, route_id, 0)
 
-  def mock_route_health(rid):
-    if rid == "not-a-route":
-      raise FileNotFoundError()
-    return {"routeId": rid, "score": 100}
-  monkeypatch.setattr(fleet, "get_route_health", mock_route_health)
+def test_errors(user, vehicle, add_segment):
+  add_segment(0, cameras=("qcamera",))
+  trip = f"/api/trips/{ROUTE}"
+  for path, status in {
+    "/api/trips/nope/name?start=0&end=1": 404,
+    f"{trip}/name?start=5&end=5": 400,
+    f"{trip}/name?start=nan&end=5": 400,
+    f"{trip}/clip/qcamera?start=0&end=9999": 400,
+    f"{trip}/clip/dcamera?start=0&end=5": 404,
+    f"{trip}/clip/nope?start=0&end=5": 404,
+    f"/video/{ROUTE}--0/dcamera.mp4": 404,
+    f"/video/{ROUTE}--0/nope.mp4": 404,
+    f"/video/{ROUTE}--9/qcamera.mp4": 404,
+    f"/video/{ROUTE}--0/qcamera.mp4?r=../x": 400,
+    f"/video/{ROUTE}--0/qcamera.mp4": 500,  # not a real video
+    "/video/..--0/qcamera.mp4": 404,
+    "/api/jobs/nope/file": 404,
+  }.items():
+    response = user.get(path)
+    assert (response.status_code, bool(response.get_json()["error"])) == (status, True), path
+  assert user.post(f"{trip}/merge", json={"start": 0, "end": 5}).status_code == 404
+  assert user.post("/api/mark", json={}).status_code == 409
+  # another website can only send forms
+  assert user.post(f"{trip}/save", data={"start": 0, "end": 5}).status_code == 400
 
-  app.testing = True
-  client = app.test_client()
 
-  # Valid route
-  response = client.get(f"/api/routes/{route_id}/health")
-  assert response.status_code == 200
-  payload = response.get_json()
-  assert payload["score"] == 100
+def test_save(user, vehicle, add_segment):
+  add_segment(0)
+  indexer.index_new_segments()
+  vehicle(DRIVE)
+  saved = user.post(f"/api/trips/{ROUTE}/save", json={"start": 5, "end": 20, "saved": True}).get_json()["trip"]
+  assert saved["segments"][0]["saved"]
+  not_saved = user.post(f"/api/trips/{ROUTE}/save", json={"start": 5, "end": 20, "saved": False}).get_json()["trip"]
+  assert not not_saved["segments"][0]["saved"]
 
-  # Invalid route
-  response2 = client.get("/api/routes/not-a-route/health")
-  assert response2.status_code == 404
 
-def test_api_route_evidence_zip(tmp_path, monkeypatch):
-  route_id = "2026-06-07--22-00-00"
-  cache_root = tmp_path / "cache"
-  monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(tmp_path))
-  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(cache_root))
-  _write_segment(tmp_path, route_id, 0)
+def test_mark(user, vehicle, add_segment):
+  add_segment(0, recording=True)
+  assert user.post("/api/mark", json={}).status_code == 409
+  vehicle(DRIVE)
+  assert user.post("/api/mark", json={}).status_code == 200
+  event, = user.get("/api/trips").get_json()["trips"][0]["events"]
+  assert (event["type"], event["saved"]) == ("mark", True)
 
-  def fake_build(rid):
-    p = cache_root / "evidence.zip"
-    p.mkdir(parents=True, exist_ok=True) # just create parent dir
-    p_file = cache_root / f"evidence-{rid}.zip"
-    p_file.write_bytes(b"zip")
-    return str(p_file)
 
-  monkeypatch.setattr(fleet, "build_evidence_pack", fake_build)
+def test_evidence(user, vehicle, add_segment):
+  add_segment(0)
+  Params().put("GitBranch", "my-branch")
+  response = user.get(f"/api/trips/{ROUTE}/evidence.zip")
+  with zipfile.ZipFile(io.BytesIO(response.data)) as pack:
+    assert json.loads(pack.read("git.json"))["branch"] == "my-branch"
+    assert json.loads(pack.read("route.json"))["id"] == ROUTE
 
-  app.testing = True
-  client = app.test_client()
 
-  response = client.get(f"/api/routes/{route_id}/evidence.zip")
-  try:
-    assert response.status_code == 200
-    assert response.mimetype == "application/zip"
-  finally:
-    response.close()
+def test_driving_stops_everything(monkeypatch):
+  calls = []
+  monkeypatch.setattr(fleet, "stop_ffmpeg", lambda only_encoding=False: calls.append(only_encoding))
+  for state in (OFF, PARK, DRIVE):
+    fleet_manager.enforce_vehicle_state(state)
+  assert calls == [True, False]

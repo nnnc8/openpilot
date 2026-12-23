@@ -107,6 +107,20 @@ void ui_live_update_params(UIState *s) {
   scene.friday_toyota_scene_presets = params.getBool("FridayToyotaScenePresets");
 }
 
+// The web server can't subscribe to carState itself, since msgq only has room for 15 subscribers.
+static void update_in_park(UIState *s) {
+  static Params params;
+  static int prev = -1;
+  SubMaster &sm = *(s->sm);
+  const bool recent = (sm.frame - sm.rcv_frame("carState")) < UI_FREQ;
+  const bool in_park = s->scene.started && recent &&
+                       sm["carState"].getCarState().getGearShifter() == cereal::CarState::GearShifter::PARK;
+  if (in_park != prev) {
+    params.putBoolNonBlocking("InPark", in_park);
+    prev = in_park;
+  }
+}
+
 void UIState::updateStatus() {
   if (scene.started && sm->updated("selfdriveState")) {
     auto ss = (*sm)["selfdriveState"].getSelfdriveState();
@@ -166,6 +180,7 @@ UIState::UIState(QObject *parent) : QObject(parent) {
 void UIState::update() {
   update_sockets(this);
   update_state(this);
+  update_in_park(this);
   updateStatus();
 
   if (sm->frame % UI_FREQ == 0) {

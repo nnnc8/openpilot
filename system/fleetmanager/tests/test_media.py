@@ -1,0 +1,228 @@
+import json
+import os
+import subprocess
+import threading
+import time
+
+import pytest
+
+from openpilot.system.fleetmanager import helpers as fleet
+from openpilot.system.fleetmanager import library, media
+
+SLOW = ["ffmpeg", "-loglevel", "error", "-re", "-f", "lavfi", "-i", "color=s=64x64:r=20:d=600"]  # real time, so ten minutes
+
+
+def frames(path, crop="16:16:8:8") -> list[str]:
+  raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vf", f"crop={crop},scale=1:1", "-fps_mode", "passthrough",
+                        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], check=True, capture_output=True).stdout
+  pixels = [raw[i:i + 3] for i in range(0, len(raw), 3)]
+  return ["black" if max(p) < 40 else ("red", "green", "blue")[p.index(max(p))] for p in pixels]
+
+
+def probe(path) -> dict:
+  info: dict = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
+                                         check=True, capture_output=True).stdout)
+  return info
+
+
+@pytest.mark.parametrize("camera, codec, tag", [("qcamera", "h264", "avc1"), ("fcamera", "hevc", "hvc1")])
+def test_playable_is_a_copy(video_route, camera, codec, tag):
+  path = media.get_playable(f"{video_route}--0", camera)
+  stream = probe(path)["streams"][0]
+  # Safari only plays hevc with this tag
+  assert (stream["codec_name"], stream["codec_tag_string"]) == (codec, tag)
+  assert float(stream["duration"]) == pytest.approx(6, abs=0.1)
+  with open(path, "rb") as f:
+    data = f.read()
+  assert data.index(b"moov") < data.index(b"mdat")
+  modified = os.path.getmtime(path)
+  assert os.path.getmtime(media.get_playable(f"{video_route}--0", camera)) == modified
+
+
+def test_recording_segment_keeps_one_version(video_route, log_root):
+  (log_root / f"{video_route}--2" / "rlog.lock").touch()
+  first = media.get_playable(f"{video_route}--2", "qcamera", "1")
+  size = os.path.getsize(first)
+  os.utime(log_root / f"{video_route}--2" / "qcamera.ts", (time.time() + 60,) * 2)  # noqa: TID251
+  assert media.get_playable(f"{video_route}--2", "qcamera", "1") == first and os.path.getsize(first) == size
+  assert media.get_playable(f"{video_route}--2", "qcamera", "2") != first
+
+
+@pytest.mark.parametrize("camera", ["qcamera", "fcamera"])
+def test_clip(video_route, camera):
+  path, name = media.get_clip(library.get_trip(video_route), camera, 5, 13)
+  colors = frames(path)
+  assert name.endswith("_前鏡頭.mp4")
+  # nothing of what was asked for is missing, and there's little more
+  assert 20 <= colors.count("red") <= 60
+  assert colors.count("green") == 120
+  assert 18 <= colors.count("blue") <= 22
+
+
+def test_clip_needs_all_segments(video_route):
+  trip = library.get_trip(video_route)
+  media.get_clip(trip, "dcamera", 1, 3)
+  with pytest.raises(FileNotFoundError):
+    media.get_clip(trip, "dcamera", 5, 8)
+  with pytest.raises(FileNotFoundError):
+    media.get_clip({**trip, "segments": [trip["segments"][0], trip["segments"][2]]}, "fcamera", 1, 14)
+
+
+@pytest.mark.parametrize("camera", ["qcamera", "fcamera"])
+def test_whole_trip(video_route, camera, tmp_path):
+  output = tmp_path / "trip.mp4"
+  output.write_bytes(b"".join(fleet.stream_ffmpeg(media.build_trip_command(library.get_trip(video_route), camera))))
+  colors = frames(output)
+  assert [colors.count(c) for c in ("red", "green", "blue")] == [120, 120, 120]
+  assert not fleet._ffmpeg_processes
+
+
+def test_interrupted_download_is_an_error(video_route):
+  stream = fleet.stream_ffmpeg([*SLOW, "-c:v", "rawvideo", "-f", "rawvideo", "-"])
+  next(stream)
+  fleet.stop_ffmpeg()
+  with pytest.raises(RuntimeError):
+    list(stream)
+
+
+def test_empty_clip_is_an_error(video_route, monkeypatch):
+  # the last segment can be shorter than it seems
+  monkeypatch.setattr(fleet, "SEGMENT_SEC", 12)
+  with pytest.raises(RuntimeError):
+    media.get_clip(library.get_trip(video_route), "fcamera", 8, 11)
+  assert os.listdir(os.path.join(fleet.get_cache_root(), "clips")) == []
+
+
+def test_merge(video_route):
+  may_encode = [False]
+  queue = media.MergeQueue(lambda: may_encode[0])
+  job = queue.add(library.get_trip(video_route), 4, 14)
+  assert queue.add(library.get_trip(video_route), 4, 14)["id"] == job["id"]
+  assert not queue.run_next() and queue.list()[0]["status"] == "queued"
+
+  # the queue survives a restart
+  may_encode[0] = True
+  queue = media.MergeQueue(lambda: may_encode[0])
+  assert queue.run_next()
+  assert [(j["status"], j["progress"]) for j in queue.list()] == [("done", 1)]
+  assert job["name"].endswith("_多鏡頭.mp4")
+  output = queue.output_path(job["id"])
+  stream = probe(output)["streams"][0]
+  assert (stream["width"], stream["height"]) == (1280, 1200)
+  # road camera on top, wide camera below it, and no driver camera since that isn't there all the time
+  for crop, colors in {"16:16:600:400": ["red", "green", "blue"], "16:16:300:1000": ["red", "green", "blue"], "16:16:900:1000": ["black"] * 3}.items():
+    pixels = frames(output, crop)
+    assert len(pixels) == 200
+    assert [pixels[i] for i in (0, 39, 40, 159, 160, 199)] == [color for color in colors for _ in range(2)]
+  assert os.listdir(os.path.join(fleet.get_cache_root(), "merging")) == []
+
+
+def test_interrupted_merge_continues_with_the_next_part(video_route, monkeypatch):
+  may_encode = [True]
+  queue = media.MergeQueue(lambda: may_encode[0])
+  queue.add(library.get_trip(video_route), 4, 14)
+  rendered = []
+  run_ffmpeg = fleet.run_ffmpeg
+
+  def drive_away_after_one(command):
+    if len(rendered) == 1:
+      may_encode[0] = False
+      raise RuntimeError("killed")
+    rendered.append(command)
+    run_ffmpeg(command)
+
+  with monkeypatch.context() as m:
+    m.setattr(fleet, "run_ffmpeg", drive_away_after_one)
+    queue.run_next()
+  assert (queue.list()[0]["status"], queue.list()[0]["progress"]) == ("queued", 0.333)
+  # making room for other videos doesn't throw the work away
+  monkeypatch.setattr(fleet, "CACHE_MAX_BYTES", 0)
+  fleet.prune_cache()
+
+  may_encode[0] = True
+  rendered.clear()
+  monkeypatch.setattr(fleet, "run_ffmpeg", lambda command: rendered.append(command) or run_ffmpeg(command))
+  queue = media.MergeQueue(lambda: may_encode[0])
+  queue.run_next()
+  assert queue.list()[0]["status"] == "done"
+  assert [fleet.is_encoding(command) for command in rendered] == [True, True, False]
+
+
+def test_failed_merge(video_route, log_root):
+  queue = media.MergeQueue(lambda: True)
+  queue.add(library.get_trip(video_route), 4, 14)
+  (log_root / f"{video_route}--1" / "ecamera.hevc").unlink()
+  assert queue.run_next()
+  assert queue.list()[0]["status"] == "failed"
+  assert not queue.run_next()
+
+
+def test_old_merges_are_removed(log_root, monkeypatch):
+  monkeypatch.setattr(media, "MERGED_MAX_BYTES", 25)
+  queue = media.MergeQueue(lambda: True)
+  for age, (name, size) in enumerate({"newest": 20, "older": 5, "oldest": 1}.items()):
+    path = queue.output_path(name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+      f.write(b"0" * size)
+    os.utime(path, (1000 - age, 1000 - age))
+  queue._prune()
+  assert sorted(os.listdir(os.path.dirname(queue.output_path("")))) == ["newest.mp4", "older.mp4"]
+  # a single one can be larger than the limit
+  monkeypatch.setattr(media, "MERGED_MAX_BYTES", 1)
+  queue._prune()
+  assert os.listdir(os.path.dirname(queue.output_path(""))) == ["newest.mp4"]
+
+
+def test_failed_render_is_not_cached(video_route, monkeypatch):
+  def interrupted(command):
+    with open(command[-1], "wb") as f:
+      f.write(b"half a video")
+    raise RuntimeError("no space left on device")
+
+  monkeypatch.setattr(fleet, "run_ffmpeg", interrupted)
+  with pytest.raises(RuntimeError):
+    media.get_playable(f"{video_route}--0", "qcamera")
+  assert os.listdir(os.path.join(fleet.get_cache_root(), "playable")) == []
+
+
+def test_encoding_and_copying_stop_separately(monkeypatch):
+  monkeypatch.setattr(fleet, "_shutting_down", threading.Event())
+  results = {}
+
+  def run(name, command):
+    try:
+      fleet.run_ffmpeg(command)
+    except RuntimeError as exc:
+      results[name] = exc
+
+  threads = {name: threading.Thread(target=run, args=(name, [*SLOW, "-c:v", codec, "-f", "null", "-"]))
+             for name, codec in {"encode": "libx264", "copy": "rawvideo"}.items()}
+  for thread in threads.values():
+    thread.start()
+  while len(fleet._ffmpeg_processes) < 2:
+    time.sleep(0.01)
+
+  fleet.stop_ffmpeg(only_encoding=True)
+  threads["encode"].join(10)
+  assert not threads["encode"].is_alive() and threads["copy"].is_alive()
+  fleet.shut_down()
+  threads["copy"].join(10)
+  assert not threads["copy"].is_alive() and len(results) == 2
+  # a request that was waiting for its turn must not start a new one
+  with pytest.raises(RuntimeError):
+    fleet.run_ffmpeg([*SLOW, "-f", "null", "-"])
+
+
+def test_cache_is_limited(log_root, monkeypatch):
+  monkeypatch.setattr(fleet, "CACHE_MAX_BYTES", 25)
+  root = fleet.get_cache_root()
+  for age, name in enumerate(("new", "middle", "old", "older.part")):
+    path = os.path.join(root, name)
+    with open(path, "wb") as f:
+      f.write(b"0" * (10 if age < 3 else 1))
+    os.utime(path, (1000 - age, 1000 - age))
+  fleet.prune_cache()
+  assert sorted(os.listdir(root)) == ["middle", "new", "older.part"]
+  fleet.remove_partial_files()
+  assert sorted(os.listdir(root)) == ["middle", "new"]

@@ -788,12 +788,6 @@ TimpilotPanel::TimpilotPanel(QWidget* parent) : QWidget(parent) {
                                   "../assets/icons/friday_vision_turn.svg",
                                   this));
 
-  toggles.append(new ParamControl("FridayLongitudinalBrakeAssist",
-                                  tr("Longitudinal Brake Assist"),
-                                  tr("Use model stop intent and mapped maneuver distance to reduce openpilot longitudinal targets before intersections. Requires openpilot longitudinal control; map distance alone will not command a stop."),
-                                  "../assets/icons/friday_brake_hold.svg",
-                                  this));
-
   toggles.append(new ParamControl("fleetmanager",
                                   tr("Enable Local File Server"),
                                   tr("This will allow you to play or download openpilot driving record files through your browser.\nUse web interface to control it: *http://&lt;device_ip&gt;:8082*.\nInternet access from mobile phone (tethering) is required."),

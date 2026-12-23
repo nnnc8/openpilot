@@ -1,9 +1,10 @@
+import html
 import json
 
 import pytest
 
 from openpilot.common.params import Params, ParamKeyType
-from openpilot.system.fleetmanager import settings_backup
+from openpilot.system.fleetmanager import settings_backup, settings_page
 from openpilot.system.fleetmanager.settings_backup import CHOICES, TOGGLES
 from openpilot.system.fleetmanager.tests.test_fleet_manager import client, user, vehicle  # noqa: F401
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK
@@ -148,9 +149,64 @@ def test_nnff_forgets_what_the_other_controller_learned():
   assert params.get("LiveTorqueParameters") is None and params.get("LiveDelay") is None
 
 
-def test_names_match_the_device():
+def test_changing_some(user, vehicle):  # noqa: F811
+  params = Params()
+  def values():
+    return {setting["key"]: setting["value"] for group in user.get("/api/settings").json["groups"] for setting in group["settings"]}
+  assert values().keys() == {*TOGGLES, *CHOICES} and not values()["SmoothStops"]
+
+  change = {"settings": {"SmoothStops": True, "LongitudinalPersonality": 0}}
+  vehicle(DRIVE)
+  assert user.get("/api/settings").status_code == 200  # only looking
+  assert user.post("/api/settings", json=change).status_code == 423
+  vehicle(PARK)
+  params.put_bool("IsEngaged", True)
+  assert user.post("/api/settings", json=change).status_code == 423
+  assert not values()["SmoothStops"] and not params.get_bool("OnroadCycleRequested")
+
+  params.put_bool("IsEngaged", False)
+  response = user.post("/api/settings", json=change).json
+  assert [change["name"] for change in response["changes"]] == ["平順停車", "駕駛風格"] and response["restarting"]
+  assert params.get_bool("OnroadCycleRequested")
+  assert values()["SmoothStops"] and values()["LongitudinalPersonality"] == 0
+  params.remove("OnroadCycleRequested")
+  vehicle(OFF)
+  assert not user.post("/api/settings", json={"settings": {"SmoothStops": False}}).json["restarting"]
+  assert not params.get_bool("OnroadCycleRequested")
+
+
+@pytest.mark.parametrize("settings", [
+  {"RemoteDoorLocks": True}, {"fleetmanager": False}, {"FleetManagerPassword": "x"}, {"SshEnabled": True},  # these only on the device
+  {"SmoothStops": 1}, {"SmoothStops": None}, {"LongitudinalPersonality": 3}, {"LongitudinalPersonality": True}, {"AccelPersonality": "1"},
+  None, [], ["SmoothStops"],
+])
+def test_what_can_not_be_changed(user, vehicle, settings):  # noqa: F811
+  params = Params()
+  password = params.get("FleetManagerPassword")
+  if isinstance(settings, dict):
+    settings = {"NNFF": True, **settings}
+  assert user.post("/api/settings", json={"settings": settings}).status_code == 400
+  assert not params.get_bool("NNFF") and not params.get_bool("RemoteDoorLocks") and params.get("FleetManagerPassword") == password
+  assert user.post("/api/settings", data=json.dumps({"settings": {"NNFF": True}}), content_type="text/plain").status_code == 400
+  assert not params.get_bool("NNFF")
+
+
+@pytest.fixture(scope="module")
+def translations():
   from openpilot.common.basedir import BASEDIR
   with open(f"{BASEDIR}/selfdrive/ui/translations/main_zh-CHT.ts", encoding="utf8") as f:
-    translations = f.read()
+    return html.unescape(f.read())
+
+
+def test_descriptions_match_the_device(translations):
+  described = [key for texts in settings_page.GROUPS.values() for key in texts]
+  assert sorted(described) == sorted({*TOGGLES, *CHOICES})
+  texts = [text.replace("\n", "<br>") for texts in settings_page.GROUPS.values() for text in texts.values()]
+  texts += [text for notes in settings_page.NOTES.values() for _, _, text in notes]
+  assert [text for text in texts if f"<translation>{text}</translation>" not in translations] == []
+  assert settings_page.NOTES.keys() | {other for notes in settings_page.NOTES.values() for other, _, _ in notes} <= {*TOGGLES, *CHOICES}
+
+
+def test_names_match_the_device(translations):
   names = [*TOGGLES.values(), *(name for name, _ in CHOICES.values()), *(option for _, options in CHOICES.values() for option in options)]
   assert [name for name in names if f"<translation>{name}</translation>" not in translations] == []

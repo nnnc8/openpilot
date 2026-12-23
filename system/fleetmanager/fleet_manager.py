@@ -13,7 +13,7 @@ from werkzeug.serving import make_server
 
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.fleetmanager import auth, doors, library, mdns, media, reports, settings_backup, signals, storage
+from openpilot.system.fleetmanager import auth, doors, library, mdns, media, reports, settings_backup, settings_page, signals, storage
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
@@ -431,9 +431,36 @@ def api_move_doors():
     raise ApiError(str(e), 409) from None
 
 
+def apply_settings(settings: dict) -> Response:
+  require(OFF, PARK)
+  params = Params()
+  if vehicle_state() == PARK and params.get_bool("IsEngaged"):
+    raise ApiError("先解除 openpilot，再改設定", 423)
+  changes = settings_backup.restore(params, settings)
+  # Most settings are only read at the start. Restarting openpilot like the toggles on the device do makes sure that none of
+  # them change something in the middle of a drive.
+  restarting = bool(changes) and vehicle_state() == PARK
+  if restarting:
+    params.put_bool("OnroadCycleRequested", True)
+  return jsonify({"changes": changes, "restarting": restarting})
+
+
 @app.route("/settings")
-def settings_page():
-  return render_template("settings.html", count=len(settings_backup.TOGGLES) + len(settings_backup.CHOICES))
+def show_settings():
+  return render_template("settings.html")
+
+
+@app.route("/api/settings")
+def api_settings():
+  return jsonify({"groups": settings_page.get_groups(Params())})
+
+
+@app.route("/api/settings", methods=["POST"])
+def api_change_settings():
+  settings = json_body().get("settings")
+  if not isinstance(settings, dict) or not all(settings_backup.is_valid(key, value) for key, value in settings.items()):
+    raise ApiError("這項設定不能在這裡修改", 400)
+  return apply_settings(settings)
 
 
 @app.route("/api/settings/backup.json")
@@ -453,14 +480,7 @@ def api_settings_preview():
 @app.route("/api/settings/restore", methods=["POST"])
 def api_settings_restore():
   require(OFF, PARK)
-  settings, _ = read_backup()
-  params = Params()
-  changes = settings_backup.restore(params, settings)
-  # most settings are only read at the start, so restart openpilot like the toggles on the device do
-  restarting = bool(changes) and vehicle_state() == PARK
-  if restarting:
-    params.put_bool("OnroadCycleRequested", True)
-  return jsonify({"changes": changes, "restarting": restarting})
+  return apply_settings(read_backup()[0])
 
 
 @app.route("/about")

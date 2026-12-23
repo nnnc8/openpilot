@@ -88,6 +88,9 @@ jobs:
     - uses: ./.github/workflows/setup-with-retry
     - uses: ./.github/workflows/compile-openpilot
       timeout-minutes: 30
+    - name: Check that the UI compiles on the comma three
+      timeout-minutes: 10
+      run: ${{ env.RUN }} "selfdrive/ui/tests/check_comma_three.py"
 
   build_mac:
     name: build macOS

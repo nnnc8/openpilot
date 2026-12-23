@@ -45,6 +45,7 @@ def migrate_all(lr: LogIterable, manager_states: bool = False, panda_states: boo
     migrate_onroadEvents,
     migrate_driverMonitoringState,
     migrate_longitudinalPlan,
+    migrate_longitudinalPlanTOP,
   ]
   if manager_states:
     migrations.append(migrate_managerState)
@@ -123,6 +124,16 @@ def migrate_driverAssistance(msgs):
   add_ops = []
   for _, msg in msgs:
     new_msg = messaging.new_message('driverAssistance', valid=True, logMonoTime=msg.logMonoTime)
+    add_ops.append(new_msg.as_reader())
+  return [], add_ops, []
+
+
+# selfdrived can't be engaged without it, and the logs from openpilot don't have it
+@migration(inputs=["longitudinalPlan"], product="longitudinalPlanTOP")
+def migrate_longitudinalPlanTOP(msgs):
+  add_ops = []
+  for _, msg in msgs:
+    new_msg = messaging.new_message('longitudinalPlanTOP', valid=True, logMonoTime=msg.logMonoTime)
     add_ops.append(new_msg.as_reader())
   return [], add_ops, []
 

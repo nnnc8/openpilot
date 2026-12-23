@@ -602,10 +602,13 @@ def open_error_log(file_name):
 def monitor() -> None:
   """Driving always wins from what is still running."""
   while True:
-    state = vehicle_state()
-    if state == DRIVE:
-      fleet.stop_ffmpeg()
-    installer.check(state)
+    try:
+      state = vehicle_state()
+      if state == DRIVE:
+        fleet.stop_ffmpeg()
+      installer.check(state)
+    except Exception:  # this has to keep going, whatever happens
+      cloudlog.exception("fleetmanager: failed to look after the car")
     time.sleep(0.5)
 
 

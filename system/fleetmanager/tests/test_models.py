@@ -292,6 +292,23 @@ def test_texts_and_reasons(translations):  # noqa: F811
   assert all(f"MODEL_STATUS {status}" in source for status in models.STEPS)
 
 
+def test_the_speed_is_measured_on_all_cores(user, car, selector):  # noqa: F811
+  selector("time.sleep(600)")
+  cores = os.sched_getaffinity(0)
+  os.sched_setaffinity(0, {min(cores)})  # like manage_fleetmanager does with the small ones
+  try:
+    user.post("/api/models", json={"id": "New"})
+    assert os.sched_getaffinity(fleet_manager.installer.process.pid) >= cores
+    fleet_manager.installer.stop("")
+    finish()
+
+    car(PARK)  # openpilot is running, and nothing gets measured
+    user.post("/api/models", json={"id": "Fast"})
+    assert os.sched_getaffinity(fleet_manager.installer.process.pid) == {min(cores)}
+  finally:
+    os.sched_setaffinity(0, cores)
+
+
 def test_command(user, car, cache_root, monkeypatch):  # noqa: F811
   commands, priorities = [], []
   popen = subprocess.Popen

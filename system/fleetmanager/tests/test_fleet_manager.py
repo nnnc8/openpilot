@@ -345,3 +345,21 @@ def test_driving_stops_everything(vehicle, monkeypatch):
       fleet_manager.monitor()
   assert stopped == [DRIVE]
   assert checked == [OFF, PARK, DRIVE]
+
+
+def test_the_watcher_survives_errors(vehicle, monkeypatch):
+  vehicle(DRIVE)
+  rounds = []
+
+  def fail(state):
+    raise RuntimeError(state)
+
+  def sleep(_):
+    rounds.append(1)
+    if len(rounds) == 3:
+      raise InterruptedError
+  monkeypatch.setattr(fleet_manager.installer, "check", fail)
+  monkeypatch.setattr(time, "sleep", sleep)
+  with pytest.raises(InterruptedError):
+    fleet_manager.monitor()
+  assert len(rounds) == 3

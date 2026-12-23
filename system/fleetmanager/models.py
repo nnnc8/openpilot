@@ -142,18 +142,20 @@ class Installer:
     with self.lock:
       if self.process is not None:
         raise Busy
+      # It stays in the process group of the server. When the server crashes, manage_fleetmanager stops both.
+      process = subprocess.Popen(command, cwd=BASEDIR, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 encoding="utf-8", errors="replace")
+      if states == (OFF,):
+        # The server only gets what openpilot leaves over, on the small cores. That would make the model look slower than it is.
+        with contextlib.suppress(OSError):
+          os.sched_setaffinity(process.pid, range(os.sysconf("SC_NPROCESSORS_CONF")))  # includes those that are turned off now
+          os.setpriority(os.PRIO_PROCESS, process.pid, 0)
       self.states = states
       self.stop_reason = None
       self.step_started = time.monotonic()
       self.status = {"state": "running", "name": model["name"] if model else BUILT_IN, "step": "準備中", "percent": None}
-      # It stays in the process group of the server. When the server crashes, manage_fleetmanager stops both.
-      self.process = subprocess.Popen(command, cwd=BASEDIR, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                      encoding="utf-8", errors="replace")
-      if states == (OFF,):
-        # The server has the lowest priority, which would make the model look slower than it is. openpilot isn't running now.
-        with contextlib.suppress(OSError):
-          os.setpriority(os.PRIO_PROCESS, self.process.pid, 0)
-    threading.Thread(target=self._follow, args=(self.process,), daemon=True).start()
+      self.process = process
+    threading.Thread(target=self._follow, args=(process,), daemon=True).start()
 
   def check(self, state: str) -> None:
     """Has to be called all the time, with the state of the car."""

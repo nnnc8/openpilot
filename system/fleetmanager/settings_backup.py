@@ -39,7 +39,7 @@ TOGGLES = {
 # the value is the index in the list
 CHOICES = {
   "LongitudinalPersonality": ("駕駛風格", ("積極", "標準", "輕鬆")),
-  "AccelPersonality": ("加速風格", ("運動", "普通", "節能", "預設")),
+  "AccelPersonality": ("加速風格", ("運動", "普通", "節能", "原廠")),
 }
 
 

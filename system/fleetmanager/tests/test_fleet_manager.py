@@ -27,7 +27,7 @@ def client(log_root, monkeypatch):
   app = fleet_manager.app
   monkeypatch.setattr(app, "testing", True)
   monkeypatch.setattr(app, "test_client_class", Client)
-  monkeypatch.setattr(fleet_manager, "merges", fleet_manager.media.MergeQueue(lambda: False))
+  monkeypatch.setattr(fleet_manager, "renders", fleet_manager.media.RenderQueue(lambda: False))
   auth._failures.clear()
   return app.test_client()
 
@@ -166,6 +166,31 @@ def test_download_names(user, vehicle, video_route):
   for path in ("clip/fcamera?start=1&end=8", "full/fcamera"):
     header = user.get(f"/api/trips/{video_route}/{path}").headers["Content-Disposition"]
     assert "filename*=UTF-8''" in header and "%E5%89%8D%E9%8F%A1%E9%A0%AD.mp4" in header
+
+
+def test_share(user, vehicle, video_route, monkeypatch):
+  def share(**changes):
+    return user.post(f"/api/trips/{video_route}/share", json={"camera": "fcamera", "start": 1, "end": 8, **changes})
+
+  vehicle(DRIVE)
+  job = share().get_json()["job"]
+  assert [job["id"] for job in user.get("/api/state").get_json()["jobs"]] == [job["id"]]
+  assert job["status"] == "queued" and "中正區" not in job["name"]
+  for changes, status in (({"end": 302}, 400), ({"start": 9}, 400), ({"camera": "dcamera"}, 404), ({"camera": None}, 404), ({"camera": ["fcamera"]}, 404)):
+    assert share(**changes).status_code == status, changes
+  assert user.post(f"/api/trips/{video_route}/share", data={"camera": "fcamera", "start": 1, "end": 8}).status_code == 400
+  assert len(user.get("/api/state").get_json()["jobs"]) == 1
+
+  path = f"/api/jobs/{job['id']}/file"
+  vehicle(PARK)
+  assert user.get(path).status_code == 404  # not made yet
+  monkeypatch.setattr(fleet_manager.renders, "may_encode", lambda: True)
+  assert fleet_manager.renders.run_next()
+  response = user.get(path)
+  assert response.status_code == 200 and response.mimetype == "video/mp4"
+  assert "%E5%88%86%E4%BA%AB.mp4" in response.headers["Content-Disposition"]
+  vehicle(DRIVE)
+  assert user.get(path).status_code == 423
 
 
 def test_errors(user, vehicle, add_segment):

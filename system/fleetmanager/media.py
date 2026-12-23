@@ -21,6 +21,8 @@ PREVIEW_SEC = 3  # the time between two pictures, app.js has the same numbers
 PREVIEW_COLUMNS = 5
 MAX_CLIP_SEC = 10 * 60
 MAX_MERGE_SEC = 60 * 60
+MAX_SHARE_SEC = 5 * 60  # LINE doesn't send a longer one
+SHARE_PART_SEC = 10
 MERGED_MAX_BYTES = 4 * 1024 * 1024 * 1024
 MERGE_CAMERAS = ["fcamera", "ecamera", "dcamera"]
 
@@ -142,11 +144,34 @@ def build_merge_command(trip: dict[str, Any], cameras: list[str], start: float, 
           "-maxrate", "6M", "-bufsize", "12M", *MP4, output]
 
 
-class MergeQueue:
-  """Merging encodes video, so it waits until the car is in park or off.
+def get_merge_parts(trip: dict[str, Any], start: float, end: float) -> list[Callable[[str], list[str]]]:
+  """The commands that make them. Every one of them gets the path of its output."""
+  cameras = get_merge_cameras(trip, start, end)
+  times = [(max(start, s["t"]), min(end, s["t"] + fleet.SEGMENT_SEC)) for s in library.segments_between(trip, start, end)]
+  # not when it's less than two frames
+  return [partial(build_merge_command, trip, cameras, *part) for part in times if part[1] - part[0] >= 0.1]
 
-  That can take longer than the car stays there, and the device can lose power when it's turned off. So every segment is a part of
-  its own, and it continues with the next one."""
+
+def build_share_command(trip: dict[str, Any], camera: str, start: float, end: float, part_start: int, last: bool, output: str) -> list[str]:
+  # this has an index, so everything before it doesn't have to be decoded
+  source, _ = get_clip(trip, camera, start, end, sound=False)
+  length = MAX_SHARE_SEC - 0.5 - part_start if last else SHARE_PART_SEC
+  return [*FFMPEG, "-ss", str(part_start), "-t", str(length), "-i", source, "-an", "-map_metadata", "-1",
+          "-vf", "scale='min(1280,iw)':-2", *X264, "-bf", "0", "-crf", "25", "-maxrate", "3M", "-bufsize", "6M", *MP4, output]
+
+
+def get_share_parts(trip: dict[str, Any], camera: str, start: float, end: float) -> list[Callable[[str], list[str]]]:
+  """A small copy of one camera that plays everywhere, without the sound."""
+  # the last one is at least half as long as the others, because the files can be a little shorter than they should be
+  count = max(1, round((end - start) / SHARE_PART_SEC))
+  return [partial(build_share_command, trip, camera, start, end, n * SHARE_PART_SEC, n == count - 1) for n in range(count)]
+
+
+class RenderQueue:
+  """Merging and making a small copy encode video, so they wait until the car is in park or off.
+
+  That can take longer than the car stays there, and the device can lose power when it's turned off. So they are made in parts, and
+  continue with the next one."""
   KEEP = 20
 
   def __init__(self, may_encode: Callable[[], bool]):
@@ -172,19 +197,27 @@ class MergeQueue:
     with self.lock:
       return [job for job in self.jobs if job["status"] != "done" or os.path.exists(self.output_path(job["id"]))]
 
-  def add(self, trip: dict[str, Any], start: float, end: float) -> dict[str, Any]:
+  def add_merge(self, trip: dict[str, Any], start: float, end: float) -> dict[str, Any]:
     get_merge_cameras(trip, start, end)
     whole_trip = start <= 0 and end >= trip["duration"]
     stem = library.file_stem(trip) if whole_trip else library.file_stem(trip, start, end)
-    job_id = f"{trip['id']}-{round(start * 10)}-{round(end * 10)}"
+    return self._add(f"{trip['id']}-{round(start * 10)}-{round(end * 10)}",
+                     {"route": trip["id"], "start": start, "end": end, "name": f"{stem}_多鏡頭.mp4"})
+
+  def add_share(self, trip: dict[str, Any], camera: str, start: float, end: float) -> dict[str, Any]:
+    _sources(trip, camera, start, end)
+    # without the place in the name, since it's for sharing
+    return self._add(f"{trip['id']}-{camera}-{round(start * 10)}-{round(end * 10)}",
+                     {"route": trip["id"], "camera": camera, "start": start, "end": end, "name": f"{library.time_stem(trip, start)}_分享.mp4"})
+
+  def _add(self, job_id: str, values: dict[str, Any]) -> dict[str, Any]:
     with self.lock:
       existing = next((job for job in self.jobs if job["id"] == job_id), None)
       if existing is not None:
         if existing["status"] in ("queued", "working") or os.path.exists(self.output_path(job_id)):
           return existing
         self.jobs.remove(existing)
-      job = {"id": job_id, "route": trip["id"], "start": start, "end": end, "status": "queued", "progress": 0.,
-             "name": f"{stem}_多鏡頭.mp4"}
+      job = {"id": job_id, "status": "queued", "progress": 0., **values}
       self.jobs = [*self.jobs, job][-self.KEEP:]
       self._save()
       return job
@@ -199,20 +232,28 @@ class MergeQueue:
       job.update(changes)
       self._save()
 
-  def _merge(self, job: dict[str, Any]) -> None:
+  def _next(self) -> dict[str, Any] | None:
+    """Somebody is waiting for a small copy, so those go first."""
+    with self.lock:
+      return min((job for job in self.jobs if job["status"] == "queued"), key=lambda job: "camera" not in job, default=None)
+
+  def _render(self, job: dict[str, Any]) -> bool:
+    """Returns whether it's done. Otherwise another one goes first."""
     trip, start, end = library.get_trip(job["route"]), job["start"], job["end"]
-    cameras = get_merge_cameras(trip, start, end)
-    segments = library.segments_between(trip, start, end)
+    is_share = "camera" in job
+    commands = get_share_parts(trip, job["camera"], start, end) if is_share else get_merge_parts(trip, start, end)
     parts = []
-    for n, segment in enumerate(segments):
+    for n, command in enumerate(commands):
+      following = None if is_share else self._next()
+      if following is not None and "camera" in following:
+        return False
       part = os.path.join(self._parts_directory(job), f"{n}.mp4")
-      part_start, part_end = max(start, segment["t"]), min(end, segment["t"] + fleet.SEGMENT_SEC)
-      if part_end - part_start < 0.1:  # less than two frames
-        continue
-      fleet.render_cached(part, [], partial(build_merge_command, trip, cameras, part_start, part_end), keep=True)
-      parts.append(part)
-      self._update(job, progress=round((n + 1) / len(segments), 3))
-    fleet.render_cached(self.output_path(job["id"]), [], lambda output: [*FFMPEG, *fleet.video_input(parts), "-c", "copy", *MP4, output], keep=True)
+      parts.append(fleet.render_cached(part, [], command, keep=True))
+      self._update(job, progress=round((n + 1) / len(commands), 3))
+    output = self.output_path(job["id"])
+    fleet.render_cached(output, [], lambda path: [*FFMPEG, *fleet.video_input(parts), "-c", "copy", *MP4, path], keep=True)
+    self._update(job, status="done", bytes=os.path.getsize(output))
+    return True
 
   def _parts_directory(self, job: dict[str, Any]) -> str:
     return os.path.join(fleet.get_cache_root(), "merging", job["id"])
@@ -228,19 +269,20 @@ class MergeQueue:
         os.unlink(path)
 
   def run_next(self) -> bool:
-    job = next((job for job in self.jobs if job["status"] == "queued"), None)
+    job = self._next()
     if job is None or not self.may_encode():
       return False
     self._update(job, status="working")
     try:
-      self._merge(job)
-      self._update(job, status="done")
+      if not self._render(job):
+        self._update(job, status="queued")
+        return True
       self._prune()
     except Exception:
       if not self.may_encode():  # the car started driving
         self._update(job, status="queued")
         return True
-      cloudlog.exception("fleetmanager: failed to merge")
+      cloudlog.exception("fleetmanager: failed to make a video")
       self._update(job, status="failed")
     shutil.rmtree(self._parts_directory(job), ignore_errors=True)
     return True

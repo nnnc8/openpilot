@@ -4,6 +4,7 @@ const SEGMENT_SEC = 60;
 const LEAD_SEC = 10;   // how long before an event to start playing
 const CLIP_SEC = 30;
 const MAX_CLIP_SEC = 600;
+const MAX_SHARE_SEC = 300;
 const PREVIEW_SEC = 3;  // media.py has the same numbers
 const PREVIEW_COLUMNS = 5;
 const CAMERAS = [
@@ -77,7 +78,7 @@ function setMessage(text) {
 
 function renderList() {
   for (const button of $("tabs").children) button.setAttribute("aria-pressed", button.dataset.tab === tab);
-  if (tab === "merged") return renderJobs();
+  if (tab === "made") return renderJobs();
   const query = $("search").value.trim().split(/\s+/).map(normalize).filter(Boolean);
   const days = [];
   const add = (seconds, row) => {
@@ -523,6 +524,11 @@ function renderClip() {
   const saved = clipSegments().length > 0 && clipSegments().every((s) => s.saved);
   $("save").textContent = saved ? "已保存，取消保存" : "保存這段";
   $("save").classList.toggle("on", saved);
+  const mark = $("clip-mark").style;
+  mark.setProperty("--start", clip.start / trip.duration);
+  mark.setProperty("--end", clip.end / trip.duration);
+  trackMap.setClip(clip.start, clip.end);
+  renderShare();
 
   clearTimeout(nameTimer);
   const id = trip.id, {start, end} = clip;
@@ -577,20 +583,34 @@ function renderViewer() {
   renderClip();
 }
 
+const percent = (job) => job.progress ? `，已完成 ${Math.round(100 * job.progress)}%` : "";
+
+const JOB_STATUS = {
+  queued: (job) => (vehicle === "drive" ? "打到 P 檔後繼續" : "排隊中") + percent(job),
+  working: (job) => `製作中${percent(job)}`,
+  failed: () => "製作失敗，原始影片可能已經刪除",
+  done: () => "完成，打到 P 檔就能下載",
+};
+
+const shareJob = () => jobs.find((job) => job.route === trip.id && job.camera === downloadCamera() && job.start === clip.start && job.end === clip.end);
+
+function renderShare() {
+  const job = shareJob();
+  const making = job?.status === "queued" || job?.status === "working";
+  $("share").textContent = clip.end - clip.start > MAX_SHARE_SEC ? "分享短片最長 5 分鐘"
+    : job?.status === "done" ? `下載分享短片（${gigabytes(job.bytes)}）`
+    : making ? JOB_STATUS[job.status](job) : "製作分享短片";
+  $("share").disabled = making || clip.end - clip.start > MAX_SHARE_SEC || job?.status === "done" && vehicle === "drive"
+    || !clipSegments().length || !clipSegments().every((s) => s.cameras.includes(downloadCamera()));
+}
+
 function renderJobs() {
-  const percent = (job) => job.progress ? `，已完成 ${Math.round(100 * job.progress)}%` : "";
-  const status = {
-    queued: (job) => (vehicle === "drive" ? "打到 P 檔後繼續" : "排隊中") + percent(job),
-    working: (job) => `合成中${percent(job)}`,
-    failed: () => "合成失敗，原始影片可能已經刪除",
-    done: () => "完成，打到 P 檔就能下載",
-  };
   $("indexing").hidden = true;
   renderToolbar();
   $("list").replaceChildren(...[...jobs].reverse().map((job) => element("p", {className: "job"}, [
     job.name,
     job.status === "done" && vehicle !== "drive" ? element("button", {textContent: "下載", onclick: () => startDownload(`/api/jobs/${job.id}/file`)})
-      : element("span", {className: "muted", textContent: status[job.status](job)}),
+      : element("span", {className: "muted", textContent: JOB_STATUS[job.status](job)}),
   ])));
 }
 
@@ -670,6 +690,19 @@ $("save").addEventListener("click", () => run($("save"), async () => {
   setMessage(saved ? "已保存這段前後的完整影片，空間不足時會最後才刪除。" : "已取消保存。");
   await loadTrips();
 }));
+$("share").addEventListener("click", () => {
+  const job = shareJob();
+  if (job?.status === "done") {
+    setMessage("下載後點開影片，再按分享，就能傳到 LINE 或存進照片。");
+    startDownload(`/api/jobs/${job.id}/file`);
+    return;
+  }
+  run($("share"), async () => {
+    await api(`/api/trips/${trip.id}/share`, {...clip, camera: downloadCamera()});
+    setMessage(`${vehicle === "drive" ? "已排入，打到 P 檔後開始。" : ""}短片會縮小，沒有聲音和位置，但看得到道路和車牌。做好後在這裡下載，清單的「製作的影片」裡也有。`);
+    await poll();
+  });
+});
 $("download").addEventListener("click", () => {
   setMessage("裝置正在準備檔案，下載會自動開始。");
   startDownload(`/api/trips/${trip.id}/clip/${downloadCamera()}?${new URLSearchParams(clip)}`);
@@ -697,7 +730,7 @@ async function merge(button, range) {
   await run(button, async () => {
     await api(`/api/trips/${trip.id}/merge`, range);
     setMessage((vehicle === "drive" ? "已排入，打到 P 檔後開始。" : "已開始合成。")
-      + "完成後可以在清單的「合成影片」下載。中途開走或熄火，下次打到 P 檔會接續。");
+      + "完成後可以在清單的「製作的影片」下載。中途開走或熄火，下次打到 P 檔會接續。");
     await poll();
   });
 }
@@ -768,8 +801,9 @@ async function poll() {
   }
   $("offline").hidden = true;
   jobs = result.jobs;
-  $("merged-tab").hidden = jobs.length === 0;
-  if (tab === "merged") renderList();
+  $("made-tab").hidden = jobs.length === 0;
+  if (tab === "made") renderList();
+  if (trip) renderShare();
   if (result.state === vehicle) return;
 
   const before = vehicle;

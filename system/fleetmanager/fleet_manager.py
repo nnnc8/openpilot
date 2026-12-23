@@ -32,7 +32,7 @@ def vehicle_state() -> str:
   return get_vehicle_state(Params())
 
 
-merges = media.MergeQueue(lambda: vehicle_state() != DRIVE)
+renders = media.RenderQueue(lambda: vehicle_state() != DRIVE)
 
 
 class ApiError(Exception):
@@ -198,7 +198,7 @@ def old_footage_page(_=None):
 
 @app.route("/api/state")
 def api_state():
-  return jsonify({"state": vehicle_state(), "jobs": merges.list()})
+  return jsonify({"state": vehicle_state(), "jobs": renders.list()})
 
 
 @app.route("/api/trips")
@@ -218,7 +218,7 @@ def api_delete():
     raise ApiError("正在錄影的行程不能刪除", 409)
   for route_id in route_ids:
     fleet.delete_route(route_id)
-    merges.forget(route_id)
+    renders.forget(route_id)
   return jsonify({"ok": True})
 
 
@@ -318,19 +318,32 @@ def api_merge(route_id):
   if end - start > media.MAX_MERGE_SEC:
     raise ApiError("合成最長 60 分鐘，請改選其中一段", 400)
   try:
-    job = merges.add(get_trip(route_id), start, end)
+    job = renders.add_merge(get_trip(route_id), start, end)
   except FileNotFoundError:
     raise ApiError("這段時間沒有兩顆以上鏡頭的原始影片，無法合成", 404) from None
+  return jsonify({"job": job})
+
+
+@app.route("/api/trips/<route_id>/share", methods=["POST"])
+def api_share(route_id):
+  body = json_body()
+  start, end = parse_range(body)
+  if end - start > media.MAX_SHARE_SEC:
+    raise ApiError("分享短片最長 5 分鐘", 400)
+  try:
+    job = renders.add_share(get_trip(route_id), str(body.get("camera")), start, end)
+  except FileNotFoundError:
+    raise ApiError("這段時間裡，這顆鏡頭沒有完整的錄影", 404) from None
   return jsonify({"job": job})
 
 
 @app.route("/api/jobs/<job_id>/file")
 def api_job_file(job_id):
   require(OFF, PARK)
-  job = next((job for job in merges.list() if job["id"] == job_id and job["status"] == "done"), None)
+  job = next((job for job in renders.list() if job["id"] == job_id and job["status"] == "done"), None)
   if job is None:
-    raise ApiError("找不到這支影片，請重新合成", 404)
-  return send_file(merges.output_path(job_id), mimetype="video/mp4", as_attachment=True, download_name=job["name"])
+    raise ApiError("找不到這支影片，請重新製作", 404)
+  return send_file(renders.output_path(job_id), mimetype="video/mp4", as_attachment=True, download_name=job["name"])
 
 
 @app.route("/api/trips/<route_id>/evidence.zip")
@@ -523,7 +536,7 @@ def main():
   except OSError:
     cloudlog.exception("fleetmanager: failed to clear the cache")
   threading.Thread(target=monitor, daemon=True).start()
-  threading.Thread(target=merges.run, daemon=True).start()
+  threading.Thread(target=renders.run, daemon=True).start()
   threading.Thread(target=mdns.run, daemon=True).start()
   threading.Thread(target=make_server("0.0.0.0", FILES_PORT, app, threaded=True).serve_forever, daemon=True).start()
   app.run(host="0.0.0.0", port=PORT)

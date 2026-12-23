@@ -2,6 +2,8 @@
 
 #include <QPushButton>
 #include <QButtonGroup>
+#include <QResizeEvent>
+#include <QStyleOptionButton>
 
 #include "system/hardware/hw.h"
 #include "selfdrive/ui/qt/util.h"
@@ -248,6 +250,59 @@ bool ConfirmationDialog::rich(const QString &prompt_text, QWidget *parent) {
 
 // MultiOptionDialog
 
+namespace {
+
+// Makes a long text smaller instead of wider than the list, which would then also scroll sideways
+class OptionButton : public QPushButton {
+public:
+  explicit OptionButton(const QString &text) : QPushButton(text), full_text(text) {
+    setCheckable(true);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  }
+
+protected:
+  void resizeEvent(QResizeEvent *event) override {
+    QPushButton::resizeEvent(event);
+    if (event->size().width() == event->oldSize().width()) return;
+
+    QStyleOptionButton option;
+    initStyleOption(&option);
+    const int width = style()->subElementRect(QStyle::SE_PushButtonContents, &option, this).width();
+
+    int size = MAX_FONT_SIZE;
+    QFont text_font = font();
+    text_font.setPixelSize(size);
+    while (size > MIN_FONT_SIZE && QFontMetrics(text_font).horizontalAdvance(full_text) > width) {
+      text_font.setPixelSize(--size);
+    }
+
+    QString text = full_text;
+    const QFontMetrics metrics(text_font);
+    if (metrics.horizontalAdvance(text) > width) {
+      // any smaller would be hard to read in a car, so it continues on a second line
+      int end = text.size();
+      while (end > 1 && metrics.horizontalAdvance(text.left(end)) > width) end--;
+      const int space = text.lastIndexOf(' ', end);
+      if (space > 0) end = space;
+      text = text.left(end) + "\n" + metrics.elidedText(text.mid(end).trimmed(), Qt::ElideRight, width);
+    }
+    setText(text);
+
+    if (size != font_size) {
+      font_size = size;
+      setStyleSheet(QString("font-size: %1px;").arg(font_size));
+    }
+  }
+
+private:
+  static constexpr int MAX_FONT_SIZE = 55;  // also in the style of the list
+  static constexpr int MIN_FONT_SIZE = 40;
+  const QString full_text;
+  int font_size = MAX_FONT_SIZE;
+};
+
+}  // namespace
+
 MultiOptionDialog::MultiOptionDialog(const QString &prompt_text, const QStringList &l, const QString &current, QWidget *parent) : DialogBase(parent) {
   QFrame *container = new QFrame(this);
   container->setStyleSheet(R"(
@@ -290,8 +345,7 @@ MultiOptionDialog::MultiOptionDialog(const QString &prompt_text, const QStringLi
   confirm_btn->setEnabled(false);
 
   for (const QString &s : l) {
-    QPushButton *selectionLabel = new QPushButton(s);
-    selectionLabel->setCheckable(true);
+    QPushButton *selectionLabel = new OptionButton(s);
     selectionLabel->setChecked(s == current);
     QObject::connect(selectionLabel, &QPushButton::toggled, [=](bool checked) {
       if (checked) selection = s;

@@ -554,6 +554,45 @@ Steering lag calibration is complete.</source>
     </message>
 </context>
 <context>
+    <name>DrivingModelSelectorControl</name>
+    <message>
+        <source>Stock</source>
+        <translation>內建模型 (Stock)</translation>
+    </message>
+    <message>
+        <source>offline ready</source>
+        <translation>可離線使用</translation>
+    </message>
+    <message>
+        <source>downloaded</source>
+        <translation>已下載</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>需下載</translation>
+    </message>
+    <message>
+        <source>Select Driving Model</source>
+        <translation>選擇駕駛模型</translation>
+    </message>
+    <message>
+        <source>Go back to the built-in model? openpilot will restart.</source>
+        <translation>要換回內建模型嗎？openpilot 會重新啟動。</translation>
+    </message>
+    <message>
+        <source>Install %1? openpilot will restart after installation.</source>
+        <translation>要安裝 %1 嗎？安裝後 openpilot 會重新啟動。</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>選擇</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>安裝</translation>
+    </message>
+</context>
+<context>
     <name>ExperimentalModeButton</name>
     <message>
         <source>EXPERIMENTAL MODE ON</source>

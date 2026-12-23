@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import subprocess
 import tempfile
 import unittest
@@ -18,8 +19,10 @@ from openpilot.tools.model_selector import (
   install_model,
   download_file,
   load_cached_manifest,
+  CACHE_MANIFEST_NAME,
   DOWNLOAD_ATTEMPTS,
   SELECTOR_VERSION,
+  main,
   rebuild_artifacts,
   list_installable_models,
   model_file_plan,
@@ -197,6 +200,43 @@ class TestModelSelector(unittest.TestCase):
     installable_ids = [entry["id"] for entry in list_installable_models(manifest)]
 
     self.assertEqual(installable_ids, ["opv7", "policy-alias"])
+
+  def test_list_is_sorted_from_new_to_old(self):
+    dates = {
+      "SSH": "2026-11-03", "SSHv10": "2026-11-03", "SSHv9": "2026-11-03",
+      "Smoked Cheddar": "2026-11-25T10:13:35+09:00", "CD210": "2026-02-01", "no date": None, "bad date": "last week",
+    }
+    models = []
+    for name, added_at in dates.items():
+      models.append(model(name, {"driving_supercombo.onnx": file_spec()}) | {"added_at": added_at})
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+      (Path(temp_dir) / CACHE_MANIFEST_NAME).write_text(json.dumps({"models": models}))
+      output = io.StringIO()
+      with patch("sys.argv", ["model_selector.py", "--cache-root", temp_dir, "list", "--format", "json", "--offline"]), \
+           patch("openpilot.tools.model_selector.verify_manifest_signature"), redirect_stdout(output):
+        self.assertEqual(main(), 0)
+
+    names = [entry["name"] for entry in json.loads(output.getvalue())]
+    self.assertEqual(names, ["Smoked Cheddar", "SSHv10", "SSHv9", "SSH", "CD210", "no date", "bad date"])
+
+  def test_going_back_to_the_built_in_model(self):
+    with tempfile.TemporaryDirectory() as temp_dir:
+      cache_root = Path(temp_dir)
+      bundle_dir = cache_root / CACHE_BUNDLES_DIR / "cheddar"
+      bundle_dir.mkdir(parents=True)
+      activate_bundle(cache_root, bundle_dir)
+      set_current_model_param("cheddar", "Cheddar")
+
+      with patch("sys.argv", ["model_selector.py", "--cache-root", temp_dir, "stock"]), redirect_stdout(io.StringIO()):
+        self.assertEqual(main(), 0)
+        self.assertIsNone(active_bundle_target(cache_root))
+        self.assertIsNone(Params().get("DrivingModelNameV5"))
+        # it can be selected again without a download
+        prune_cache(cache_root, force=True)
+        self.assertTrue(bundle_dir.is_dir())
+
+        self.assertEqual(main(), 0)  # when it's already in use
 
   def test_model_file_plan_maps_on_policy_alias_to_driving_policy_artifact(self):
     plan = model_file_plan(model("policy-alias", {

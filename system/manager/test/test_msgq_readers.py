@@ -71,7 +71,7 @@ def test_no_service_has_too_many_readers():
       readers[service].add(proc.name)
 
   # the parsers above still understand the sources
-  assert {"selfdrived", "controlsd", "plannerd", "modeld", "loggerd", "ui", "locationd_llk"} <= readers["carState"]
+  assert {"selfdrived", "controlsd", "plannerd", "modeld", "loggerd", "ui"} <= readers["carState"]
   assert {"soundd", "pandad", "hardwared"} <= readers["selfdriveState"]
 
   too_many = {service: sorted(names) for service, names in readers.items() if len(names) > limit}

@@ -21,6 +21,9 @@ def bundle_errors(metadata: dict[str, dict]) -> list[str]:
     elif name in ("driving_policy", "driving_off_policy"):
       if inputs != SPLIT_POLICY_INPUTS:
         errors.append(f"{name}: unsupported inputs {sorted(inputs ^ SPLIT_POLICY_INPUTS)}")
+      if "action" in model["output_slices"]:
+        # curvature * 100 in op11v2 but lateral acceleration in Op model16, and the metadata doesn't say which
+        errors.append(f"{name}: the unit of its 'action' output is unknown")
 
   if missing := REQUIRED_OUTPUTS - outputs:
     errors.append(f"missing outputs {sorted(missing)}")

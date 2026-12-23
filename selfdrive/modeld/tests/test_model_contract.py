@@ -30,11 +30,18 @@ def test_off_policy_model_without_its_third_file():
   assert errors == [f"missing outputs {sorted(OFF_POLICY)}"]
 
 
-def test_model_that_only_outputs_an_action():
+def test_split_policy_that_outputs_an_action():
   errors = bundle_errors({
     "driving_vision": metadata({"img", "big_img"}, VISION - OFF_POLICY),
-    "driving_policy": metadata(SPLIT_POLICY_INPUTS | {"action_t"}, {"action"}),
-    "driving_off_policy": metadata(SPLIT_POLICY_INPUTS | {"action_t"}, OFF_POLICY | {"plan"}),
+    "driving_policy": metadata(SPLIT_POLICY_INPUTS, {"action"}),
+    "driving_off_policy": metadata(SPLIT_POLICY_INPUTS, OFF_POLICY | ON_POLICY),
   })
-  assert "driving_policy: unsupported inputs ['action_t']" in errors
-  assert "missing outputs ['desire_state']" in errors
+  assert errors == ["driving_policy: the unit of its 'action' output is unknown"]
+
+
+def test_unsupported_policy_inputs():
+  errors = bundle_errors({
+    "driving_vision": metadata({"img", "big_img"}, VISION),
+    "driving_policy": metadata(SPLIT_POLICY_INPUTS | {"action_t"}, ON_POLICY),
+  })
+  assert errors == ["driving_policy: unsupported inputs ['action_t']"]

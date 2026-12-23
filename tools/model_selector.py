@@ -652,7 +652,8 @@ def parse_benchmark_ms(compile_output: str) -> float | None:
 def cached_benchmark_ms(bundle_dir: Path) -> float | None:
   try:
     with (bundle_dir / "bundle.json").open(encoding="utf-8") as bundle_file:
-      return json.load(bundle_file).get("benchmark_ms")
+      benchmark_ms: float | None = json.load(bundle_file).get("benchmark_ms")
+      return benchmark_ms
   except (OSError, json.JSONDecodeError):
     return None
 

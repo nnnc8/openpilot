@@ -305,7 +305,7 @@ def video_route(tmp_path, monkeypatch):
 def _frames(path) -> list[tuple[int, int, int]]:
   raw = fleet.subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vf", "crop=8:8:960:180,scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                              check=True, capture_output=True).stdout
-  return [tuple(raw[i:i + 3]) for i in range(0, len(raw), 3)]
+  return [(raw[i], raw[i + 1], raw[i + 2]) for i in range(0, len(raw), 3)]
 
 
 def _color(frame) -> str:

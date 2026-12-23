@@ -469,7 +469,7 @@ CONFIGS = [
     subs=["longitudinalPlan", "driverAssistance", "longitudinalPlanTOP"],
     ignore=["logMonoTime", "longitudinalPlan.processingDelay", "longitudinalPlan.solverExecutionTime"],
     init_callback=get_car_params_callback,
-    should_recv_callback=MessageBasedRcvCallback("modelV2"),
+    should_recv_callback=MessageBasedRcvCallback("carState"),  # what plannerd polls, or the messages it gets depend on timing
     tolerance=NUMPY_TOLERANCE,
   ),
   ProcessConfig(

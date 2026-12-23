@@ -3,6 +3,7 @@ import json
 import zipfile
 
 import pytest
+from flask.testing import FlaskClient
 
 from openpilot.common.params import Params
 from openpilot.system.fleetmanager import auth, fleet_manager, indexer
@@ -11,10 +12,17 @@ from openpilot.system.fleetmanager.tests.conftest import ROUTE
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
 
+class Client(FlaskClient):
+  def open(self, *args, **kwargs):
+    # reads the whole response and closes it, like the web server does
+    return super().open(*args, buffered=True, **kwargs)
+
+
 @pytest.fixture
 def client(log_root, monkeypatch):
   app = fleet_manager.app
   monkeypatch.setattr(app, "testing", True)
+  monkeypatch.setattr(app, "test_client_class", Client)
   monkeypatch.setattr(app, "secret_key", auth.get_session_key())
   monkeypatch.setattr(fleet_manager, "merges", fleet_manager.media.MergeQueue(lambda: False))
   auth._failures.clear()

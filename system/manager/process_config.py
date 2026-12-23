@@ -148,7 +148,6 @@ procs = [
 
   # TOP
   NativeProcess("fleetmanager", "system/fleetmanager", ["./fleet_manager.py"], flask_ready_offroad_only),
-  PythonProcess("friday_healthd", "system.friday_health.friday_healthd", always_run),
   NativeProcess("locationd_llk", "top/selfdrive/locationd", ["./locationd"], only_onroad),
 
   # debug procs

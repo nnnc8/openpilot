@@ -408,19 +408,24 @@ def test_evidence_pack_handles_string_params(tmp_path, monkeypatch):
   import json
   import zipfile
   from openpilot.common import params
-  from openpilot.system.friday_health import model
 
   class FakeParams:
     def get(self, key):
-      return {"GitCommit": "abc123", "GitBranch": "my-branch"}.get(key)
+      return {"GitCommit": "abc123", "GitBranch": "my-branch", "SmoothStops": True}.get(key)
 
   route_id = "2026-06-07--23-30-00"
   monkeypatch.setattr(fleet, "PC", True)
   monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(tmp_path / "logs"))
   monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(tmp_path / "cache"))
   monkeypatch.setattr(params, "Params", FakeParams)
-  monkeypatch.setattr(model, "get_current_watched_params", lambda _: {})
   _write_segment(str(tmp_path / "logs"), route_id, 0)
 
   with zipfile.ZipFile(fleet.build_evidence_pack(route_id)) as pack:
     assert json.loads(pack.read("git.json")) == {"commit": "abc123", "branch": "my-branch", "version": "unknown"}
+    assert json.loads(pack.read("params.json"))["SmoothStops"] is True
+
+
+def test_evidence_pack_settings_exist():
+  from openpilot.common.params import Params
+  for key in fleet.DRIVING_SETTINGS:
+    Params().check_key(key)  # reading an unknown param raises

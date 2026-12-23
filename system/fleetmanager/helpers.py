@@ -28,6 +28,22 @@ CHUNK_SIZE = 1024 * 512
 MERGED_CAMERA = "merged"
 SEGMENT_SEC = 60
 
+# what changes how the car drives, for the evidence pack
+DRIVING_SETTINGS = (
+  "AccelPersonality",
+  "AleSato_AutomaticBrakeHold",
+  "AlwaysOnDM",
+  "Dynamic_Follow",
+  "ExperimentalMode",
+  "LongitudinalPersonality",
+  "NudgelessLaneChange",
+  "ReverseAccChange",
+  "SmartCruiseControlVision",
+  "SmoothStops",
+  "TimSignals",
+  "road_edge_detection",
+)
+
 # next to the recordings, since /tmp is a 150MB RAM disk on AGNOS and too small for rendered videos
 DEVICE_CACHE_ROOT = "/data/media/0/fleetmanager_cache"
 CACHE_MAX_BYTES = 2 * 1024 * 1024 * 1024
@@ -844,56 +860,14 @@ def _write_concat_list_file(path: str, files: list[str]) -> None:
       safe_path = file_path.replace("'", "'\\''")
       handle.write(f"file '{safe_path}'\n")
 
-def get_health_state() -> dict[str, Any]:
-  from openpilot.common.params import Params
-  from openpilot.system.friday_health.model import get_default_health_state
-  val = Params().get("FridayHealthState")
-  if not val:
-    return get_default_health_state()
-  try:
-    return json.loads(val)
-  except Exception:
-    return get_default_health_state()
-
-def get_route_health(route_id: str) -> dict[str, Any]:
-  manifest = get_route_manifest(route_id) # Raises FileNotFoundError if invalid
-  events = manifest.get("events", [])
-
-  hard_brakes = len([e for e in events if e.get("type") == "hard_brake"])
-  manual_steers = len([e for e in events if e.get("type") == "manual_steer"])
-
-  score = 100 - (hard_brakes * 5) - (manual_steers * 2)
-  score = max(40, min(100, score))
-  level = "normal"
-  if score < 70:
-    level = "critical"
-  elif score < 85:
-    level = "warning"
-
-  reasons = []
-  if hard_brakes > 0:
-    reasons.append(f"偵測到 {hard_brakes} 次緊急煞車事件")
-  if manual_steers > 0:
-    reasons.append(f"偵測到 {manual_steers} 次人工轉向介入")
-
-  return {
-    "routeId": route_id,
-    "score": score,
-    "level": level,
-    "reasons": reasons,
-    "hard_brake_count": hard_brakes,
-    "manual_intervention_count": manual_steers,
-  }
 
 def build_evidence_pack(route_id: str) -> str:
   import zipfile
   from openpilot.common.params import Params
-  from openpilot.system.friday_health.model import get_current_watched_params
 
   manifest = get_route_manifest(route_id)
   params = Params()
-  health = get_health_state()
-  watched = get_current_watched_params(params)
+  settings = {key: params.get(key) for key in DRIVING_SETTINGS}
 
   git_info = {
     "commit": params.get("GitCommit") or "unknown",
@@ -905,9 +879,8 @@ def build_evidence_pack(route_id: str) -> str:
   zip_path = os.path.join(cache_dir, f"evidence-{route_id}.zip")
 
   with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-    zf.writestr("health.json", json.dumps(health, indent=2, ensure_ascii=False))
     zf.writestr("route.json", json.dumps(manifest, indent=2, ensure_ascii=False))
-    zf.writestr("params.json", json.dumps(watched, indent=2, ensure_ascii=False))
+    zf.writestr("params.json", json.dumps(settings, indent=2, ensure_ascii=False))
     zf.writestr("events.json", json.dumps(manifest.get("events", []), indent=2, ensure_ascii=False))
     zf.writestr("git.json", json.dumps(git_info, indent=2, ensure_ascii=False))
 

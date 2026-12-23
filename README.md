@@ -61,11 +61,7 @@ Keep track of your driving statistics directly from the device:
 * **Custom Acoustic Feedback:** Automatic brake hold activation triggers are coupled with premium audio prompts (e.g., BMW Bong).
 * **Beep Safety Audit:** Features full CAN signal audits for idle door locking and beep suppression.
 
-### 5. Diagnostics & Health Monitor
-* **FRIDAY Health Center:** An active diagnostic daemon (`friday_healthd`) monitoring CPU temperatures, voltage spikes, and local hardware aging.
-* **Web Diagnostic Portal:** Fully integrated with the local web manager to view hardware statuses remotely.
-
-### 6. Web Manager (Fleet Manager) Optimizations
+### 5. Web Manager (Fleet Manager) Optimizations
 * **Optimized Mobile Route Viewer:** Ported from `dev-c3`, featuring a fluid, responsive UI tailored for mobile screens.
 * **Fast Disk Summary:** Restricted directory depth scans reduce disk read amplification and accelerate list load times.
 

@@ -33,7 +33,7 @@ void Sidebar::drawMetric(QPainter &p, const ItemStatus &status, int y) {
     p.drawEllipse(QPoint(this->width() - MARGIN - 10, y + 24), 10, 10);
   }
 
-  p.setFont(InterFont(44, normal ? QFont::Normal : QFont::Bold));
+  p.setFont(InterFont(48));
   p.setPen(normal ? tesla_theme::text() : status.second);
   p.drawText(QRect(MARGIN, y + 48, width, 60), Qt::AlignLeft | Qt::AlignVCenter, status.first.second);
 }

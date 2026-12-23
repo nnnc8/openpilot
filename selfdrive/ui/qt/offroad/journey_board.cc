@@ -29,7 +29,7 @@ const QColor MANUAL_COLOR(0x36, 0x42, 0x53);
 const QString PRIMARY = tesla_theme::text().name();
 const QString SECONDARY = tesla_theme::text_muted().name();
 
-const int SMALL = 36, MEDIUM = 44, LARGE = 110;
+const int SMALL = 36, MEDIUM = 48, LARGE = 108;
 
 QDateTime local_time(double t) {
   return QDateTime::fromSecsSinceEpoch(t, Qt::OffsetFromUTC, UTC_OFFSET);
@@ -167,7 +167,7 @@ void JourneySplitBar::paintEvent(QPaintEvent *event) {
 
 // JourneyTripView
 
-JourneyTripView::JourneyTripView(int figure_size, QWidget *parent) : QWidget(parent), unit_size(figure_size > LARGE ? 66 : MEDIUM) {
+JourneyTripView::JourneyTripView(int figure_size, QWidget *parent) : QWidget(parent), unit_size(figure_size > LARGE ? 72 : MEDIUM) {
   QVBoxLayout *layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(0);
@@ -371,7 +371,7 @@ JourneyBoardPanel::JourneyBoardPanel(QWidget *parent) : QWidget(parent) {
   totals->setVerticalSpacing(10);
   auto add_total = [=](const QString &name) {
     const int column = totals->columnCount();
-    QLabel *value = make_label(66, PRIMARY);
+    QLabel *value = make_label(72, PRIMARY);
     totals->addWidget(make_label(SMALL, SECONDARY, name), 0, column);
     totals->addWidget(value, 1, column);
     totals->setColumnStretch(column, 1);

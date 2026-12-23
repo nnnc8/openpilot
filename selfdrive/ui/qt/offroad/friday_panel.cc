@@ -159,7 +159,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     #tab {
       min-height: 112px;
       padding: 0 16px;
-      font-size: 44px;
+      font-size: 48px;
       color: %2;
       border: none;
       border-bottom: 4px solid transparent;
@@ -177,7 +177,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
       color: %4;
     }
     #backBtn {
-      font-size: 44px;
+      font-size: 48px;
       padding: 16px 24px;
       border: none;
       border-radius: 16px;

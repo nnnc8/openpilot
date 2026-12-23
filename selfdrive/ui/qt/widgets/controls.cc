@@ -28,7 +28,7 @@ AbstractControl::AbstractControl(const QString &title, const QString &desc, cons
   title_label = new QPushButton(title);
   title_label->setFixedHeight(128);
   title_label->setStyleSheet(tesla_theme::css(R"(
-    font-size: 44px;
+    font-size: 48px;
     text-align: left;
     border: none;
     color: @text;
@@ -143,7 +143,7 @@ ParamControl::ParamControl(const QString &param, const QString &title, const QSt
 void ParamControl::toggleClicked(bool state) {
   auto do_confirm = [this]() {
     QString content("<body><h2 style=\"text-align: center;\">" + title_label->text() + "</h2><br>"
-                    "<p style=\"text-align: center; margin: 0 128px; font-size: 50px;\">" + getDescription() + "</p></body>");
+                    "<p style=\"text-align: center; margin: 0 128px; font-size: 48px;\">" + getDescription() + "</p></body>");
     return ConfirmationDialog(content, tr("Enable"), tr("Cancel"), true, this).exec();
   };
 

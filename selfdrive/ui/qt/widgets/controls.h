@@ -348,7 +348,7 @@ public:
 
     setStyleSheet(tesla_theme::css(R"(
       QPushButton {
-        font-size: 44px;
+        font-size: 48px;
         margin: 10px;
         padding: 15px 30px;
         border-width: 0;
@@ -382,8 +382,8 @@ public:
     minus_btn->setStyleSheet(tesla_theme::css(R"(
       QPushButton {
         border-radius: 16px;
-        font-size: 44px;
-        font-weight: bold;
+        font-size: 48px;
+       
         background-color: @button;
         border: none;
         color: @text;
@@ -470,7 +470,7 @@ public:
     setObjectName("back_btn");
     setStyleSheet(tesla_theme::css(R"(
       QPushButton {
-        font-size: 44px;
+        font-size: 48px;
         margin: 0px;
         padding: 15px;
         border-width: 0;

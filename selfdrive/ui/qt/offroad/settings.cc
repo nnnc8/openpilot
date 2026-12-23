@@ -353,7 +353,7 @@ DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent), parentWin
 //  }
 
   setStyleSheet(tesla_theme::css(R"(
-    #reboot_btn, #poweroff_btn { height: 128px; border-radius: 16px; background-color: @button; font-size: 44px; }
+    #reboot_btn, #poweroff_btn { height: 128px; border-radius: 16px; background-color: @button; font-size: 48px; }
     #reboot_btn:pressed, #poweroff_btn:pressed { background-color: @button_pressed; }
   )"));
   addItem(power_layout);
@@ -575,7 +575,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
         color: @muted;
         border: none;
         border-radius: 16px;
-        font-size: 44px;
+        font-size: 48px;
         text-align: left;
         padding-left: 24px;
       }
@@ -617,7 +617,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
   setStyleSheet(tesla_theme::css(R"(
     * {
       color: @text;
-      font-size: 44px;
+      font-size: 48px;
     }
     QWidget {
       background-color: transparent;

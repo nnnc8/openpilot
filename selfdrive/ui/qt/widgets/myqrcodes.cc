@@ -84,9 +84,9 @@ MyFootagePopup::MyFootagePopup(QWidget *parent) : DialogBase(parent) {
 
   setStyleSheet(tesla_theme::css(R"(
     MyFootagePopup { background-color: @background; }
-    QLabel { color: @text; font-size: 44px; }
-    #title { font-size: 56px; font-weight: bold; }
-    #password { font-size: 88px; font-weight: bold; }
+    QLabel { color: @text; font-size: 48px; }
+    #title { font-size: 60px; }
+    #password { font-size: 84px; }
     #caption { color: @muted; font-size: 36px; }
     QPushButton { border: none; border-radius: 56px; background-color: @button; }
     QPushButton:pressed { background-color: @button_pressed; }

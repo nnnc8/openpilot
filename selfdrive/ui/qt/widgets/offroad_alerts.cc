@@ -59,7 +59,7 @@ AbstractAlert::AbstractAlert(bool hasRebootBtn, QWidget *parent) : QFrame(parent
 
   setStyleSheet(tesla_theme::css(R"(
     * {
-      font-size: 44px;
+      font-size: 48px;
       color: @text;
     }
     QFrame {

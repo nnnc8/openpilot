@@ -26,7 +26,7 @@ DialogBase::DialogBase(QWidget *parent) : QDialog(parent) {
     }
     QPushButton {
       height: 128;
-      font-size: 44px;
+      font-size: 48px;
       border-radius: 16px;
       color: @text;
       background-color: @button;
@@ -61,12 +61,12 @@ InputDialog::InputDialog(const QString &title, QWidget *parent, const QString &s
   QVBoxLayout *vlayout = new QVBoxLayout;
   header_layout->addLayout(vlayout);
   label = new QLabel(title, this);
-  label->setStyleSheet(tesla_theme::css("font-size: 56px; font-weight: bold; color: @text;"));
+  label->setStyleSheet(tesla_theme::css("font-size: 60px; color: @text;"));
   vlayout->addWidget(label, 1, Qt::AlignTop | Qt::AlignLeft);
 
   if (!subtitle.isEmpty()) {
     sublabel = new QLabel(subtitle, this);
-    sublabel->setStyleSheet(tesla_theme::css("font-size: 44px; color: @muted;"));
+    sublabel->setStyleSheet(tesla_theme::css("font-size: 48px; color: @muted;"));
     vlayout->addWidget(sublabel, 1, Qt::AlignTop | Qt::AlignLeft);
   }
 
@@ -74,7 +74,7 @@ InputDialog::InputDialog(const QString &title, QWidget *parent, const QString &s
   cancel_btn->setFixedSize(320, 112);
   cancel_btn->setStyleSheet(tesla_theme::css(R"(
     QPushButton {
-      font-size: 44px;
+      font-size: 48px;
       border-radius: 16px;
       color: @text;
       background-color: @button;
@@ -204,7 +204,7 @@ ConfirmationDialog::ConfirmationDialog(const QString &prompt_text, const QString
   QLabel *prompt = new QLabel(prompt_text, this);
   prompt->setWordWrap(true);
   prompt->setAlignment(rich ? Qt::AlignLeft : Qt::AlignHCenter);
-  prompt->setStyleSheet((rich ? "font-size: 44px;" : "font-size: 56px; font-weight: bold;") + QString(" margin: 45px;"));
+  prompt->setStyleSheet((rich ? "font-size: 48px;" : "font-size: 60px;") + QString(" margin: 45px;"));
   main_layout->addWidget(rich ? (QWidget*)new ScrollView(prompt, this) : (QWidget*)prompt, 1, Qt::AlignTop);
 
   // cancel + confirm buttons
@@ -314,7 +314,7 @@ MultiOptionDialog::MultiOptionDialog(const QString &prompt_text, const QStringLi
   main_layout->setContentsMargins(55, 50, 55, 50);
 
   QLabel *title = new QLabel(prompt_text, this);
-  title->setStyleSheet("font-size: 56px; font-weight: bold;");
+  title->setStyleSheet("font-size: 60px;");
   main_layout->addWidget(title, 0, Qt::AlignLeft | Qt::AlignTop);
   main_layout->addSpacing(25);
 
@@ -326,7 +326,7 @@ MultiOptionDialog::MultiOptionDialog(const QString &prompt_text, const QStringLi
       height: 128;
       padding: 0px 40px;
       text-align: left;
-      font-size: 44px;
+      font-size: 48px;
       border-radius: 16px;
       background-color: @button;
       border: none;

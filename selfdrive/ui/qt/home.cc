@@ -256,7 +256,7 @@ QWidget *OffroadHome::createSummary() {
   QObject::connect(trip_button, &QPushButton::clicked, [=]() { emit openSettings(0, "Journey BoardPanel"); });
   QVBoxLayout *trip_layout = new QVBoxLayout(trip_button);
   trip_layout->setContentsMargins(24, 32, 24, 32);
-  trip_view = new JourneyTripView(154);
+  trip_view = new JourneyTripView(156);
   trip_layout->addWidget(trip_view);
   trip_button->setFixedHeight(520);
 

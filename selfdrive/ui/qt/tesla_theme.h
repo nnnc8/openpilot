@@ -7,8 +7,9 @@
 //
 //   Color    black background, dark gray cards, one accent. A normal state has no color of its own:
 //            caution() and danger() are only for what needs attention.
-//   Type     FRIDAY Sans in two weights (see InterFont). 56 page title, 44 row title and buttons, 36 the rest.
-//            Nothing is smaller than 36, which is 2.3 mm on the C3.
+//   Type     Cubic 11, a pixel font drawn on a grid of 12. Only use multiples of 12, or its pixels blur:
+//            60 page title, 48 row title and buttons, 36 the rest and never smaller. It has a single weight,
+//            and a made-up bold also blurs, so size and color carry the hierarchy.
 //   Space    multiples of 8. Cards: radius 20 and no border. Buttons: radius 16, at least 96 high.
 //   Buttons  gray. At most one per page has the accent color.
 namespace tesla_theme {

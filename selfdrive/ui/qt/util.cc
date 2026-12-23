@@ -91,9 +91,9 @@ QString timeAgo(const QDateTime &date) {
 
 QString uiFontFamily() {
   static const QString family = [] {
-    QFontDatabase::addApplicationFont("../assets/fonts/FRIDAYSans-Medium.ttf");
-    QFontDatabase::addApplicationFont("../assets/fonts/FRIDAYSans-Bold.ttf");
-    return QStringLiteral("FRIDAY Sans");
+    const int font_id = QFontDatabase::addApplicationFont("../assets/fonts/Cubic_11.ttf");
+    const QStringList families = QFontDatabase::applicationFontFamilies(font_id);
+    return families.empty() ? QStringLiteral("Cubic 11") : families.first();
   }();
   return family;
 }

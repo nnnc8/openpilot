@@ -86,7 +86,7 @@ KeyboardLayout::KeyboardLayout(QWidget* parent, const std::vector<QVector<QStrin
 
   setStyleSheet(QString(R"(
     QPushButton {
-      font-size: 75px;
+      font-size: 72px;
       margin-left: %1px;
       margin-right: %1px;
       margin-top: %2px;

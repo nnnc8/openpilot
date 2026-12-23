@@ -24,6 +24,7 @@ TOGGLES = {
   "EarlySteerCut": "急彎防轉向中斷",
   "toyota_stock_long": "使用原廠跟車",
   "Dynamic_Follow": "動態跟車距離",
+  "HighSpeedGap": "高速拉大車距",
   "EarlyLeadBraking": "跟隨前車提早煞車",
   "CoastMode": "滑行模式",
   "SmoothStops": "平順停車",

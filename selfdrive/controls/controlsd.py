@@ -11,6 +11,7 @@ from openpilot.common.swaglog import cloudlog
 
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.vehicle_model import VehicleModel
+from openpilot.selfdrive.controls.lib.blinker_pause import BlinkerPause
 from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl
 from openpilot.selfdrive.controls.lib.latcontrol_pid import LatControlPID
@@ -23,6 +24,7 @@ from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 State = log.SelfdriveState.OpenpilotState
 LaneChangeState = log.LaneChangeState
 LaneChangeDirection = log.LaneChangeDirection
+EventName = log.OnroadEvent.EventName
 
 ACTUATOR_FIELDS = tuple(car.CarControl.Actuators.schema.fields.keys())
 
@@ -61,6 +63,7 @@ class Controls:
 
     self.dp_atl = self.params.get_bool("dp_atl")
     self.alka_active = False
+    self.blinker_pause = BlinkerPause(self.params)
 
   def update(self):
     self.sm.update(15)
@@ -100,9 +103,12 @@ class Controls:
 
     # Check which actuators can be enabled
     standstill = abs(CS.vEgo) <= max(self.CP.minSteerSpeed, 0.3) or CS.standstill
-    self.alka_active = self.dp_atl and CS.cruiseState.available and not standstill and CS.gearShifter != car.CarState.GearShifter.reverse
+    paused_by_button = any(e.name == EventName.steeringPaused for e in self.sm['onroadEvents'])
+    steering_paused = self.blinker_pause.update(CS) or paused_by_button
+    self.alka_active = self.dp_atl and CS.cruiseState.available and not standstill and not steering_paused and \
+                       CS.gearShifter != car.CarState.GearShifter.reverse
     lat_active = self.sm['selfdriveState'].active or self.alka_active
-    CC.latActive = lat_active and not CS.steerFaultTemporary and not CS.steerFaultPermanent and \
+    CC.latActive = lat_active and not steering_paused and not CS.steerFaultTemporary and not CS.steerFaultPermanent and \
                    (not standstill or self.CP.steerAtStandstill)
     CC.longActive = CC.enabled and not any(e.overrideLongitudinal for e in self.sm['onroadEvents']) and self.CP.openpilotLongitudinalControl
 

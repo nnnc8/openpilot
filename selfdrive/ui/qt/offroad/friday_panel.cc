@@ -88,6 +88,14 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     tr("Holds the lane change when the camera sees a road edge on that side. The screen then shows the blind spot warning."),
     "../assets/icons/friday_edge.svg", next_start);
 
+  FridayToggle *blinker_pause = addToggle("BlinkerPauseSteering", tr("Pause Steering for Turns"),
+    tr("Releases the steering for a turn when you signal below 40 km/h, or below 28 km/h without Lateral Controls Always On. In a curve it waits until you hold the wheel. Steers again a second after the signal is off."),
+    "../assets/icons/friday_lateral.svg", next_start);
+
+  FridayToggle *button_pause = addToggle("LkasButtonPause", tr("Pause Steering with the Lane Keeping Button"),
+    tr("Press the lane keeping button on the steering wheel to release the steering, and press it again to resume. Speed control is not affected. Every drive starts with the steering on."),
+    "../assets/icons/friday_lateral.svg", next_start);
+
   // Following and braking
   FridayToggle *stock_long = addToggle("toyota_stock_long", tr("Use Toyota Stock Longitudinal Control"),
     tr("Toyota's own cruise control does the accelerating and braking, and openpilot only steers. Experimental mode and the driving and acceleration personalities have no effect then."),
@@ -95,7 +103,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
 
   FridayToggle *dynamic_follow = addToggle("Dynamic_Follow", tr("Dynamic Distance Adjustment"),
     tr("The following time changes with your speed:<br>"
-       "Aggressive: 0.95 to 1.1 seconds<br>Standard: 1.2 to 1.35 seconds<br>Relaxed: 1.55 to 1.9 seconds"),
+       "Aggressive: 0.95 to 1.35 seconds<br>Standard: 1.2 to 1.35 seconds<br>Relaxed: 1.55 to 1.9 seconds"),
     "../assets/icons/friday_dynamic_follow.svg", next_start);
   dynamic_follow->setNote(stock_long_note);
 
@@ -119,6 +127,10 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
   speed_steps->setNote(stock_long_note);
 
   // Alerts and other settings
+  FridayToggle *lead_departure = addToggle("LeadDepartureAlert", tr("Lead Departure Alert"),
+    tr("Plays a sound when you have stopped and the car ahead drives off. It never moves the car. Check the traffic light and the road yourself."),
+    "../assets/icons/friday_follow.svg", next_start);
+
   FridayToggle *quiet = addToggle("QuietDrive", tr("Quiet Drive"),
     tr("Mutes the sounds for engaging and disengaging. All warnings still sound."),
     "../assets/icons/friday_quiet.svg", next_start);
@@ -148,10 +160,10 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     main_layout->setCurrentWidget(home);
   });
 
-  addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge});
+  addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause});
   addGroup(tr("Following and braking"), {stock_long, dynamic_follow, smooth_stops, vision_turns, brake_hold, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
-  addGroup(tr("Alerts and other"), {quiet, screen_off, file_server, car});
+  addGroup(tr("Alerts and other"), {lead_departure, quiet, screen_off, file_server, car});
   tabs_layout->addStretch(1);
   tabs->button(0)->setChecked(true);
 

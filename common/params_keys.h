@@ -140,6 +140,9 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SettingsRestore", {PERSISTENT, JSON}},
     {"SmoothStops", {PERSISTENT, BOOL, "0"}},
     {"Dynamic_Follow", {PERSISTENT, BOOL}},
+    {"LeadDepartureAlert", {PERSISTENT, BOOL, "0"}},
+    {"BlinkerPauseSteering", {PERSISTENT, BOOL, "0"}},
+    {"LkasButtonPause", {PERSISTENT, BOOL, "0"}},
     {"CarModel", {PERSISTENT, STRING, "[-Not selected-]"}},
     {"DrivingModel", {PERSISTENT, STRING}},  // of older versions, see tools/model_selector.py
     {"DrivingModelName", {PERSISTENT, STRING}},

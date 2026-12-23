@@ -1043,6 +1043,46 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.PERMANENT: torque_nn_load_alert,
   },
 
+  EventName.leadDeparture: {
+    ET.PERMANENT: Alert(
+      "前車已起步",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventName.blinkerSteeringPaused: {
+    ET.PERMANENT: Alert(
+      "方向燈開啟，轉向已暫停",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
+  EventName.steeringPaused: {
+    ET.PERMANENT: Alert(
+      "轉向已暫停，按車道維持鍵恢復",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
+  EventName.steeringPausedByButton: {
+    ET.PERMANENT: Alert(
+      "轉向已暫停",
+      "請自己握好方向盤，再按一次車道維持鍵恢復",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventName.steeringResumedByButton: {
+    ET.PERMANENT: Alert(
+      "轉向已恢復",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
   EventName.automaticBrakehold: {
     ET.PERMANENT: Alert(
       "已啟動自動煞車",

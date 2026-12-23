@@ -102,13 +102,13 @@ def build_merge_command(trip: dict[str, Any], cameras: list[str], start: float, 
   filters, layout = [], []
   for n, camera in enumerate(cameras):
     paths, first = _sources(trip, camera, start, end)
-    width, height = (1280, 800) if n == 0 else (640, 400)
+    width, height = (1280, 800) if n == 0 else (1280 // (len(cameras) - 1), 400)
     command += fleet.video_input(paths)
     filters.append(f"[{n}:v]trim={start - first:.3f}:{end - first:.3f},setpts=PTS-STARTPTS,"
                    + f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1[v{n}]")
-    layout.append("0_0" if n == 0 else f"{(n - 1) * 640}_800")
+    layout.append("0_0" if n == 0 else f"{(n - 1) * width}_800")
   inputs = "".join(f"[v{n}]" for n in range(len(layout)))
-  filters.append(f"{inputs}xstack=inputs={len(layout)}:layout={'|'.join(layout)}:fill=black[v]")
+  filters.append(f"{inputs}xstack=inputs={len(layout)}:layout={'|'.join(layout)}[v]")
   # the parts are joined without encoding again, which goes wrong with b-frames
   return [*command, "-filter_complex", ";".join(filters), "-map", "[v]", "-an", *X264, "-bf", "0", "-crf", "23",
           "-maxrate", "6M", "-bufsize", "12M", *MP4, output]

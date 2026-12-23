@@ -110,11 +110,22 @@ def test_merge(video_route):
   stream = probe(output)["streams"][0]
   assert (stream["width"], stream["height"]) == (1280, 1200)
   # road camera on top, wide camera below it, and no driver camera since that isn't there all the time
-  for crop, colors in {"16:16:600:400": ["red", "green", "blue"], "16:16:300:1000": ["red", "green", "blue"], "16:16:900:1000": ["black"] * 3}.items():
+  colorful, empty = ["red", "green", "blue"], ["black"] * 3
+  for crop, colors in {"16:16:600:400": colorful, "16:16:100:1000": empty, "16:16:600:1000": colorful, "16:16:1100:1000": empty}.items():
     pixels = frames(output, crop)
     assert len(pixels) == 200
     assert [pixels[i] for i in (0, 39, 40, 159, 160, 199)] == [color for color in colors for _ in range(2)]
   assert os.listdir(os.path.join(fleet.get_cache_root(), "merging")) == []
+
+
+def test_merge_with_driver_camera(video_route, tmp_path):
+  trip = library.get_trip(video_route)
+  cameras = media.get_merge_cameras(trip, 1, 2)
+  assert cameras == ["fcamera", "ecamera", "dcamera"]
+  output = str(tmp_path / "merged.mp4")
+  subprocess.run(media.build_merge_command(trip, cameras, 1, 2, output), check=True)
+  for crop in ("16:16:600:400", "16:16:300:1000", "16:16:900:1000"):
+    assert frames(output, crop) == ["red"] * 20
 
 
 def test_interrupted_merge_continues_with_the_next_part(video_route, monkeypatch):

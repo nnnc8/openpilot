@@ -77,12 +77,13 @@ def add_segment(log_root):
   return add
 
 
-def make_video(path: Path, color: str, seconds: float = 60) -> None:
+def make_video(path: Path, color: str, seconds: float = 60, sound=False) -> None:
   hevc = path.suffix == ".hevc"
   codec = ["-c:v", "libx265", "-x265-params", "log-level=none:keyint=30:min-keyint=30:bframes=0", "-f", "hevc"] if hevc else \
           ["-c:v", "libx264", "-g", "15", "-bf", "0", "-f", "mpegts"]
+  audio = ["-f", "lavfi", "-i", f"sine=sample_rate=16000:d={seconds}", "-c:a", "aac"] if sound else []
   subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", f"color=c={color}:s=128x80:r=20:d={seconds}",
-                  "-preset", "ultrafast", *codec, str(path)], check=True)
+                  *audio, "-preset", "ultrafast", *codec, str(path)], check=True)
 
 
 @pytest.fixture

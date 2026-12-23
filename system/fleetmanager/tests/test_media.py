@@ -8,6 +8,7 @@ import pytest
 
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager import library, media
+from openpilot.system.fleetmanager.tests.conftest import make_video
 
 SLOW = ["ffmpeg", "-loglevel", "error", "-re", "-f", "lavfi", "-i", "color=s=64x64:r=20:d=600"]  # real time, so ten minutes
 
@@ -75,6 +76,19 @@ def test_whole_trip(video_route, camera, tmp_path):
   colors = frames(output)
   assert [colors.count(c) for c in ("red", "green", "blue")] == [120, 120, 120]
   assert not fleet._ffmpeg_processes
+
+
+def test_sound(video_route, log_root, tmp_path):
+  # qcamera.ts has the microphone in it when RecordAudio is on
+  for num in range(3):
+    make_video(log_root / f"{video_route}--{num}" / "qcamera.ts", "red", 6, sound=True)
+  trip = library.get_trip(video_route)
+  whole = tmp_path / "trip.mp4"
+  whole.write_bytes(b"".join(fleet.stream_ffmpeg(media.build_trip_command(trip, "qcamera"))))
+  for path, seconds in ((media.get_playable(f"{video_route}--0", "qcamera"), 6), (media.get_clip(trip, "qcamera", 4, 14)[0], 11.5), (whole, 18)):
+    result = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vn", "-f", "s16le", "-"], check=True, capture_output=True)
+    assert result.stderr == b""
+    assert len(result.stdout) / 2 / 16000 == pytest.approx(seconds, abs=0.3)  # aac comes in blocks of 64 ms
 
 
 def test_interrupted_download_is_an_error(video_route):

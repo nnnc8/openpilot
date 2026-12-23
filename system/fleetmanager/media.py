@@ -26,7 +26,8 @@ MP4 = ["-movflags", "+faststart", "-f", "mp4"]
 
 
 def _copy_args(paths: list[str]) -> list[str]:
-  return ["-c", "copy", *(["-tag:v", "hvc1"] if paths[0].endswith(".hevc") else [])]
+  # the low quality video can have sound, which mp4 stores in another way
+  return ["-c", "copy", *(["-tag:v", "hvc1"] if paths[0].endswith(".hevc") else ["-bsf:a", "aac_adtstoasc"])]
 
 
 def get_playable(segment_id: str, camera: str, version: str = "") -> str:
@@ -79,7 +80,7 @@ def get_clip(trip: dict[str, Any], camera: str, start: float, end: float) -> tup
 def build_trip_command(trip: dict[str, Any], camera: str) -> list[str]:
   """The whole trip, for streaming. Too large to make a file of it first."""
   paths, _ = _sources(trip, camera, 0, trip["duration"])
-  return [*FFMPEG, *fleet.video_input(paths), *_copy_args(paths), "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "-"]
+  return [*FFMPEG, *fleet.video_input(paths), *_copy_args(paths), "-movflags", "frag_keyframe+empty_moov+delay_moov", "-f", "mp4", "-"]
 
 
 def get_merge_cameras(trip: dict[str, Any], start: float, end: float) -> list[str]:

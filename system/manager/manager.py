@@ -11,6 +11,7 @@ import cereal.messaging as messaging
 import openpilot.system.sentry as sentry
 from openpilot.common.params import Params, ParamKeyFlag
 from openpilot.common.text_window import TextWindow
+from openpilot.system.fleetmanager.settings_backup import finish_restore
 from openpilot.system.hardware import HARDWARE
 from openpilot.system.manager.helpers import unblock_stdout, write_onroad_params, save_bootlog
 from openpilot.system.manager.process import ensure_running
@@ -88,6 +89,9 @@ def manager_init() -> None:
     default_value = params.get_default_value(k)
     if default_value is not None and params.get(k) is None:
       params.put(k, default_value)
+
+  # the power can be cut while the settings are being restored
+  finish_restore(params)
 
   # Create folders needed for msgq
   try:

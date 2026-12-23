@@ -7,6 +7,7 @@
 
 #include "selfdrive/ui/ui.h"
 #include "selfdrive/ui/qt/network/networking.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 
 typedef QPair<QPair<QString, QString>, QColor> ItemStatus;
 Q_DECLARE_METATYPE(ItemStatus);
@@ -36,9 +37,9 @@ protected:
   void paintEvent(QPaintEvent *event) override;
   void mousePressEvent(QMouseEvent *event) override;
   void mouseReleaseEvent(QMouseEvent *event) override;
-  void drawMetric(QPainter &p, const QPair<QString, QString> &label, QColor c, int y);
+  void drawMetric(QPainter &p, const ItemStatus &status, int y);
 
-  QPixmap home_img, flag_img, settings_img, mic_img, link_img;
+  QPixmap flag_img, settings_img, mic_img, link_img;
   bool onroad, recording_audio, flag_pressed, settings_pressed, mic_indicator_pressed;
   const QMap<cereal::DeviceState::NetworkType, QString> network_type = {
     {cereal::DeviceState::NetworkType::NONE, tr("--")},
@@ -50,12 +51,13 @@ protected:
     {cereal::DeviceState::NetworkType::CELL5_G, tr("5G")}
   };
 
-  const QRect home_btn = QRect(60, 860, 180, 180);
-  const QRect settings_btn = QRect(50, 35, 200, 117);
-  const QRect mic_indicator_btn = QRect(158, 252, 75, 40);
-  const QColor good_color = QColor(122, 174, 206);
-  const QColor warning_color = QColor(218, 202, 37);
-  const QColor danger_color = QColor(201, 34, 49);
+  const QRect home_btn = QRect(40, 912, 220, 128);
+  const QRect settings_btn = QRect(40, 40, 220, 128);
+  const QRect mic_indicator_btn = QRect(200, 204, 72, 50);
+  const QColor good_color = tesla_theme::text();
+  const QColor warning_color = tesla_theme::caution();
+  const QColor danger_color = tesla_theme::danger();
+  const QColor danger_fill = tesla_theme::danger_fill();
 
   ItemStatus connect_status, panda_status, temp_status;
   QString net_type;

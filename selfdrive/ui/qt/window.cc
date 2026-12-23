@@ -2,26 +2,13 @@
 
 #include <QApplication>
 #include <QFont>
-#include <QFontDatabase>
 
 #include "system/hardware/hw.h"
 #include "selfdrive/ui/qt/util.h"
 
 MainWindow::MainWindow(QWidget *parent) : QWidget(parent) {
   // load fonts before constructing child widgets so both stylesheets and painted text can use them
-  const QString ui_font_family = uiFontFamily();
-  QFontDatabase::addApplicationFont("../assets/fonts/NotoSansCJKtc-Regular.otf");
-  QFontDatabase::addApplicationFont("../assets/fonts/NotoSansCJKtc-Medium.otf");
-  QFontDatabase::addApplicationFont("../assets/fonts/NotoSansCJKtc-Bold.otf");
-  QFontDatabase::addApplicationFont("../assets/fonts/Inter-Black.ttf");
-  QFontDatabase::addApplicationFont("../assets/fonts/Inter-Bold.ttf");
-  QFontDatabase::addApplicationFont("../assets/fonts/Inter-ExtraBold.ttf");
-  QFontDatabase::addApplicationFont("../assets/fonts/Inter-ExtraLight.ttf");
-  QFontDatabase::addApplicationFont("../assets/fonts/Inter-Medium.ttf");
-  QFontDatabase::addApplicationFont("../assets/fonts/Inter-Regular.ttf");
-  QFontDatabase::addApplicationFont("../assets/fonts/Inter-SemiBold.ttf");
-  QFontDatabase::addApplicationFont("../assets/fonts/Inter-Thin.ttf");
-  QApplication::setFont(QFont(ui_font_family));
+  QApplication::setFont(QFont(uiFontFamily()));
 
   main_layout = new QStackedLayout(this);
   main_layout->setMargin(0);
@@ -63,12 +50,7 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent) {
   });
 
   // no outline to prevent the focus rectangle
-  setStyleSheet(QString(R"(
-    * {
-      font-family: "%1", "Cubic 11", "[Cubic 11]", Inter, "Noto Sans CJK TC";
-      outline: none;
-    }
-  )").arg(ui_font_family));
+  setStyleSheet("* { outline: none; }");
   setAttribute(Qt::WA_NoSystemBackground);
 }
 

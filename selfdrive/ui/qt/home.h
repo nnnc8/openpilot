@@ -16,6 +16,20 @@
 #include "selfdrive/ui/qt/widgets/offroad_alerts.h"
 #include "selfdrive/ui/ui.h"
 
+class JourneyTripView;
+
+// A setting and its current value. Opens where it can be changed.
+class HomeItem : public QPushButton {
+  Q_OBJECT
+
+public:
+  explicit HomeItem(const QString &title, QWidget *parent = nullptr);
+  void setValue(const QString &text) { value->setText(text); }
+
+private:
+  ElidedLabel *value;
+};
+
 class OffroadHome : public QFrame {
   Q_OBJECT
 
@@ -29,6 +43,8 @@ private:
   void showEvent(QShowEvent *event) override;
   void hideEvent(QHideEvent *event) override;
   void refresh();
+  void refreshTrip();
+  QWidget *createSummary();
 
   Params params;
 
@@ -39,6 +55,11 @@ private:
   OffroadAlert* alerts_widget;
   QPushButton* alert_notif;
   QPushButton* update_notif;
+
+  QPushButton *trip_button;
+  JourneyTripView *trip_view;
+  QLabel *no_trip;
+  HomeItem *model_item, *mode_item;
 };
 
 class HomeWindow : public QWidget {

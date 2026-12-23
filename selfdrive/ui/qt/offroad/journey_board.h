@@ -23,6 +23,21 @@ private:
   JourneyTrip trip;
 };
 
+// When, how far, how long and who was driving
+class JourneyTripView : public QWidget {
+  Q_OBJECT
+
+public:
+  explicit JourneyTripView(int figure_size, QWidget *parent = nullptr);
+  void setTrip(const JourneyTrip &trip, bool in_progress);
+
+private:
+  const int unit_size;
+  QLabel *title, *time, *distance, *duration;
+  JourneySplitBar *bar;
+  QLabel *full_share, *steer_share, *manual_share;
+};
+
 // The distance of each of the last 7 days
 class JourneyWeekChart : public QWidget {
   Q_OBJECT
@@ -51,7 +66,7 @@ private:
   void showEvent(QShowEvent *event) override;
   void hideEvent(QHideEvent *event) override;
   void refresh();
-  void refreshTrip(const JourneyTrip &trip, bool in_progress);
+  void refreshDetails(const JourneyTrip &trip);
   void refreshWeek(const std::vector<JourneyTrip> &trips);
   void refreshRecent(const std::vector<JourneyTrip> &trips);
   bool refreshTotals(const std::vector<JourneyTrip> &trips);
@@ -69,9 +84,8 @@ private:
   QLabel *empty;
   QWidget *content, *totals_section;
 
-  QLabel *trip_title, *trip_time, *trip_distance, *trip_duration, *trip_details;
-  JourneySplitBar *trip_bar;
-  QLabel *full_share, *steer_share, *manual_share;
+  JourneyTripView *last_trip;
+  QLabel *trip_details;
 
   QLabel *week_summary;
   JourneyWeekChart *week_chart;

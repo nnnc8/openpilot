@@ -18,6 +18,7 @@
 
 #include "selfdrive/ui/ui.h"
 #include "selfdrive/ui/qt/widgets/input.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 
 DrivingModelSelectorControl::DrivingModelSelectorControl(QWidget *parent) : ButtonControl(
     tr("Driving Model"),
@@ -470,7 +471,7 @@ ForceCarRecognition::ForceCarRecognition(QWidget* parent): QWidget(parent) {
   main_layout->addWidget(back, 0, Qt::AlignLeft);
 
   QListWidget* list = new QListWidget(this);
-  list->setStyleSheet("QListView {padding: 40px; background-color: #0D111B; border: 1px solid rgba(122, 174, 206, 72); border-radius: 15px; height: 140px; color: #F4F6FA;} QListView::item{height: 100px}");
+  list->setStyleSheet(tesla_theme::css("QListView {padding: 40px; background-color: @card; border: none; border-radius: 20px; height: 140px; color: @text;} QListView::item{height: 100px}"));
   QScroller::grabGesture(list->viewport(), QScroller::LeftMouseButtonGesture);
   list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 

@@ -1,0 +1,225 @@
+#include "selfdrive/ui/qt/offroad/friday_panel.h"
+
+#include "selfdrive/ui/qt/tesla_theme.h"
+#include "selfdrive/ui/qt/widgets/scrollview.h"
+#include "selfdrive/ui/ui.h"
+
+FridayToggle::FridayToggle(const QString &param, const QString &title, const QString &desc, const QString &icon,
+                           const QString &effect, QWidget *parent) : ParamControl(param, title, desc, icon, parent) {
+  if (!effect.isEmpty()) {
+    QLabel *effect_label = new QLabel(effect);
+    effect_label->setObjectName("effect");
+    hlayout->insertWidget(hlayout->count() - 1, effect_label);
+  }
+
+  note_label = new QLabel;
+  note_label->setObjectName("note");
+  note_label->setWordWrap(true);
+  note_label->setContentsMargins(100, 0, 40, 32);  // lines up with the title
+  note_label->setVisible(false);
+  static_cast<QVBoxLayout *>(layout())->insertWidget(1, note_label);
+}
+
+void FridayToggle::setNote(std::function<QString()> get_note) {
+  note_getter = get_note;
+}
+
+void FridayToggle::updateNote() {
+  const QString note = note_getter ? note_getter() : "";
+  note_label->setText(note);
+  note_label->setVisible(!note.isEmpty());
+}
+
+void FridayToggle::showEvent(QShowEvent *event) {
+  ParamControl::showEvent(event);
+  updateNote();
+}
+
+TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
+  main_layout = new QStackedLayout(this);
+
+  QWidget *home = new QWidget(this);
+  QVBoxLayout *home_layout = new QVBoxLayout(home);
+  home_layout->setContentsMargins(0, 10, 0, 0);
+  home_layout->setSpacing(10);
+
+  tabs = new QButtonGroup(this);
+  tabs_layout = new QHBoxLayout;
+  tabs_layout->setSpacing(48);
+  home_layout->addLayout(tabs_layout);
+  groups = new QStackedWidget(this);
+  home_layout->addWidget(groups, 1);
+  main_layout->addWidget(home);
+  QObject::connect(tabs, QOverload<int>::of(&QButtonGroup::buttonClicked), groups, &QStackedWidget::setCurrentIndex);
+
+  const QString next_start = tr("From the next start");
+  auto stock_long_note = [] {
+    return Params().getBool("toyota_stock_long") ? tr("No effect while the factory cruise control is used") : QString();
+  };
+
+  // Steering
+  FridayToggle *always_on_lateral = addToggle("dp_atl", tr("Lateral Controls Always On"),
+    tr("Keeps steering while cruise control is ready, also after you brake. It pauses at a standstill and in reverse."),
+    "../assets/icons/friday_lateral.svg", next_start);
+
+  FridayToggle *nnff = addToggle("NNFF", tr("NNFF Torque Control"),
+    tr("Steers with Twilsonco's neural network instead of the new steering controller. Changing this clears what was learned about the steering and restarts openpilot if the car is on."),
+    "../assets/icons/friday_nnff.svg", tr("Restarts openpilot"));
+  nnff->setNote([] {
+    return Params().getBool("NNFF") ? tr("The new steering controller is not used while this is on") : QString();
+  });
+  // what was learned with one controller doesn't fit the other one
+  QObject::connect(nnff, &ParamControl::toggleFlipped, [=](bool state) {
+    Params params;
+    params.remove("LiveTorqueParameters");
+    params.remove("LiveDelay");
+    params.putBool("OnroadCycleRequested", true);
+  });
+  QObject::connect(uiState(), &UIState::engagedChanged, [nnff](bool engaged) {
+    nnff->setEnabled(!engaged);
+  });
+
+  FridayToggle *lane_change = addToggle("NudgelessLaneChange", tr("Blinker Lane Change"),
+    tr("On: changes lanes half a second after you signal. Off: you also need to nudge the steering wheel.<br>"
+       "Works above 32 km/h, or above 64 km/h with Lateral Controls Always On. Check the lane yourself first."),
+    "../assets/icons/friday_lane_change.svg", next_start);
+
+  FridayToggle *road_edge = addToggle("road_edge_detection", tr("Edge Detection During Lane Changes"),
+    tr("Holds the lane change when the camera sees a road edge on that side. The screen then shows the blind spot warning."),
+    "../assets/icons/friday_edge.svg", next_start);
+
+  // Following and braking
+  FridayToggle *stock_long = addToggle("toyota_stock_long", tr("Use Toyota Stock Longitudinal Control"),
+    tr("Toyota's own cruise control does the accelerating and braking, and openpilot only steers. Experimental mode and the driving and acceleration personalities have no effect then."),
+    "../assets/icons/friday_toyota_stock.svg", next_start);
+
+  FridayToggle *dynamic_follow = addToggle("Dynamic_Follow", tr("Dynamic Distance Adjustment"),
+    tr("The following time changes with your speed:<br>"
+       "Aggressive: 0.95 to 1.1 seconds<br>Standard: 1.2 to 1.35 seconds<br>Relaxed: 1.55 to 1.9 seconds"),
+    "../assets/icons/friday_dynamic_follow.svg", next_start);
+  dynamic_follow->setNote(stock_long_note);
+
+  FridayToggle *smooth_stops = addToggle("SmoothStops", tr("Smooth Stops"),
+    tr("Eases off the brake in the final moments of a stop for a gentle landing. Planned braking is never softened."),
+    "../assets/icons/friday_brake_hold.svg");
+  smooth_stops->setNote(stock_long_note);
+
+  FridayToggle *vision_turns = addToggle("SmartCruiseControlVision", tr("Vision Based Turn Control"),
+    tr("Slows down for the turns that the camera sees ahead."),
+    "../assets/icons/friday_vision_turn.svg");
+  vision_turns->setNote(stock_long_note);
+
+  FridayToggle *brake_hold = addToggle("AleSato_AutomaticBrakeHold", tr("Automatic Brake Hold"),
+    tr("Holds the brakes after you have stopped for about a second, so you can release the pedal. Press the accelerator to drive off. Doesn't work while openpilot is engaged, or on steep downhills."),
+    "../assets/icons/friday_brake_hold.svg", next_start);
+
+  FridayToggle *speed_steps = addToggle("ReverseAccChange", tr("ACC +/-: Long Press Reverse"),
+    tr("On: the +/- buttons change the set speed in larger steps.<br>Off: 1 for a short press, 5 for a long press."),
+    "../assets/icons/friday_acc_reverse.svg", next_start);
+  speed_steps->setNote(stock_long_note);
+
+  // Alerts and other settings
+  FridayToggle *quiet = addToggle("QuietDrive", tr("Quiet Drive"),
+    tr("Mutes the sounds for engaging and disengaging. All warnings still sound."),
+    "../assets/icons/friday_quiet.svg", next_start);
+
+  FridayToggle *screen_off = addToggle("OnroadScreenOff", tr("Driving Screen Off"),
+    tr("Turns the screen off while driving. It turns back on when you touch it or when there is a warning."),
+    "../assets/icons/friday_screen.svg");
+
+  FridayToggle *file_server = addToggle("fleetmanager", tr("Enable Local File Server"),
+    tr("Watch and download your recordings, and export your settings, in the browser of your phone. Scan the QR code in Device to open it.<br>"
+       "If this was off when the device started, reboot the device after turning it on."),
+    "../assets/icons/friday_file_server.svg");
+
+  auto car_name = [] {
+    const QString car = QString::fromStdString(Params().get("CarModel"));
+    return car.isEmpty() || car == "[-Not selected-]" ? tr("Automatic") : car;
+  };
+  ButtonControl *car = new ButtonControl(tr("Car"), tr("Change"),
+    tr("Leave this on automatic unless the car isn't recognized."), "../assets/icons/friday_car_select.svg", this);
+  car->setValue(car_name());
+  ForceCarRecognition *car_list = new ForceCarRecognition(this);
+  main_layout->addWidget(car_list);
+  QObject::connect(car, &ButtonControl::clicked, [=] { main_layout->setCurrentWidget(car_list); });
+  QObject::connect(car_list, &ForceCarRecognition::backPress, [=] { main_layout->setCurrentWidget(home); });
+  QObject::connect(car_list, &ForceCarRecognition::selectedCar, [=] {
+    car->setValue(car_name());
+    main_layout->setCurrentWidget(home);
+  });
+
+  addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge});
+  addGroup(tr("Following and braking"), {stock_long, dynamic_follow, smooth_stops, vision_turns, brake_hold, speed_steps},
+           tr("The driving and acceleration personalities are in Toggles."));
+  addGroup(tr("Alerts and other"), {quiet, screen_off, file_server, car});
+  tabs_layout->addStretch(1);
+  tabs->button(0)->setChecked(true);
+
+  setStyleSheet(QString(R"(
+    #tab {
+      min-height: 112px;
+      padding: 0 16px;
+      font-size: 48px;
+      color: %2;
+      border: none;
+      border-bottom: 4px solid transparent;
+    }
+    #tab:checked {
+      color: %1;
+      border-bottom: 4px solid %3;
+    }
+    #effect, #hint {
+      font-size: 36px;
+      color: %2;
+    }
+    #note {
+      font-size: 36px;
+      color: %4;
+    }
+    #backBtn {
+      font-size: 48px;
+      padding: 16px 24px;
+      border: none;
+      border-radius: 16px;
+      color: %1;
+      background-color: %5;
+    }
+    QStackedWidget {
+      border: none;
+    }
+  )").arg(tesla_theme::text().name(), tesla_theme::text_muted().name(), tesla_theme::blue().name(), tesla_theme::warning_yellow().name(), tesla_theme::panel_hover().name()));
+}
+
+FridayToggle *TimpilotPanel::addToggle(const QString &param, const QString &title, const QString &desc, const QString &icon, const QString &effect) {
+  FridayToggle *toggle = new FridayToggle(param, title, desc, icon, effect, this);
+  // one setting can change whether another one does anything
+  QObject::connect(toggle, &ParamControl::toggleFlipped, this, &TimpilotPanel::updateNotes);
+  toggles.push_back(toggle);
+  return toggle;
+}
+
+void TimpilotPanel::addGroup(const QString &title, const QList<QWidget *> &rows, const QString &hint) {
+  QPushButton *tab = new QPushButton(title);
+  tab->setObjectName("tab");
+  tab->setCheckable(true);
+  tabs->addButton(tab, groups->count());
+  tabs_layout->addWidget(tab);
+
+  ListWidget *list = new ListWidget(this);
+  for (QWidget *row : rows) {
+    list->addItem(row);
+  }
+  if (!hint.isEmpty()) {
+    QLabel *hint_label = new QLabel(hint);
+    hint_label->setObjectName("hint");
+    hint_label->setContentsMargins(0, 10, 0, 20);
+    list->addItem(hint_label);
+  }
+  groups->addWidget(new ScrollView(list, this));
+}
+
+void TimpilotPanel::updateNotes() {
+  for (FridayToggle *toggle : toggles) {
+    toggle->updateNote();
+  }
+}

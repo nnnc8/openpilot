@@ -76,6 +76,16 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 .job { margin: 0; padding: 14px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .job a, .job span { display: block; min-height: 32px; padding-top: 6px; font-size: 14px; }
 
+.backup { max-width: 560px; }
+.backup h1 { margin: 12px 0 0; }
+.backup section { margin-top: 40px; }
+.backup section p { margin: 8px 0 20px; }
+.backup .primary, .backup .outline { width: 100%; min-height: 52px; }
+.back { display: inline-block; padding: 10px 0; text-decoration: none; }
+#changes { margin: 24px 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+#changes li { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+#changes strong { flex: none; }
+
 .login { max-width: 360px; margin: 12vh auto 0; padding: 24px; }
 .login label { display: block; margin: 28px 0 16px; color: var(--muted); font-size: 14px; }
 .login input { display: block; width: 100%; min-height: 48px; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: none; color: var(--ink); font-size: 22px; letter-spacing: .12em; }

@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Reads the small log of every segment once, so that the web page can list events, times and places right away.
 
-Only runs while the car is off, see manage_fleetmanager.py."""
-import json
+Also while driving, because the device can lose power as soon as the car is turned off."""
 import os
 import time
 
 import xattr
 
+from cereal import log
+from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.system.fleetmanager import helpers as fleet
+from openpilot.system.fleetmanager.logs import read_events
 from openpilot.system.fleetmanager.places import find_town
+from openpilot.system.fleetmanager.vehicle import DRIVE, get_vehicle_state
 from openpilot.system.loggerd.deleter import PRESERVE_ATTR_NAME, PRESERVE_ATTR_VALUE
-from openpilot.system.loggerd.uploader import listdir_by_creation
-from openpilot.tools.lib.logreader import LogReader
+from openpilot.system.loggerd.uploader import get_directory_sort
 
 HARD_BRAKE_ACCEL = -2.5     # m/s^2
 HARD_BRAKE_MIN_TIME = 0.4   # s
@@ -21,14 +23,15 @@ TAKEOVER_MIN_SPEED = 3.     # m/s
 TAKEOVER_ACCEL = -2.        # m/s^2, most of the time it's just an ordinary stop
 TAKEOVER_TIME = 3.          # s
 FRAME_NS = 50_000_000       # the cameras run at 20 Hz
-SCAN_INTERVAL = 30.
+SCAN_INTERVAL = 10.
+SETTLE_TIME = 5.
+DRIVING_DELAY = 5.          # s between two segments, when there are many of them
 
 SERVICES = {"carState", "selfdriveState", "userBookmark", "gpsLocation", "gpsLocationExternal", "clocks", "roadEncodeIdx"}
 
 
 def index_messages(messages) -> dict:
   """All times are in seconds from the first frame of the video."""
-  messages = [msg for msg in messages if msg.which() in SERVICES]
   if not messages:
     return {}
 
@@ -112,48 +115,60 @@ def index_messages(messages) -> dict:
   }
 
 
+def read_messages(path: str) -> list:
+  data = b"".join(event for which, event in read_events(path) if which in SERVICES)
+  return sorted(log.Event.read_multiple_bytes(data), key=lambda msg: msg.logMonoTime)
+
+
 def index_segment(segment_id: str) -> None:
-  directory = os.path.join(fleet.get_log_root(), segment_id)
-  qlog = fleet.first_existing(directory, ["qlog.zst", "qlog.bz2", "qlog"])
-  try:
-    index = index_messages(LogReader(qlog, sort_by_time=True)) if qlog else {}
-  except Exception:  # a log can be cut off when the device loses power
-    cloudlog.exception(f"fleetmanager: failed to index {segment_id}")
-    index = {}
+  directory = fleet.find_segment(segment_id)
+  qlog = os.path.join(directory, "qlog.zst")
+  index = {}
+  if os.path.exists(qlog):
+    try:
+      index = index_messages(read_messages(qlog))
+    except FileNotFoundError:  # moved by the deleter
+      raise
+    except Exception:
+      cloudlog.exception(f"fleetmanager: failed to index {segment_id}")
+
+  if index.get("duration", 0.) < fleet.SEGMENT_SEC - 1:
+    # when the device lost power, the log misses the last seconds of the video
+    index["duration"] = fleet.get_video_duration(os.path.join(directory, "qcamera.ts")) or index.get("duration")
 
   if any(event["type"] == "hard_brake" for event in index.get("events", [])):
     # only done once per segment, so it stays off when the user turns it off
     xattr.setxattr(directory, PRESERVE_ATTR_NAME, PRESERVE_ATTR_VALUE)
-
-  path = fleet.get_index_path(segment_id)
-  with open(path + ".part", "w", encoding="utf-8") as f:
-    json.dump(index, f, ensure_ascii=False)
-  os.replace(path + ".part", path)
+  fleet.write_json(fleet.get_index_path(segment_id), index)
 
 
-def index_new_segments() -> int:
-  segments = [s for s in listdir_by_creation(fleet.get_log_root()) if fleet.is_segment_name(s)]
+def index_next() -> bool:
+  """The newest one first. Returns whether there was one."""
+  segments = fleet.find_segments()
   indexed = {name.removesuffix(".json") for name in os.listdir(fleet.get_index_root()) if name.endswith(".json")}
   for name in indexed - set(segments) - {"marks", "jobs"}:
-    os.unlink(fleet.get_index_path(name))
+    fleet.remove_file(fleet.get_index_path(name))
 
-  count = 0
-  for segment_id in reversed(segments):
-    if segment_id in indexed:
-      continue
+  recording_id = fleet.get_recording_id()
+  for segment_id in sorted(set(segments) - indexed, key=get_directory_sort, reverse=True):
     try:
-      if not fleet.get_segment(segment_id).recording:
-        index_segment(segment_id)
-        count += 1
-    except FileNotFoundError:  # deleted in the meantime
+      # loggerd writes the last part of a log after it has removed the lock
+      if segment_id == recording_id or abs(time.time() - os.stat(segments[segment_id]).st_ctime) < SETTLE_TIME:  # noqa: TID251
+        continue
+      index_segment(segment_id)
+      return True
+    except FileNotFoundError:  # moved or deleted in the meantime
       pass
-  return count
+  return False
 
 
 def main() -> None:
+  params = Params()
   while True:
-    index_new_segments()
-    time.sleep(SCAN_INTERVAL)
+    if not index_next():
+      time.sleep(SCAN_INTERVAL)
+    elif get_vehicle_state(params) == DRIVE:
+      time.sleep(DRIVING_DELAY)
 
 
 if __name__ == "__main__":

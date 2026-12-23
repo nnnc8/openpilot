@@ -6,7 +6,7 @@ import pytest
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager import indexer, library
 from openpilot.system.fleetmanager.places import find_town
-from openpilot.system.fleetmanager.tests.conftest import ROUTE, START
+from openpilot.system.fleetmanager.tests.conftest import ROUTE, START, index_all, make_video, write_qlog
 from openpilot.system.loggerd.deleter import has_preserve_xattr
 
 
@@ -28,7 +28,7 @@ def test_find_town(lat, lon, town):
 
 def test_index(add_segment):
   add_segment(0, accels=lambda t: -4. if 20 <= t < 21 else -2.2 if 31 <= t < 33 else 0., enabled=lambda t: t < 30, bookmarks=[40.])
-  assert indexer.index_new_segments() == 1
+  assert index_all() == 1
 
   index = read_index()
   assert [(e["type"], e["t"]) for e in index["events"]] == [("hard_brake", 20.), ("takeover", 30.), ("mark", 40.)]
@@ -40,7 +40,7 @@ def test_index(add_segment):
 
 def test_times_are_those_of_the_video(add_segment):
   add_segment(0, bookmarks=[1., 20.], video_start=3.)
-  indexer.index_new_segments()
+  index_all()
   index = read_index()
   assert [e["t"] for e in index["events"]] == [0., 17.]
   assert index["startTime"] == pytest.approx(START + 3, abs=0.01)
@@ -53,53 +53,88 @@ def test_ordinary_driving_has_no_events(add_segment):
   # taking over for an ordinary stop, and at standstill
   add_segment(1, enabled=lambda t: t < 30, accels=lambda t: -1.5 if t > 30 else 0.)
   add_segment(2, speed=0., enabled=lambda t: t < 30, critical=lambda t: t > 29)
-  indexer.index_new_segments()
+  index_all()
   assert [read_index(num)["events"] for num in range(3)] == [[], [], []]
   assert not has_preserve_xattr(f"{ROUTE}--0")
 
 
 def test_takeover_that_openpilot_asked_for(add_segment):
   add_segment(0, enabled=lambda t: t < 30, critical=lambda t: 28 <= t < 30)
-  indexer.index_new_segments()
+  index_all()
   assert [(e["type"], e["t"]) for e in read_index()["events"]] == [("takeover", 30.)]
 
 
 def test_lock_that_was_left_behind(add_segment):
-  directory = add_segment(0)
-  lock = directory / "rlog.lock"
-  lock.touch()
-  assert indexer.index_new_segments() == 0
-  # the device lost power, so nobody removes it
-  old = os.path.getmtime(lock) - 600
-  os.utime(lock, (old, old))
-  assert indexer.index_new_segments() == 1
+  # the device lost power, so nobody has removed it
+  (add_segment(0) / "rlog.lock").touch()
+  assert index_all() == 1
   assert not library.get_trip(ROUTE)["segments"][0]["recording"]
 
 
 def test_only_finished_segments_and_only_once(add_segment):
   add_segment(0, accels=lambda t: -4. if t < 2 else 0.)
   add_segment(1, recording=True)
-  assert indexer.index_new_segments() == 1
+  assert index_all() == 1
   trip = library.get_trip(ROUTE)
-  assert not trip["indexed"]
+  assert trip["indexed"] and [s["recording"] for s in trip["segments"]] == [False, True]
 
   # it must not be saved again after the user has changed that
   library.set_saved(trip, 0, 10, False)
-  assert indexer.index_new_segments() == 0
+  assert index_all() == 0
   assert not has_preserve_xattr(f"{ROUTE}--0")
 
 
 def test_broken_log(add_segment):
   directory = add_segment(0)
   (directory / "qlog.zst").write_bytes(b"not a log")
-  assert indexer.index_new_segments() == 1
+  assert index_all() == 1
   assert library.get_trip(ROUTE)["indexed"]
-  assert indexer.index_new_segments() == 0
+  assert index_all() == 0
+
+
+@pytest.mark.parametrize("log", ["short", "empty", "missing", "zeros"])
+def test_power_loss(add_segment, log):
+  # the last seconds of the video are not in the log
+  directory = add_segment(0)
+  make_video(directory / "qcamera.ts", "red", 8)
+  qlog = directory / "qlog.zst"
+  write_qlog(qlog, START, seconds=5)
+  if log == "empty":
+    qlog.write_bytes(b"")
+  elif log == "missing":
+    qlog.unlink()
+  elif log == "zeros":
+    qlog.write_bytes(qlog.read_bytes()[:1000] + bytes(5000))
+  assert index_all() == 1
+  assert read_index()["duration"] == pytest.approx(8, abs=0.1)
+  trip = library.get_trip(ROUTE)
+  assert trip["duration"] == 8 and trip["indexed"]
+
+
+def test_damaged_index(add_segment):
+  add_segment(0)
+  index_all()
+  for content in ("", "{\"startTime\": 17820", "\0" * 100):
+    library._index_cache.clear()
+    with open(fleet.get_index_path(f"{ROUTE}--0"), "w") as f:
+      f.write(content)
+    assert not library.get_trip(ROUTE)["indexed"]
+    assert index_all() == 1
+    assert library.get_trip(ROUTE)["indexed"]
+
+
+def test_newest_first(add_segment, monkeypatch):
+  for num in range(9, 12):
+    add_segment(num)
+  indexed = []
+  monkeypatch.setattr(indexer, "index_segment", lambda segment_id: indexed.append(segment_id) or fleet.write_json(fleet.get_index_path(segment_id), {}))
+  index_all()
+  assert indexed == [f"{ROUTE}--{num}" for num in (11, 10, 9)]
 
 
 def test_indexes_of_deleted_segments_are_removed(add_segment):
   directory = add_segment(0)
-  indexer.index_new_segments()
+  index_all()
   library._add_mark(f"{ROUTE}--0", 3)
   # the server can be writing at the same time
   with open(fleet.get_index_path("marks") + ".part", "w"):
@@ -107,5 +142,5 @@ def test_indexes_of_deleted_segments_are_removed(add_segment):
   for path in directory.iterdir():
     path.unlink()
   directory.rmdir()
-  indexer.index_new_segments()
+  index_all()
   assert sorted(os.listdir(fleet.get_index_root())) == ["marks.json", "marks.json.part"]

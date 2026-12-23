@@ -29,6 +29,15 @@
           <button data-tab="saved">已保存</button>
           <button data-tab="merged" id="merged-tab" hidden>合成影片</button>
         </div>
+        <div id="toolbar" class="toolbar" hidden>
+          <details class="muted">
+            <summary id="storage"></summary>
+            <p id="storage-details"></p>
+            <table id="storage-kept"></table>
+            <p id="storage-saved"></p>
+          </details>
+          <button id="select">選取</button>
+        </div>
         <p id="indexing" class="muted" hidden></p>
         <div id="list"></div>
         <nav class="links"><a href="/settings">設定備份</a><a href="/error_logs">錯誤日誌</a><a href="/about">關於</a></nav>
@@ -89,19 +98,35 @@
               <button id="merge-full" class="outline">合成整趟多鏡頭</button>
               <button id="evidence" class="outline">下載診斷封包</button>
             </div>
-            <div class="actions signals">
-              <select id="signals-range" aria-label="車輛訊號的範圍">
+            <div class="actions logs">
+              <select id="logs-range" aria-label="紀錄的範圍">
                 <option value="600">最後 10 分鐘</option>
                 <option value="1200">最後 20 分鐘</option>
                 <option value="">上面選的片段</option>
               </select>
               <button id="signals" class="outline">下載車輛訊號</button>
+              <button id="load" class="outline">下載裝置負載</button>
             </div>
+            <button id="delete" class="outline danger">刪除這趟行程</button>
           </details>
         </section>
       </main>
     </div>
   </div>
+  <div id="selection" class="selection" hidden>
+    <span id="selected"></span>
+    <button id="delete-selected">刪除</button>
+    <button id="select-none">取消</button>
+  </div>
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <p id="confirm-error" class="error" role="alert"></p>
+    <div class="actions">
+      <button id="confirm-cancel" class="outline">取消</button>
+      <button id="confirm-delete" class="primary danger">刪除</button>
+    </div>
+  </dialog>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

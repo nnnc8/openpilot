@@ -9,6 +9,16 @@ STATS_DIR_FILE_LIMIT = 10000
 STATS_SOCKET = "ipc:///tmp/stats"
 STATS_FLUSH_TIME_S = 60
 
+def get_archive_root() -> str:
+  """Old segments, with only their small files left. They're not in the log root, because other processes keep going through all of that."""
+  return Paths.log_root().rstrip("/") + "_archive"
+
+
+def get_trash_root() -> str:
+  """Segments that are moved here disappear at once, also when the device loses power before the deleter is done with them."""
+  return Paths.log_root().rstrip("/") + "_trash"
+
+
 def get_available_percent(default: float) -> float:
   try:
     statvfs = os.statvfs(Paths.log_root())

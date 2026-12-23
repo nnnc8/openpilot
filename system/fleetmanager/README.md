@@ -6,15 +6,35 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 
 ## What is possible when
 
-| | driving | park | off |
-|---|---|---|---|
-| see the list, mark this moment, save | ✓ | ✓ | ✓ |
-| play and download, which only copies the original video | | ✓ | ✓ |
-| download the CAN messages | | ✓ | ✓ |
-| export and restore the settings | | ✓ | ✓ |
-| merge cameras, play a version for browsers without HEVC, index new trips | | | ✓ |
+| | driving | park or off |
+|---|---|---|
+| see the list, mark this moment, save | ✓ | ✓ |
+| play and download, which only copies the original video | | ✓ |
+| merge cameras, play a version for browsers without HEVC | | ✓ |
+| download the CAN messages or the device load | | ✓ |
+| export and restore the settings | | ✓ |
+| delete trips, except for the one that is being recorded | | ✓ |
 
 `vehicle.py` decides this from the params `IsOnroad` and `InPark`. The UI writes `InPark`, because msgq only has room for 15 readers of `carState`. Everything that is still running gets stopped as soon as it isn't allowed anymore.
+
+## Losing power
+
+Without a comma power, the device turns off together with the car. Nothing can wait until the car is off, and everything can stop halfway:
+
+- New trips are indexed while driving, one segment every few seconds.
+- `manage_fleetmanager.py` writes the recordings to the disk every 5 seconds, and every second in park. Otherwise up to half a minute would be missing.
+- Files that have to survive are written under another name first. What was copied or encoded for playing is made again.
+- The last segment ends in the middle of a frame or a log message, and the log ends earlier than the video. `rlog.lock` stays behind, so `CurrentRoute` and `IsOnroad` tell what is being recorded.
+- The clock starts in the past, until there is a connection or a GPS position. A trip without either of them has no date, and is listed after the one that was recorded before it. Logins don't depend on the clock.
+
+## When the disk is full
+
+`system/loggerd/deleter.py` keeps 10% of the disk free. It takes the large files away from the oldest segments, one stage after the other. The wide camera is kept the shortest, together with the rlog. The driver camera is kept 2 times as long, the road camera 4 times, and the small copy of the road camera 40 times, together with the qlog. That works for any size of the disk. For example, 100 GB for recordings are enough for 2.6, 5, 10 and 100 hours of driving.
+
+- Segments with only the small files left are moved to `realdata_archive`, because the uploader and others keep going through everything in `realdata`.
+- Saved segments stay complete, up to 30% of the disk. After that, the oldest ones are treated like the others.
+- Trips that are deleted on the page are moved to `realdata_trash`, so that they are gone at once, and the deleter does the rest.
+- `storage.py` estimates how long everything is kept, from the size of the last recordings.
 
 ## How it works
 
@@ -22,10 +42,9 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 - `fleet_manager.py` is the web server, with the page in `templates/index.html` and `static/app.js`.
 - `indexer.py` reads the qlog of every new segment once, for the time, the place and the events: hard brakes, takeovers and marks. Segments with a hard brake are saved.
 - `library.py` turns that into trips, and names the downloads: `2026-12-23_0830_重煞車_中山區_前鏡頭.mp4`. The folders on the device keep their own names, because uploading, deleting and saving depend on those.
-- `media.py` makes the videos. Merging does one segment at a time, so it can continue after the car has been used.
-- `signals.py` packs the CAN messages of a few minutes from the full log, for finding out what a message means. Every segment has its own `rlog.zst`, which `LogReader` can read. The position, video, sound, settings and serial numbers are left out. The VIN can be in there, because openpilot sometimes asks the car for it at the start of a trip.
+- `media.py` makes the videos. Merging does one segment at a time, so it can continue the next time the car is in park.
+- `signals.py` packs smaller logs of up to 30 minutes, to send to somebody else. One has all of the CAN messages, for finding out what they mean. The other has the temperatures, the CPU usage and how long the models take, for judging whether a driving model is too much for the device. Every segment has its own file, which `LogReader` can read. The position, video, sound, settings and serial numbers are left out. The VIN can be among the CAN messages, because openpilot sometimes asks the car for it at the start of a trip.
 - `settings_backup.py` exports and restores the settings. Only the settings that are listed there are written to the file or accepted from it. When the power is lost during a restore, the manager finishes it at the next start.
-- Saved segments are deleted last when the disk is full, up to 30% of the disk. See `system/loggerd/deleter.py`.
 
 ## Credits
 

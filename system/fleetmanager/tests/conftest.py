@@ -5,8 +5,9 @@ import pytest
 import zstandard as zstd
 
 import cereal.messaging as messaging
+from openpilot.common.params import Params
 from openpilot.system.fleetmanager import helpers as fleet
-from openpilot.system.fleetmanager import library
+from openpilot.system.fleetmanager import indexer, library
 
 ROUTE = "0000012a--c20ba54385"
 START = 1782000000  # 2026-06-21 08:00:00 in Taiwan
@@ -51,8 +52,8 @@ def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, c
   path.write_bytes(zstd.compress(bytes(payload), 3))
 
 
-def write_rlog(path: Path, seconds=3) -> list[bytes]:
-  """Has the messages on the CAN bus, and much that is nobody's business. Returns all of its events."""
+def write_log(path: Path, seconds=3) -> list[bytes]:
+  """Has CAN messages, and much that is nobody's business. Returns all of its events."""
   events = []
 
   def add(which, t, size=None):
@@ -63,8 +64,8 @@ def write_rlog(path: Path, seconds=3) -> list[bytes]:
   init = add("initData", 0)
   init.version, init.gitCommit, init.wallTimeNanos = "0.10.1", "abc123", START * 1_000_000_000
   init.dongleId, init.kernelArgs, init.gitRemote = "PRIVATE", ["serialno=PRIVATE"], "PRIVATE"
-  entry, = init.params.init("entries", 1)
-  entry.key, entry.value = "GithubSshKeys", b"PRIVATE"
+  for entry, param in zip(init.params.init("entries", 2), (("GithubSshKeys", b"PRIVATE"), ("DrivingModelName", b"CD210")), strict=True):
+    entry.key, entry.value = param
   car_params = add("carParams", 0)
   car_params.carFingerprint, car_params.carVin = "TOYOTA_COROLLA_TSS2", "PRIVATE"
   add(None, 0).logMessage = "PRIVATE"
@@ -76,7 +77,14 @@ def write_rlog(path: Path, seconds=3) -> list[bytes]:
     add("modelV2", i / 100)
     if i % 50 == 0:
       device = add("deviceState", i / 100)
-      device.started, device.wifiIpAddress, device.networkInfo.operator = True, "PRIVATE", "PRIVATE"
+      device.started, device.maxTempC, device.wifiIpAddress, device.networkInfo.operator = True, 80., "PRIVATE", "PRIVATE"
+      process, = add("procLog", i / 100).init("procs", 1)
+      process.pid, process.cpuUser, process.cmdline, process.exe = 7, i, ["selfdrive.modeld.modeld", "PRIVATE"], "PRIVATE"
+      driver = add("driverStateV2", i / 100)
+      driver.modelExecutionTime, driver.rawPredictions, driver.leftDriverData.faceProb = 0.02, b"PRIVATE", 1.
+      add("drivingModelData", i / 100).modelExecutionTime = 0.04
+      for which in ("managerState", "peripheralState", "selfdriveState", "onroadEvents"):
+        add(which, i / 100, *((0,) if which == "onroadEvents" else ()))
       add("pandaStates", i / 100, 1)[0].ignitionLine = True
       gps = add("gpsLocation", i / 100)
       gps.latitude, gps.longitude = TAIPEI
@@ -95,7 +103,15 @@ def log_root(tmp_path, monkeypatch) -> Path:
   monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(root))
   monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(tmp_path / "cache"))
   monkeypatch.setattr(library, "_index_cache", {})
+  monkeypatch.setattr(indexer, "SETTLE_TIME", 0)
   return root
+
+
+def index_all() -> int:
+  count = 0
+  while indexer.index_next():
+    count += 1
+  return count
 
 
 @pytest.fixture
@@ -105,10 +121,11 @@ def add_segment(log_root):
     directory.mkdir()
     for camera in cameras:
       (directory / fleet.CAMERA_FILES[camera]).write_bytes(b"video")
+    write_qlog(directory / "qlog.zst", START + num * 60, **qlog)
     if recording:
       (directory / "rlog.lock").touch()
-    else:
-      write_qlog(directory / "qlog.zst", START + num * 60, **qlog)
+      Params().put("CurrentRoute", route)
+      Params().put_bool("IsOnroad", True)
     return directory
   return add
 

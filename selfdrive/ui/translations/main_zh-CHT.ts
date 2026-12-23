@@ -1290,10 +1290,6 @@ Internet access from mobile phone (tethering) is required.</source>
 開啟此服務需要讓機器連接到網際網路才可運作。</translation>
     </message>
     <message>
-        <source>Enable Toyota Drive Mode Button</source>
-        <translation>開啟Toyota 駕駛模式按鍵連動</translation>
-    </message>
-    <message>
         <source>Use Toyota Stock Longitudinal Control</source>
         <translation>使用Toyota原廠蹤向控制</translation>
     </message>
@@ -1314,36 +1310,6 @@ NOTE: This will show &apos;Car Detected in Blindspot&apos; warning.</source>
     <message>
         <source>FRIDAY will display alerts but only play the most important warning sounds. This feature can be toggled while the car is on.</source>
         <translation>FRIDAY 會顯示警示，但只播放最重要的警告聲。此功能可在車輛通電時切換。</translation>
-    </message>
-    <message>
-        <source>Quiet Cabin</source>
-        <translation>安靜座艙</translation>
-    </message>
-    <message>
-        <source>Suppress Toyota's overlapping double beep chimes while maintaining essential safety and openpilot alerts.</source>
-        <translation>壓掉 Toyota 取消時產生的雙嗶聲（TWO_BEEPS）以避免與 openpilot 提示音重疊，同時完整保留其他安全警示與提示。</translation>
-    </message>
-    <message>
-        <source>FRIDAY will link the Acceleration Personality to the car&apos;s physical drive mode selector.
-Reboot Required.</source>
-        <translation>FRIDAY 會將加速模式與車輛實體駕駛模式選擇器連動。
-需要重新開機。</translation>
-    </message>
-    <message>
-        <source>Toyota Scene Presets</source>
-        <translation>Toyota 場景模式</translation>
-    </message>
-    <message>
-        <source>FRIDAY will link the car&apos;s physical drive mode selector (Power/Normal/Eco) to custom scene presets (Mountain/City/Highway). Requires enabling ToyotaDriveMode and rebooting/re-onroading.
-
-Mountain: Muted automatic throttle, allowing manual accelerator overrides.
-City: More active start-stop and following distance.
-Highway: Smoother acceleration with active following distance.</source>
-        <translation>需要先開 ToyotaDriveMode 並重啟/重新 onroad，之後實體 Power/Normal/Eco 才會驅動場景 preset。
-
-山路：降低自動催油，保留手動油門覆蓋。
-市區：起停與跟車反應較積極。
-高速：加速較平順，但跟車反應維持積極。</translation>
     </message>
 </context>
 <context>

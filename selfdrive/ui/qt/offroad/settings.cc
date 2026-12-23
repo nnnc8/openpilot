@@ -722,12 +722,6 @@ TimpilotPanel::TimpilotPanel(QWidget* parent) : QWidget(parent) {
                                   "../assets/icons/friday_quiet.svg",
                                   this));
 
-  toggles.append(new ParamControl("FridayQuietCabin",
-                                  tr("Quiet Cabin"),
-                                  tr("Suppress Toyota's overlapping double beep chimes while maintaining essential safety and openpilot alerts."),
-                                  "../assets/icons/friday_quiet.svg",
-                                  this));
-
   toggles.append(new ParamControl("OnroadScreenOff",
                                   tr("Driving Screen Off"),
                                   tr("Turn off the device screen to protect the OLED panel after driving starts. It automatically brightens or turns on when a touch or event occurs."),
@@ -798,18 +792,6 @@ TimpilotPanel::TimpilotPanel(QWidget* parent) : QWidget(parent) {
                                   tr("Use Toyota Stock Longitudinal Control"),
                                   tr("Enable to use Toyota's stock longitudinal control."),
                                   "../assets/icons/friday_toyota_stock.svg",
-                                  this));
-
-  toggles.append(new ParamControl("ToyotaDriveMode",
-                                  tr("Enable Toyota Drive Mode Button"),
-                                  tr("FRIDAY will link the Acceleration Personality to the car's physical drive mode selector.\nReboot Required."),
-                                  "../assets/icons/friday_drive_mode.svg",
-                                  this));
-
-  toggles.append(new ParamControl("FridayToyotaScenePresets",
-                                  tr("Toyota Scene Presets"),
-                                  tr("FRIDAY will link the car's physical drive mode selector (Power/Normal/Eco) to custom scene presets (Mountain/City/Highway). Requires enabling ToyotaDriveMode and rebooting/re-onroading.\n\nMountain: Muted automatic throttle, allowing manual accelerator overrides.\nCity: More active start-stop and following distance.\nHighway: Smoother acceleration with active following distance."),
-                                  "../assets/icons/friday_drive_mode.svg",
                                   this));
 
   toggles.append(new ParamControl("AleSato_AutomaticBrakeHold",

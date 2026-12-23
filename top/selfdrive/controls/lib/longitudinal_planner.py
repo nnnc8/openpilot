@@ -40,11 +40,7 @@ class LongitudinalPlannerTOP:
     return self.output_v_target, self.output_a_target
 
   def update(self, sm: messaging.SubMaster) -> None:
-    if hasattr(sm, 'updated') and sm.updated['carState']:
-      carstate = sm['carState']
-      self.accel_controller.update(carstate)
-    else:
-      self.accel_controller.update()
+    self.accel_controller.update()
 
   def publish_longitudinal_plan_top(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
     plan_top_send = messaging.new_message('longitudinalPlanTOP')

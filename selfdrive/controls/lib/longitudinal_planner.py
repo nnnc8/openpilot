@@ -101,8 +101,7 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
 
   def update(self, sm):
     LongitudinalPlannerTOP.update(self, sm)
-    carstate = sm['carState']
-    self.accel_controller.update(carstate)
+    self.accel_controller.update()
 
     mode = 'blended' if sm['selfdriveState'].experimentalMode else 'acc'
 

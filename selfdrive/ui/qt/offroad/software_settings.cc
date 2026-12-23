@@ -26,6 +26,7 @@ void SoftwarePanel::checkForUpdates() {
 
 SoftwarePanel::SoftwarePanel(QWidget* parent) : ListWidget(parent) {
   onroadLbl = new QLabel(tr("Updates are only downloaded while the car is off."));
+  onroadLbl->setWordWrap(true);
   onroadLbl->setStyleSheet("font-size: 48px; padding: 32px 0;");
   addItem(onroadLbl);
 

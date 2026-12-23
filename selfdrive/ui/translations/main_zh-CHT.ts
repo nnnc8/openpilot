@@ -343,7 +343,7 @@
     </message>
     <message>
         <source>Preview the driver facing camera to ensure that driver monitoring has good visibility. (vehicle must be off)</source>
-        <translation>確認車內鏡頭看得清楚駕駛。只能在熄火時使用。</translation>
+        <translation>確認車內鏡頭看得清楚駕駛。車輛發動時不能使用，請切到 ACC（未發動）。</translation>
     </message>
     <message>
         <source>Reset Calibration</source>
@@ -1274,7 +1274,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     <name>SoftwarePanel</name>
     <message>
         <source>Updates are only downloaded while the car is off.</source>
-        <translation>熄火後才能下載更新。</translation>
+        <translation>車輛發動時不能下載更新。請切到 ACC（未發動），或停車後按「進入待命」。</translation>
     </message>
     <message>
         <source>Download</source>

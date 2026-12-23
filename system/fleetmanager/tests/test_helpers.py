@@ -1,6 +1,7 @@
 import os
 
 import cereal.messaging as messaging
+import pytest
 import zstandard as zstd
 
 from openpilot.system.fleetmanager import helpers as fleet
@@ -223,11 +224,11 @@ def test_build_segment_composite_command_creates_four_camera_wall(tmp_path):
   assert command[-1] == "out.mp4"
 
 
-def test_build_concat_mp4_command_reencodes_route_wall():
+def test_build_concat_mp4_command_does_not_reencode():
   command = fleet.build_concat_mp4_command("/tmp/route.txt", output_path="out.mp4")
 
-  assert "libx264" in command
-  assert "veryfast" in command
+  assert command[command.index("-c:v") + 1] == "copy"
+  assert "libx264" not in command
   assert command[-1] == "out.mp4"
 
 
@@ -277,3 +278,112 @@ def test_get_route_summaries_supports_openpilot_segment_names(tmp_path, monkeypa
   manifest = fleet.get_route_manifest(route_id)
   assert manifest["segments"][0]["segmentId"] == f"{route_id}--18"
   assert manifest["segments"][1]["segmentId"] == f"{route_id}--19"
+
+
+@pytest.fixture
+def video_route(tmp_path, monkeypatch):
+  """Three segments of real video, where every segment has its own color. The middle one has no driver camera."""
+  route_id = "2026-06-07--23-00-00"
+  log_root = tmp_path / "logs"
+  monkeypatch.setattr(fleet, "PC", True)
+  monkeypatch.setattr(fleet, "SEGMENT_SEC", 2)
+  monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(log_root))
+  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(tmp_path / "cache"))
+  for num, color in enumerate(("red", "green", "blue")):
+    directory = log_root / f"{route_id}--{num}"
+    directory.mkdir(parents=True)
+    for camera in ("fcamera",) if num == 1 else ("fcamera", "dcamera"):
+      fleet._run_ffmpeg(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", f"color=c={color}:s=320x180:r=20:d=2",
+                         "-c:v", "libx264", "-f", "h264", str(directory / f"{camera}.hevc")])
+  # the test videos are h264, so that the tests don't need a hevc encoder
+  monkeypatch.setattr(fleet, "_append_video_input", lambda command, path: command.extend(["-f", "h264", "-r", "20", "-i", path]) or ".hevc")
+  return route_id
+
+
+def _frames(path) -> list[tuple[int, int, int]]:
+  raw = fleet.subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-vf", "crop=8:8:960:180,scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             check=True, capture_output=True).stdout
+  return [tuple(raw[i:i + 3]) for i in range(0, len(raw), 3)]
+
+
+def _color(frame) -> str:
+  return ("red", "green", "blue")[max(range(3), key=lambda i: frame[i])]
+
+
+def test_route_composite_joins_segments_and_cleans_up(video_route):
+  path = fleet.get_route_composite_path(video_route)
+
+  # sample inside the front camera tile, at the top right
+  raw = _frames(path)
+  assert [_color(raw[i]) for i in (20, 60, 100)] == ["red", "green", "blue"]
+  assert os.listdir(os.path.dirname(path)) == [f"{video_route}.mp4"]
+  assert os.listdir(os.path.join(fleet.get_cache_root(), "composites", "segments")) == []
+  # a second request uses the cached file
+  modified = os.path.getmtime(path)
+  assert fleet.get_route_composite_path(video_route) == path
+  assert os.path.getmtime(path) == modified
+
+
+def test_failed_render_is_not_cached(video_route, monkeypatch):
+  def interrupted(command):
+    _touch(command[-1], b"half a video")
+    raise RuntimeError("no space left on device")
+
+  monkeypatch.setattr(fleet, "_run_ffmpeg", interrupted)
+  with pytest.raises(RuntimeError):
+    fleet.get_segment_composite_path(f"{video_route}--0")
+  assert os.listdir(os.path.join(fleet.get_cache_root(), "composites", "segments")) == []
+
+
+def test_clip_only_reads_the_segments_it_needs(video_route, monkeypatch):
+  commands = []
+  monkeypatch.setattr(fleet.subprocess, "Popen", lambda command, **_: commands.append(command))
+
+  fleet.build_route_download_process(video_route, "fcamera", start_sec=2.5, end_sec=3.5)
+  fleet.build_route_download_process(video_route, "fcamera", start_sec=3, end_sec=5)
+  fleet.build_route_download_process(video_route, "dcamera", start_sec=3, end_sec=5)
+  fleet.build_route_download_process(video_route, "fcamera")
+
+  def inputs(command):
+    return [p.split("--")[-1].split("/")[0] for p in command[command.index("-i") + 1].removeprefix("concat:").split("|")]
+
+  assert [inputs(command) for command in commands] == [["1"], ["1", "2"], ["2"], ["0", "1", "2"]]
+  assert [command[command.index("-ss") + 1] for command in commands[:3]] == ["0.500", "1.000", "0.000"]
+  assert [command[command.index("-t") + 1] for command in commands[:3]] == ["1.000", "2.000", "1.000"]
+  assert "-ss" not in commands[3]
+
+
+def test_video_cache_is_limited(tmp_path, monkeypatch):
+  monkeypatch.setattr(fleet, "PC", True)
+  monkeypatch.setattr(fleet, "VIDEO_CACHE_MAX_BYTES", 25)
+  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(tmp_path))
+  previews = os.path.join(fleet.get_cache_root(), "previews")
+  for age, name in enumerate(("new", "middle", "old")):
+    _touch(os.path.join(previews, name), b"0" * 10)
+    os.utime(os.path.join(previews, name), (1000 - age, 1000 - age))
+
+  fleet._prune_video_cache()
+
+  assert sorted(os.listdir(previews)) == ["middle", "new"]
+
+
+def test_evidence_pack_handles_string_params(tmp_path, monkeypatch):
+  import json
+  import zipfile
+  from openpilot.common import params
+  from openpilot.system.friday_health import model
+
+  class FakeParams:
+    def get(self, key):
+      return {"GitCommit": "abc123", "GitBranch": "my-branch"}.get(key)
+
+  route_id = "2026-06-07--23-30-00"
+  monkeypatch.setattr(fleet, "PC", True)
+  monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(tmp_path / "logs"))
+  monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(tmp_path / "cache"))
+  monkeypatch.setattr(params, "Params", FakeParams)
+  monkeypatch.setattr(model, "get_current_watched_params", lambda _: {})
+  _write_segment(str(tmp_path / "logs"), route_id, 0)
+
+  with zipfile.ZipFile(fleet.build_evidence_pack(route_id)) as pack:
+    assert json.loads(pack.read("git.json")) == {"commit": "abc123", "branch": "my-branch", "version": "unknown"}

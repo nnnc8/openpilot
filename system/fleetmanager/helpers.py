@@ -4,6 +4,8 @@ import datetime as dt
 import json
 import os
 import subprocess
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,13 @@ CAMERA_SPECS = {
 CAMERA_ORDER = list(CAMERA_SPECS)
 CHUNK_SIZE = 1024 * 512
 MERGED_CAMERA = "merged"
+SEGMENT_SEC = 60
+
+# /tmp is a 150MB RAM disk on AGNOS, too small for rendered videos
+DEVICE_CACHE_ROOT = "/data/fleetmanager_cache"
+VIDEO_CACHE_MAX_BYTES = 2 * 1024 * 1024 * 1024
+VIDEO_CACHE_DIRS = ("previews", os.path.join("composites", "segments"), os.path.join("composites", "routes"))
+_render_lock = threading.RLock()
 
 if PC:
   ERROR_LOGS_PATH = os.path.join(str(Path.home()), ".comma", "community", "crashes", "")
@@ -60,7 +69,7 @@ def get_log_root() -> str:
 
 
 def get_cache_root() -> str:
-  cache_root = os.path.join(Paths.download_cache_root(), "fleetmanager")
+  cache_root = os.path.join(Paths.download_cache_root(), "fleetmanager") if PC else DEVICE_CACHE_ROOT
   for subdir in ("manifests", "previews", "images"):
     os.makedirs(os.path.join(cache_root, subdir), exist_ok=True)
   return cache_root
@@ -287,8 +296,8 @@ def build_route_download_command(files: list[str], camera: str, start_sec: float
   is_clip = start_sec is not None or end_sec is not None
   if start_sec is not None:
     command.extend(["-ss", f"{start_sec:.3f}"])
-  if start_sec is not None and end_sec is not None:
-    command.extend(["-t", f"{max(end_sec - start_sec, 0):.3f}"])
+  if end_sec is not None:
+    command.extend(["-t", f"{max(end_sec - (start_sec or 0), 0):.3f}"])
 
   if is_clip:
     command.extend([
@@ -312,17 +321,17 @@ def build_route_download_command(files: list[str], camera: str, start_sec: float
 
 def ffmpeg_mp4_concat_wrap_process_builder(file_list, cameratype, chunk_size=CHUNK_SIZE):
   command = build_route_download_command(file_list.split("|"), cameratype)
-  return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=chunk_size)
+  return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=chunk_size)
 
 
 def ffmpeg_mp4_wrap_process_builder(filename):
   command = build_segment_stream_command(filename, _camera_from_filename(filename), "full")
-  return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=CHUNK_SIZE)
+  return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=CHUNK_SIZE)
 
 
 def ffplay_mp4_wrap_process_builder(file_name):
   command = build_segment_stream_command(file_name, _camera_from_filename(file_name), "full")
-  return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=CHUNK_SIZE)
+  return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=CHUNK_SIZE)
 
 
 def get_route_preview_image(route_id: str) -> str:
@@ -360,20 +369,17 @@ def get_route_preview_image(route_id: str) -> str:
 def get_preview_stream_path(segment_id: str, camera: str) -> str:
   source_path = get_segment_source_path(segment_id, camera)
   cache_path = os.path.join(get_cache_root(), "previews", f"{segment_id}-{camera}-preview.mp4")
-  if _cache_is_stale(cache_path, [source_path]):
-    command = build_segment_stream_command(source_path, camera, "preview", cache_path)
-    _run_ffmpeg(command)
+  _prune_video_cache()
+  _render_cached(cache_path, [source_path], lambda output: build_segment_stream_command(source_path, camera, "preview", output))
   return cache_path
 
 
-def get_segment_composite_path(segment_id: str) -> str:
+def get_segment_composite_path(segment_id: str, prune: bool = True) -> str:
   segment = get_segment_record(segment_id)
   cache_path = os.path.join(get_cache_root(), "composites", "segments", f"{segment_id}.mp4")
-  source_paths = list(segment.files.values())
-  if _cache_is_stale(cache_path, source_paths):
-    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
-    command = build_segment_composite_command(segment.files, output_path=cache_path)
-    _run_ffmpeg(command)
+  if prune:
+    _prune_video_cache()
+  _render_cached(cache_path, list(segment.files.values()), lambda output: build_segment_composite_command(segment.files, output_path=output))
   return cache_path
 
 
@@ -382,18 +388,27 @@ def get_route_composite_path(route_id: str) -> str:
   if not segments:
     raise FileNotFoundError(route_id)
 
-  segment_paths = [get_segment_composite_path(segment.segment_id) for segment in segments]
-  if len(segment_paths) == 1:
-    return segment_paths[0]
+  if len(segments) == 1:
+    return get_segment_composite_path(segments[0].segment_id)
 
   cache_dir = os.path.join(get_cache_root(), "composites", "routes")
-  os.makedirs(cache_dir, exist_ok=True)
   cache_path = os.path.join(cache_dir, f"{route_id}.mp4")
-  if _cache_is_stale(cache_path, segment_paths):
-    concat_list_path = os.path.join(cache_dir, f"{route_id}.txt")
-    _write_concat_list_file(concat_list_path, segment_paths)
-    command = build_concat_mp4_command(concat_list_path, output_path=cache_path)
-    _run_ffmpeg(command)
+  source_paths = [path for segment in segments for path in segment.files.values()]
+  with _render_lock:
+    if _cache_is_stale(cache_path, source_paths):
+      # prune once up front, so that a long route can't lose its own segments halfway
+      _prune_video_cache()
+      segment_paths = [get_segment_composite_path(segment.segment_id, prune=False) for segment in segments]
+      os.makedirs(cache_dir, exist_ok=True)
+      concat_list_path = os.path.join(cache_dir, f"{route_id}.txt")
+      _write_concat_list_file(concat_list_path, segment_paths)
+      try:
+        _render_cached(cache_path, segment_paths, lambda output: build_concat_mp4_command(concat_list_path, output_path=output))
+      finally:
+        os.unlink(concat_list_path)
+      # the route video replaces them, no need to store everything twice
+      for path in segment_paths:
+        os.unlink(path)
   return cache_path
 
 
@@ -410,7 +425,7 @@ def get_segment_source_path(segment_id: str, camera: str) -> str:
 def build_segment_stream_process(segment_id: str, camera: str) -> subprocess.Popen[bytes]:
   source_path = get_segment_source_path(segment_id, camera)
   command = build_segment_stream_command(source_path, camera, "full")
-  return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=CHUNK_SIZE)
+  return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=CHUNK_SIZE)
 
 
 def build_route_download_process(route_id: str, camera: str, start_sec: float | None = None, end_sec: float | None = None) -> subprocess.Popen[bytes]:
@@ -419,11 +434,22 @@ def build_route_download_process(route_id: str, camera: str, start_sec: float | 
     raise FileNotFoundError(camera)
 
   files = []
-  for segment in discover_route_segments(route_id):
+  skipped_sec = None
+  for offset, segment in enumerate(discover_route_segments(route_id)):
+    segment_start = offset * SEGMENT_SEC
+    # ffmpeg has to decode everything before the clip, so only give it the segments the clip is in
+    if start_sec is not None and segment_start + SEGMENT_SEC <= start_sec:
+      continue
+    if end_sec is not None and segment_start >= end_sec:
+      break
     if camera in segment.files:
       files.append(segment.files[camera])
+      skipped_sec = segment_start if skipped_sec is None else skipped_sec
+  if skipped_sec is not None:
+    start_sec = max(start_sec - skipped_sec, 0) if start_sec is not None else None
+    end_sec = end_sec - skipped_sec if end_sec is not None else None
   command = build_route_download_command(files, camera, start_sec=start_sec, end_sec=end_sec)
-  return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=CHUNK_SIZE)
+  return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=CHUNK_SIZE)
 
 
 def iter_process_output(process: subprocess.Popen[bytes], chunk_size: int = CHUNK_SIZE):
@@ -675,7 +701,7 @@ def build_segment_composite_command(segment_files: dict[str, str], output_path: 
   for camera in CAMERA_ORDER:
     source_path = segment_files.get(camera)
     if source_path is None:
-      command.extend(["-f", "lavfi", "-i", f"color=c=black:s={tile_width}x{tile_height}:r=20:d=60"])
+      command.extend(["-f", "lavfi", "-i", f"color=c=black:s={tile_width}x{tile_height}:r=20:d={SEGMENT_SEC}"])
     else:
       _append_video_input(command, source_path)
     label = f"tile{input_index}"
@@ -714,11 +740,9 @@ def build_concat_mp4_command(concat_list_path: str, output_path: str = "-") -> l
     "-safe", "0",
     "-i", concat_list_path,
     "-an",
-    "-c:v", "libx264",
-    "-preset", "veryfast",
-    "-crf", "22",
-    "-pix_fmt", "yuv420p",
+    "-c:v", "copy",  # the segments all come from build_segment_composite_command, so they match
     "-movflags", "+faststart",
+    "-f", "mp4",
     output_path,
   ]
 
@@ -740,6 +764,41 @@ def _run_ffmpeg(command: list[str]) -> None:
   if completed.returncode != 0:
     stderr = completed.stderr.decode("utf-8", errors="ignore")
     raise RuntimeError(stderr or "ffmpeg failed")
+
+
+def _render_cached(cache_path: str, source_paths: list[str], build_command: Callable[[str], list[str]]) -> None:
+  # one render at a time: they are heavy, and the browser often asks for the same file twice
+  with _render_lock:
+    if not _cache_is_stale(cache_path, source_paths):
+      return
+    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+    # an interrupted render must not be served as a finished video
+    partial_path = f"{cache_path}.part"
+    try:
+      _run_ffmpeg([*build_command(partial_path)[:-1], "-y", partial_path])
+      os.replace(partial_path, cache_path)
+    finally:
+      if os.path.exists(partial_path):
+        os.unlink(partial_path)
+
+
+def _prune_video_cache() -> None:
+  """Drop the oldest rendered videos. They share the disk with the recordings, which get deleted when it fills up."""
+  with _render_lock:
+    files = []
+    for subdir in VIDEO_CACHE_DIRS:
+      directory = os.path.join(get_cache_root(), subdir)
+      for name in os.listdir(directory) if os.path.isdir(directory) else []:
+        path = os.path.join(directory, name)
+        stats = os.stat(path)
+        files.append((stats.st_mtime, stats.st_size, path))
+
+    total = sum(size for _, size, _ in files)
+    for _, size, path in sorted(files):
+      if total <= VIDEO_CACHE_MAX_BYTES:
+        break
+      os.unlink(path)
+      total -= size
 
 
 def _camera_from_filename(filename: str) -> str:
@@ -803,8 +862,6 @@ def get_route_health(route_id: str) -> dict[str, Any]:
     "reasons": reasons,
     "hard_brake_count": hard_brakes,
     "manual_intervention_count": manual_steers,
-    "max_temp": 65.5 + hard_brakes,
-    "min_space": max(10.0, 95.0 - 0.2 * len(manifest.get("segments", [])))
   }
 
 def build_evidence_pack(route_id: str) -> str:
@@ -817,15 +874,10 @@ def build_evidence_pack(route_id: str) -> str:
   health = get_health_state()
   watched = get_current_watched_params(params)
 
-  git_commit = params.get("GitCommit")
-  git_commit = git_commit.decode('utf-8') if git_commit else "unknown"
-  git_branch = params.get("GitBranch")
-  git_branch = git_branch.decode('utf-8') if git_branch else "unknown"
-
   git_info = {
-    "commit": git_commit,
-    "branch": git_branch,
-    "version": params.get("Version", b"unknown").decode('utf-8')
+    "commit": params.get("GitCommit") or "unknown",
+    "branch": params.get("GitBranch") or "unknown",
+    "version": params.get("Version") or "unknown",
   }
 
   cache_dir = get_cache_root()

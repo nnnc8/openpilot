@@ -1513,16 +1513,28 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>依鏡頭看到的前方彎道，提前降低車速。</translation>
     </message>
     <message>
-        <source>Holds the brakes after you have stopped for about a second, so you can release the pedal. Press the accelerator to drive off, or the brake again to let go. Doesn&apos;t work while openpilot is engaged, on steep downhills, or after reverse or park until you have gone faster than 15 km/h.</source>
-        <translation>停住約 1 秒後自動維持煞車，可以放開踏板。踩油門就會起步，再踩一次煞車就會取消。系統控制車速時、在較陡的下坡，或打過 R、P 檔後車速還沒超過 15 km/h 時，不會啟動。</translation>
+        <source>Holds the brakes after you have stopped for about a second, so you can release the pedal. Press the accelerator to drive off. Doesn&apos;t work while openpilot is engaged, or on steep downhills.</source>
+        <translation>停住約 1 秒後自動維持煞車，可以放開踏板，踩油門就會起步。系統控制車速時，或在較陡的下坡，不會啟動。</translation>
+    </message>
+    <message>
+        <source>Brake Hold: Fewer Accidental Activations</source>
+        <translation>煞停維持：減少誤觸發</translation>
+    </message>
+    <message>
+        <source>Waits after reverse or park until you have gone faster than 15 km/h, and only comes on by itself while your foot is on the brake. Press the brake again to let go.</source>
+        <translation>打過 R 或 P 檔後，車速要超過 15 km/h 才會恢復，而且踩著煞車時才會自動啟動。再踩一次煞車就會取消。</translation>
+    </message>
+    <message>
+        <source>No effect while Press Harder to Activate is on</source>
+        <translation>「踩深才啟動」開啟時沒有作用</translation>
     </message>
     <message>
         <source>Brake Hold: Press Harder to Activate</source>
         <translation>煞停維持：踩深才啟動</translation>
     </message>
     <message>
-        <source>Only holds the brakes when you press the pedal harder once you have stopped. If you don&apos;t hear the sound, the car isn&apos;t held and rolls when you release the pedal.</source>
-        <translation>停住後要再把煞車踩深一點，才會維持煞車。沒聽到提示音就代表沒有維持，放開踏板車子會滑動。</translation>
+        <source>Only holds the brakes when you press the pedal harder once you have stopped. Press it again to let go. If you don&apos;t hear the sound, the car isn&apos;t held and rolls when you release the pedal.</source>
+        <translation>停住後要再把煞車踩深一點，才會維持煞車。再踩一次就會取消。沒聽到提示音就代表沒有維持，放開踏板車子會滑動。</translation>
     </message>
     <message>
         <source>No effect while Automatic Brake Hold is off</source>

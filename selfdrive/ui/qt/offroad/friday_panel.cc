@@ -110,11 +110,19 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
   vision_turns->setNote(stock_long_note);
 
   FridayToggle *brake_hold = addToggle("AleSato_AutomaticBrakeHold", tr("Automatic Brake Hold"),
-    tr("Holds the brakes after you have stopped for about a second, so you can release the pedal. Press the accelerator to drive off, or the brake again to let go. Doesn't work while openpilot is engaged, on steep downhills, or after reverse or park until you have gone faster than 15 km/h."),
+    tr("Holds the brakes after you have stopped for about a second, so you can release the pedal. Press the accelerator to drive off. Doesn't work while openpilot is engaged, or on steep downhills."),
     "../assets/icons/friday_brake_hold.svg", next_start);
 
+  FridayToggle *brake_hold_guarded = addToggle("BrakeHoldGuarded", tr("Brake Hold: Fewer Accidental Activations"),
+    tr("Waits after reverse or park until you have gone faster than 15 km/h, and only comes on by itself while your foot is on the brake. Press the brake again to let go."),
+    "../assets/icons/friday_brake_hold.svg", next_start);
+  brake_hold_guarded->setNote([] {
+    if (!Params().getBool("AleSato_AutomaticBrakeHold")) return tr("No effect while Automatic Brake Hold is off");
+    return Params().getBool("BrakeHoldOnPress") ? tr("No effect while Press Harder to Activate is on") : QString();
+  });
+
   FridayToggle *brake_hold_on_press = addToggle("BrakeHoldOnPress", tr("Brake Hold: Press Harder to Activate"),
-    tr("Only holds the brakes when you press the pedal harder once you have stopped. If you don't hear the sound, the car isn't held and rolls when you release the pedal."),
+    tr("Only holds the brakes when you press the pedal harder once you have stopped. Press it again to let go. If you don't hear the sound, the car isn't held and rolls when you release the pedal."),
     "../assets/icons/friday_brake_hold.svg", next_start);
   brake_hold_on_press->setNote([] {
     return Params().getBool("AleSato_AutomaticBrakeHold") ? QString() : tr("No effect while Automatic Brake Hold is off");
@@ -156,7 +164,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
   });
 
   addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge});
-  addGroup(tr("Following and braking"), {stock_long, dynamic_follow, smooth_stops, vision_turns, brake_hold, brake_hold_on_press, speed_steps},
+  addGroup(tr("Following and braking"), {stock_long, dynamic_follow, smooth_stops, vision_turns, brake_hold, brake_hold_guarded, brake_hold_on_press, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
   addGroup(tr("Alerts and other"), {quiet, screen_off, file_server, car});
   tabs_layout->addStretch(1);

@@ -41,6 +41,7 @@ DRIVING_SETTINGS = (
   "AccelPersonality",
   "AleSato_AutomaticBrakeHold",
   "AlwaysOnDM",
+  "BrakeHoldGuarded",
   "BrakeHoldOnPress",
   "Dynamic_Follow",
   "ExperimentalMode",

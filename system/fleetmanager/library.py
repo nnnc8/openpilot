@@ -23,17 +23,25 @@ _marks_lock = threading.Lock()
 _index_cache: dict[str, dict[str, Any]] = {}
 
 
+def _read_json(path: str) -> Any:
+  """None when the indexer still has to make it."""
+  try:
+    with open(path, encoding="utf-8") as f:
+      return json.load(f)
+  except FileNotFoundError:
+    return None
+  except ValueError:  # damaged, so the indexer has to do it again
+    fleet.remove_file(path)
+    return None
+
+
 def _read_index(segment_id: str) -> dict[str, Any] | None:
   # an index is written once and never changes
   if segment_id not in _index_cache:
-    try:
-      with open(fleet.get_index_path(segment_id), encoding="utf-8") as f:
-        _index_cache[segment_id] = json.load(f)
-    except FileNotFoundError:
+    index = _read_json(fleet.get_index_path(segment_id))
+    if index is None:
       return None
-    except ValueError:  # damaged, so the indexer has to do it again
-      fleet.remove_file(fleet.get_index_path(segment_id))
-      return None
+    _index_cache[segment_id] = index
   return _index_cache[segment_id]
 
 
@@ -134,6 +142,22 @@ def get_trip(route_id: str) -> dict[str, Any]:
   if not segments:
     raise FileNotFoundError(route_id)
   return _build_trip(route_id, segments, _read_marks())
+
+
+def get_track(trip: dict[str, Any]) -> dict[str, Any]:
+  """Where the car was: the time in the trip, latitude and longitude of every point."""
+  points: list[list[float]] = []
+  complete = True
+  for segment in trip["segments"]:
+    track = _read_json(fleet.get_track_path(segment["id"]))
+    if track is None:
+      complete = False
+      continue
+    for t, lat, lon in track:
+      t = round(segment["t"] + t, 1)
+      if not points or t > points[-1][0]:  # the logs of two segments can overlap a little
+        points.append([t, lat, lon])
+  return {"points": points, "complete": complete}
 
 
 def compress(trip: dict[str, Any]) -> dict[str, Any]:

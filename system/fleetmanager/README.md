@@ -10,11 +10,21 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 |---|---|---|
 | see the list, mark this moment, save | ✓ | ✓ |
 | play and download, which only copies the original video | | ✓ |
+| find a moment on the map | | ✓ |
 | merge cameras, play a version for browsers without HEVC | | ✓ |
 | download the CAN messages or the device load | | ✓ |
 | delete trips, except for the one that is being recorded | | ✓ |
 
 `vehicle.py` decides this from the params `IsOnroad` and `InPark`. The UI writes `InPark`, because msgq only has room for 15 readers of `carState`. Everything that is still running gets stopped as soon as it isn't allowed anymore.
+
+## The map
+
+A trip shows the track of the car next to the video. Dragging the point along the track, or tapping the track, goes to the video of that place, and the point follows while the video plays.
+
+- The track comes from the GPS positions in the qlog, one per second. That's why trips with only the small files left still have one. A dashed line is where there was no position, for example in a tunnel.
+- Loading the video for every position would be too slow while dragging. `media.py` makes a sheet of small pictures of every segment instead, one picture for every 3 seconds, when the page asks for it.
+- The phone loads the base map from the [National Land Surveying and Mapping Center](https://maps.nlsc.gov.tw/), which sees what area is shown. The track itself is only sent from the device to the phone. Without an internet connection, the track is shown on an empty background.
+- On a phone, one finger on the map scrolls the page, and two fingers move the map.
 
 ## Losing power
 
@@ -38,8 +48,8 @@ Without a comma power, the device turns off together with the car. Nothing can w
 ## How it works
 
 - `manage_fleetmanager.py` is started by the manager as a daemon, like athenad. A daemon isn't part of `managerState`, so when something goes wrong here, it can't disengage openpilot. It runs everything at the lowest priority, and restarts what crashes.
-- `fleet_manager.py` is the web server, with the page in `templates/index.html` and `static/app.js`.
-- `indexer.py` reads the qlog of every new segment once, for the time, the place and the events: hard brakes, takeovers and marks. Segments with a hard brake are saved.
+- `fleet_manager.py` is the web server, with the page in `templates/index.html`, `static/app.js` and `static/map.js`.
+- `indexer.py` reads the qlog of every new segment once, for the time, the place, the track and the events: hard brakes, takeovers and marks. Segments with a hard brake are saved.
 - `library.py` turns that into trips, and names the downloads: `2026-12-23_0830_重煞車_中山區_前鏡頭.mp4`. The folders on the device keep their own names, because uploading, deleting and saving depend on those.
 - `media.py` makes the videos. Merging does one segment at a time, so it can continue the next time the car is in park.
 - `signals.py` packs smaller logs of up to 30 minutes, to send to somebody else. One has all of the CAN messages, for finding out what they mean. The other has the temperatures, the CPU usage and how long the models take, for judging whether a driving model is too much for the device. Every segment has its own file, which `LogReader` can read. The position, video, sound, settings and serial numbers are left out. The VIN can be among the CAN messages, because openpilot sometimes asks the car for it at the start of a trip.
@@ -49,3 +59,5 @@ Without a comma power, the device turns off together with the car. Nothing can w
 [actuallylemoncurd](https://github.com/actuallylemoncurd), [AlexandreSato](https://github.com/alexandreSato), [ntegan1](https://github.com/ntegan1), and [royjr](https://github.com/royjr) made the original fleet manager.
 
 `taiwan_towns.json` is made from [taiwan-atlas](https://github.com/dkaoster/taiwan-atlas) 2021.9.20 (MIT license, Copyright (c) 2020 Daniel Kao), which is derived from the [township boundaries](https://data.gov.tw/dataset/7441) of the Ministry of the Interior.
+
+The base map is the 臺灣通用電子地圖 of the National Land Surveying and Mapping Center (內政部國土測繪中心), which is free to use without an application. `static/leaflet` is [Leaflet](https://leafletjs.com) 1.9.4 (BSD-2-Clause license).

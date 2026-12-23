@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reads the small log of every segment once, so that the web page can list events, times and places right away.
+"""Reads the small log of every segment once, so that the web page can show events, times, places and the track right away.
 
 Also while driving, because the device can lose power as soon as the car is turned off."""
 import os
@@ -23,6 +23,8 @@ TAKEOVER_MIN_SPEED = 3.     # m/s
 TAKEOVER_ACCEL = -2.        # m/s^2, most of the time it's just an ordinary stop
 TAKEOVER_TIME = 3.          # s
 FRAME_NS = 50_000_000       # the cameras run at 20 Hz
+MAX_POSITION_ERROR = 50.    # m
+STOPPED_SPEED = 0.5         # m/s
 SCAN_INTERVAL = 10.
 SETTLE_TIME = 5.
 DRIVING_DELAY = 5.          # s between two segments, when there are many of them
@@ -30,18 +32,48 @@ DRIVING_DELAY = 5.          # s between two segments, when there are many of the
 SERVICES = {"carState", "selfdriveState", "userBookmark", "gpsLocation", "gpsLocationExternal", "clocks", "roadEncodeIdx"}
 
 
+def get_video_start(messages) -> int:
+  """At the start of a trip, the cameras are a few seconds later than the log."""
+  first_frame = next((msg.roadEncodeIdx for msg in messages if msg.which() == "roadEncodeIdx"), None)
+  start: int = messages[0].logMonoTime
+  if first_frame is not None and first_frame.timestampEof > 0:
+    start = first_frame.timestampEof - first_frame.segmentId * FRAME_NS
+  return start
+
+
+def get_track(messages) -> list[tuple[float, float, float]]:
+  """The time, latitude and longitude, once per second. In seconds from the first frame of the video."""
+  track: list[tuple[float, float, float]] = []
+  if not messages:
+    return track
+
+  start = get_video_start(messages)
+  v_ego = 0.
+  for msg in messages:
+    which = msg.which()
+    if which == "carState":
+      v_ego = msg.carState.vEgo
+    elif which.startswith("gpsLocation"):
+      gps = getattr(msg, which)
+      if not gps.hasFix or gps.horizontalAccuracy > MAX_POSITION_ERROR:
+        continue
+      t = round(max(0., (msg.logMonoTime - start) / 1e9), 1)
+      lat, lon = round(gps.latitude, 6), round(gps.longitude, 6)
+      if track and v_ego < STOPPED_SPEED:
+        _, lat, lon = track[-1]  # it still drifts when the car doesn't move
+      # only the start and the end of a stop
+      if track and (track[-1][0] == t or len(track) > 1 and track[-1][1:] == track[-2][1:] == (lat, lon)):
+        track.pop()
+      track.append((t, lat, lon))
+  return track
+
+
 def index_messages(messages) -> dict:
   """All times are in seconds from the first frame of the video."""
   if not messages:
     return {}
 
-  # at the start of a trip, the cameras are a few seconds later than the log
-  first_frame = next((msg.roadEncodeIdx for msg in messages if msg.which() == "roadEncodeIdx"), None)
-  if first_frame is not None and first_frame.timestampEof > 0:
-    start = first_frame.timestampEof - first_frame.segmentId * FRAME_NS
-  else:
-    start = messages[0].logMonoTime
-
+  start = get_video_start(messages)
   wall_offset = None  # ns between the log's clock and the real time
   points: list[tuple[float, float, float]] = []
   events: list[dict] = []
@@ -123,14 +155,19 @@ def read_messages(path: str) -> list:
 def index_segment(segment_id: str) -> None:
   directory = fleet.find_segment(segment_id)
   qlog = os.path.join(directory, "qlog.zst")
-  index = {}
+  index, track = {}, []
   if os.path.exists(qlog):
     try:
-      index = index_messages(read_messages(qlog))
+      messages = read_messages(qlog)
+      index, track = index_messages(messages), get_track(messages)
     except FileNotFoundError:  # moved by the deleter
       raise
     except Exception:
       cloudlog.exception(f"fleetmanager: failed to index {segment_id}")
+
+  fleet.write_json(fleet.get_track_path(segment_id), track)
+  if os.path.exists(fleet.get_index_path(segment_id)):  # made before there were tracks
+    return
 
   if index.get("duration", 0.) < fleet.SEGMENT_SEC - 1:
     # when the device lost power, the log misses the last seconds of the video
@@ -145,12 +182,16 @@ def index_segment(segment_id: str) -> None:
 def index_next() -> bool:
   """The newest one first. Returns whether there was one."""
   segments = fleet.find_segments()
-  indexed = {name.removesuffix(".json") for name in os.listdir(fleet.get_index_root()) if name.endswith(".json")}
+  names = os.listdir(fleet.get_index_root())
+  indexed = {name.removesuffix(".json") for name in names if name.endswith(".json")}
+  tracked = {name.removesuffix(".track") for name in names if name.endswith(".track")}
   for name in indexed - set(segments) - {"marks", "jobs"}:
     fleet.remove_file(fleet.get_index_path(name))
+  for name in tracked - set(segments):
+    fleet.remove_file(fleet.get_track_path(name))
 
   recording_id = fleet.get_recording_id()
-  for segment_id in sorted(set(segments) - indexed, key=get_directory_sort, reverse=True):
+  for segment_id in sorted(set(segments) - (indexed & tracked), key=get_directory_sort, reverse=True):
     try:
       # loggerd writes the last part of a log after it has removed the lock
       if segment_id == recording_id or abs(time.time() - os.stat(segments[segment_id]).st_ctime) < SETTLE_TIME:  # noqa: TID251

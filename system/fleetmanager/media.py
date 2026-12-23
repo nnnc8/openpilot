@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import threading
@@ -16,6 +17,8 @@ from openpilot.system.fleetmanager import library
 
 FFMPEG = ["ffmpeg", "-loglevel", "error", "-nostdin", "-y"]
 KEYFRAME_SEC = 1.5  # the cameras have one every 30 frames, and a copied clip can only start there
+PREVIEW_SEC = 3  # the time between two pictures, app.js has the same numbers
+PREVIEW_COLUMNS = 5
 MAX_CLIP_SEC = 10 * 60
 MAX_MERGE_SEC = 60 * 60
 MERGED_MAX_BYTES = 4 * 1024 * 1024 * 1024
@@ -54,6 +57,20 @@ def get_compatible(segment_id: str, camera: str) -> str:
   path = os.path.join(fleet.get_cache_root(), "compatible", f"{segment_id}-{camera}.mp4")
   return fleet.render_cached(path, [source],
                              lambda output: [*FFMPEG, *fleet.video_input([source]), "-an", "-vf", "scale=960:-2", *X264, "-crf", "28", *MP4, output])
+
+
+def get_preview(segment_id: str) -> str:
+  """All of a segment as small pictures in one file, to look for something without loading the video."""
+  segment = fleet.get_segment(segment_id)
+  if "qcamera" not in segment.files:
+    raise FileNotFoundError("qcamera")
+  source = segment.files["qcamera"]
+  rows = math.ceil(fleet.SEGMENT_SEC / PREVIEW_SEC / PREVIEW_COLUMNS)
+  path = os.path.join(fleet.get_cache_root(), "previews", f"{segment_id}.jpg")
+  # there is a keyframe every 0.75 seconds, and skipping the others makes it many times faster
+  return fleet.render_cached(path, [source], lambda output: [
+    *FFMPEG, "-skip_frame", "nokey", *fleet.video_input([source]), "-an", "-frames:v", "1",
+    "-vf", f"fps=1/{PREVIEW_SEC},scale=352:-2,tile={PREVIEW_COLUMNS}x{rows}", "-c:v", "mjpeg", "-q:v", "7", "-f", "mjpeg", output])
 
 
 def _sources(trip: dict[str, Any], camera: str, start: float, end: float) -> tuple[list[str], float]:

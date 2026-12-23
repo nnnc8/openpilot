@@ -1266,8 +1266,20 @@ Speed limit: Normal mode: above 20mph, Enabled Lateral Controls Always On: above
         <translation>自動煞停維持</translation>
     </message>
     <message>
-        <source>Activates the car&apos;s brakes after 1 seconds stopped. (Only support on Toyota TSS2 Hybrid vehicles)</source>
-        <translation>踩煞車踏板1秒後，啟動自動煞停維持功能。(僅適用於 Toyota TSS2 油電車款)</translation>
+        <source>Keeps the car stopped after you release the brake. By itself it comes on after 1 second stopped with your foot on the brake, but not while parking: after reverse or park it waits until you have gone faster than 15 km/h. Press the brake again or the gas to let go. (Only support on Toyota TSS2 Hybrid vehicles)</source>
+        <translation>放開煞車後讓車子保持停住。踩著煞車停住 1 秒後會自動啟動；停車挪車時不會：打過 R 或 P 檔後，要等車速超過 15 km/h 才恢復。再踩一次煞車或踩油門就會解除。(僅適用於 Toyota TSS2 油電車款)</translation>
+    </message>
+    <message>
+        <source>Brake Hold: Press Harder to Activate</source>
+        <translation>煞停維持：踩深才啟動</translation>
+    </message>
+    <message>
+        <source>Disabled: the brake hold comes on by itself after a stop.
+Enabled: it only comes on when you press the brake harder once the car has stopped. No sound means the car isn&apos;t held.
+Takes effect the next time you start the car.</source>
+        <translation>關閉：停住後自動啟動煞停維持。
+開啟：停住後再把煞車踩深一點才會啟動。沒聽到提示音就代表沒有維持。
+下次發動車子時生效。</translation>
     </message>
     <message>
         <source>ACC +/-: Long Press Reverse</source>

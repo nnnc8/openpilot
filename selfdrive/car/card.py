@@ -119,6 +119,9 @@ class Car:
       if self.params.get_bool("AleSato_AutomaticBrakeHold"):
         top_params |= structs.TopFlags.ToyotaAutoBrakeHold
 
+      if self.params.get_bool("BrakeHoldOnPress"):
+        top_params |= structs.TopFlags.ToyotaBrakeHoldOnPress
+
       if self.params.get_bool("ExperimentalMode"):
         top_params |= structs.TopFlags.ToyotaExperimentalMode
 

@@ -822,7 +822,13 @@ TimpilotPanel::TimpilotPanel(QWidget* parent) : QWidget(parent) {
 
   toggles.append(new ParamControl("AleSato_AutomaticBrakeHold",
                                   tr("Automatic Brake Hold"),
-                                  tr("Activates the car's brakes after 1 seconds stopped. (Only support on Toyota TSS2 Hybrid vehicles)"),
+                                  tr("Keeps the car stopped after you release the brake. By itself it comes on after 1 second stopped with your foot on the brake, but not while parking: after reverse or park it waits until you have gone faster than 15 km/h. Press the brake again or the gas to let go. (Only support on Toyota TSS2 Hybrid vehicles)"),
+                                  "../assets/icons/friday_brake_hold.svg",
+                                  this));
+
+  toggles.append(new ParamControl("BrakeHoldOnPress",
+                                  tr("Brake Hold: Press Harder to Activate"),
+                                  tr("Disabled: the brake hold comes on by itself after a stop.\nEnabled: it only comes on when you press the brake harder once the car has stopped. No sound means the car isn't held.\nTakes effect the next time you start the car."),
                                   "../assets/icons/friday_brake_hold.svg",
                                   this));
 

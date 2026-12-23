@@ -151,6 +151,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     // TOP
     {"AccelPersonality", {PERSISTENT, INT}},
     {"AleSato_AutomaticBrakeHold", {PERSISTENT, BOOL}},
+    {"BrakeHoldOnPress", {PERSISTENT, BOOL, "0"}},
     {"DisableLagLearning", {PERSISTENT, BOOL, "1"}},
     {"SmoothStops", {PERSISTENT, BOOL, "0"}},
     {"Dynamic_Follow", {PERSISTENT, BOOL}},

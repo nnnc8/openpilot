@@ -114,3 +114,13 @@ def test_history_is_kept_between_frames(model_dir, monkeypatch):
     prev_desire = desire
     expected = np.concatenate([*brightness.values(), *desires, traffic_convention, action_t])
     np.testing.assert_allclose(outputs["plan"][0], expected, rtol=1e-4, atol=1e-4, err_msg=f"frame {n}")
+
+
+def test_cameras_are_joined_first(model_dir):
+  """The comma three's OpenCL compiler crashes on a kernel that reads both cameras and the history of frames."""
+  with open(model_dir / "driving_supercombo_tinygrad.pkl", "rb") as f:
+    captured = pickle.load(f).captured
+  cameras = {captured.expected_names.index(name) for name in ("img", "big_img")}
+  kernels = {kernel for (kernel, _), i in captured.input_replace.items() if i in cameras}
+  # one output and the two cameras
+  assert [len(captured.jit_cache[kernel].bufs) for kernel in kernels] == [3]

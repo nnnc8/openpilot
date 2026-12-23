@@ -6,6 +6,7 @@ import platform
 import shlex
 import numpy as np
 
+import SCons.CacheDir
 import SCons.Errors
 
 SCons.Warnings.warningAsException(True)
@@ -218,6 +219,16 @@ qt_env['LIBS'] = qt_libs
 Export('env', 'qt_env', 'arch')
 
 # Setup cache dir
+class SyncedCacheDir(SCons.CacheDir.CacheDir):
+  """Makes sure that a file in the cache is complete, also after a power loss. SCons doesn't check that when it uses it."""
+  @classmethod
+  def copy_to_cache(cls, env, src, dst):
+    ret = super().copy_to_cache(env, src, dst)
+    with open(dst, 'rb') as f:
+      os.fsync(f.fileno())
+    return ret
+
+SCons.CacheDir.CacheDir = SyncedCacheDir  # for all environments, also the ones of the submodules
 cache_dir = '/data/scons_cache' if arch == "larch64" else '/tmp/scons_cache'
 CacheDir(cache_dir)
 Clean(["."], cache_dir)
@@ -263,8 +274,6 @@ if arch == "larch64":
 SConscript(['third_party/SConscript'])
 
 SConscript(['selfdrive/SConscript'])
-
-SConscript(['top/SConscript'])
 
 if Dir('#tools/cabana/').exists() and GetOption('extras'):
   SConscript(['tools/replay/SConscript'])

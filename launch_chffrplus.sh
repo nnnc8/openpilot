@@ -111,11 +111,10 @@ function launch {
        [ ! -x "$DIR/selfdrive/ui/ui" ] || \
        [ ! -x "$DIR/system/camerad/camerad" ] || \
        [ ! -x "$DIR/system/loggerd/loggerd" ] || \
-       [ ! -x "$DIR/top/selfdrive/locationd/locationd" ] || \
        [ ! -s "$build_stamp" ] || \
        [ "$(cat "$build_stamp" 2>/dev/null)" != "$current_commit" ]; then
-      ./build.py
-      if [ -n "$current_commit" ]; then
+      # without the stamp, a failed or interrupted build is continued on the next boot
+      if ./build.py && [ -n "$current_commit" ]; then
         printf '%s\n' "$current_commit" > "$build_stamp"
       fi
     fi

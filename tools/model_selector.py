@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import datetime
+import errno
+import fcntl
 import hashlib
 import http.client
 import json
@@ -11,12 +14,14 @@ import os
 import platform
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
@@ -36,6 +41,8 @@ CACHE_MANIFEST_NAME = "models_v4.json"
 CACHE_STATUS_NAME = "manifest_status.json"
 CACHE_BUNDLES_DIR = "bundles"
 CACHE_TMP_DIR = "tmp"
+CACHE_LOCK_NAME = ".installing"
+TINYGRAD_CACHE_NAME = "tinygrad-cache.db"
 # modeld crashes on the newer models in versions up to 4, so those keep a selection of their own.
 # This way, going back to an older branch always brings back the model that it was driving with.
 CACHE_ACTIVE_NAME = "active-v5"
@@ -45,6 +52,29 @@ CACHE_MAX_BYTES = 1024 * 1024 * 1024
 CACHE_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 DOWNLOAD_ATTEMPTS = 4
 MODEL_MAX_MS = 40.  # highest average that openpilot's own device test accepts (selfdrive/test/test_onroad.py)
+SHOWN_ERROR_LINES = 7  # as many as fit in the dialog, so that one photo shows all of it
+OUT_OF_MEMORY = ("MemoryError", "Cannot allocate memory", "out of memory")
+
+
+class InstallError(RuntimeError):
+  """The reason is a word that the settings have an explanation for, see DrivingModelSelectorControl in selfdrive/ui."""
+  def __init__(self, reason: str, message: str):
+    super().__init__(message)
+    self.reason = reason
+
+
+@contextlib.contextmanager
+def failing_as(reason: str) -> Iterator[None]:
+  try:
+    yield
+  except InstallError:
+    raise
+  except Exception as exc:
+    if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+      reason = "space"
+    elif any(text in str(exc) for text in OUT_OF_MEMORY):
+      reason = "memory"
+    raise InstallError(reason, str(exc) or type(exc).__name__) from exc
 
 
 @dataclass(frozen=True)
@@ -290,6 +320,8 @@ def atomic_write_json(path: Path, payload: dict) -> None:
   ) as output:
     json.dump(payload, output, ensure_ascii=False, indent=2)
     output.write("\n")
+    output.flush()
+    os.fsync(output.fileno())
     temp_path = Path(output.name)
   os.replace(temp_path, path)
 
@@ -407,9 +439,11 @@ def repo_root_from_file() -> Path:
 
 def run_checked(cmd: list[str], cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
   proc = subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, env=env)
+  if proc.returncode == -signal.SIGKILL:
+    raise InstallError("memory", f"killed, which the system does when it's out of memory: {' '.join(cmd)}")
   if proc.returncode != 0:
     output = proc.stderr.strip() or proc.stdout.strip()
-    raise RuntimeError(output or f"command failed: {' '.join(cmd)}")
+    raise RuntimeError(output or f"exit code {proc.returncode}: {' '.join(cmd)}")
   return proc
 
 
@@ -479,12 +513,12 @@ def ensure_cache_space(cache_root: Path, required_bytes: int) -> None:
   free_bytes = shutil.disk_usage(cache_root).free
   if free_bytes < CACHE_MIN_FREE_BYTES:
     prune_cache(cache_root, force=True)
-    raise RuntimeError(
-      f"insufficient /data space: {free_bytes} bytes free; non-active model cache was pruned"
+    raise InstallError(
+      "space", f"insufficient /data space: {free_bytes} bytes free; non-active model cache was pruned"
     )
   if free_bytes < required_bytes + CACHE_MIN_FREE_BYTES:
-    raise RuntimeError(
-      f"insufficient /data space: {free_bytes} bytes free, {required_bytes + CACHE_MIN_FREE_BYTES} required"
+    raise InstallError(
+      "space", f"insufficient /data space: {free_bytes} bytes free, {required_bytes + CACHE_MIN_FREE_BYTES} required"
     )
 
 
@@ -543,6 +577,31 @@ def activate_built_in_model(cache_root: Path) -> None:
     os.replace(active_link, cache_root / CACHE_PREVIOUS_NAME)
 
 
+@contextlib.contextmanager
+def installing(cache_root: Path) -> Iterator[None]:
+  tmp_root = cache_tmp_root(cache_root)
+  tmp_root.mkdir(parents=True, exist_ok=True)
+  with (cache_root / CACHE_LOCK_NAME).open("w") as lock:
+    try:
+      fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+      raise InstallError("busy", "another model is being installed") from exc
+    # nothing else is running, so these are left from an installation that lost its power
+    for path in tmp_root.glob("bundle-*"):
+      remove_cache_path(path)
+    yield
+
+
+def keep_download(work_dir: Path, bundle_dir: Path, plan: list[ModelFilePlan], cache_root: Path) -> None:
+  """Compiling takes minutes. If it fails or loses its power, the next try doesn't have to download the model again."""
+  if active_bundle_target(cache_root) == bundle_dir.resolve():
+    return
+  remove_cache_path(bundle_dir)
+  bundle_dir.mkdir(parents=True)
+  for item in plan:
+    os.link(work_dir / item.install_name, bundle_dir / item.install_name)
+
+
 def prepare_bundle(
   model: dict,
   cache_root: Path,
@@ -567,23 +626,30 @@ def prepare_bundle(
   ensure_cache_space(cache_root, sum(item.size for item in plan))
   work_dir = Path(tempfile.mkdtemp(prefix="bundle-", dir=cache_tmp_root(cache_root)))
   try:
-    if bundle_files_are_valid(bundle_dir, plan):
+    already_downloaded = bundle_files_are_valid(bundle_dir, plan)
+    if already_downloaded:
       print("MODEL_STATUS using_cached_files", flush=True)
       for item in plan:
-        shutil.copy2(bundle_dir / item.install_name, work_dir / item.install_name)
+        os.link(bundle_dir / item.install_name, work_dir / item.install_name)
     elif offline:
       raise RuntimeError(f"model is not cached for offline install: {model['id']}")
     else:
-      stage_model_files(model, work_dir)
+      with failing_as("download"):
+        stage_model_files(model, work_dir)
 
-    layout = inspect_staged_bundle(repo_root, work_dir, python_bin)
+    with failing_as("unsupported"):
+      layout = inspect_staged_bundle(repo_root, work_dir, python_bin)
+    if not already_downloaded:
+      keep_download(work_dir, bundle_dir, plan, cache_root)
+
     benchmark_ms = None
     model_names = tuple(item.install_name.removesuffix(".onnx") for item in plan)
     if not skip_rebuild:
-      benchmark_ms = rebuild_artifacts(repo_root, work_dir, python_bin, model_names, temp_dir=cache_tmp_root(cache_root),
-                                       stateful=layout == STATEFUL_LAYOUT)
-      if not bundle_is_compiled(work_dir, plan):
-        raise RuntimeError("compiled model bundle is incomplete")
+      with failing_as("compile"):
+        benchmark_ms = rebuild_artifacts(repo_root, work_dir, python_bin, model_names, temp_dir=cache_tmp_root(cache_root),
+                                         stateful=layout == STATEFUL_LAYOUT)
+        if not bundle_is_compiled(work_dir, plan):
+          raise RuntimeError("compiled model bundle is incomplete")
       print_benchmark(benchmark_ms)
 
     atomic_write_json(work_dir / "bundle.json", {
@@ -594,6 +660,8 @@ def prepare_bundle(
       "source": MANIFEST_URL,
       "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     })
+    # without this, a power loss in the next seconds can leave a bundle with empty files
+    os.sync()
     if bundle_dir.exists() or bundle_dir.is_symlink():
       remove_cache_path(bundle_dir)
     bundle_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -615,7 +683,7 @@ def compile_env(repo_root: Path, temp_dir: Path | None = None) -> dict[str, str]
     env["TEMP"] = str(temp_dir)
     env["TMP"] = str(temp_dir)
     # the default location is a small RAM disk on AGNOS
-    env["CACHEDB"] = str(Path(temp_dir) / "tinygrad-cache.db")
+    env["CACHEDB"] = str(Path(temp_dir) / TINYGRAD_CACHE_NAME)
 
   system = platform.system()
   machine = platform.machine().lower()
@@ -662,7 +730,14 @@ def rebuild_artifacts(
 
     print(f"MODEL_STATUS compiling {model_name}", flush=True)
     run_checked([python_bin, str(metadata_script), str(model_path)], repo_root, env=env)
-    proc = run_checked([python_bin, str(compile_script), str(model_path), str(models_dir / f"{model_name}_tinygrad.pkl")], repo_root, env=env)
+    try:
+      proc = run_checked([python_bin, str(compile_script), str(model_path), str(models_dir / f"{model_name}_tinygrad.pkl")], repo_root, env=env)
+    except RuntimeError as exc:
+      if "sqlite3." in str(exc) and temp_dir is not None:
+        # tinygrad's cache of compiled kernels is damaged, so without this no model could be compiled anymore
+        for path in Path(temp_dir).glob(f"{TINYGRAD_CACHE_NAME}*"):
+          path.unlink(missing_ok=True)
+      raise
     print(f"MODEL_STATUS compiled {model_name}", flush=True)
     if (model_ms := parse_benchmark_ms(proc.stdout)) is not None:
       model_times.append(model_ms)
@@ -688,8 +763,7 @@ def cached_benchmark_ms(bundle_dir: Path) -> float | None:
 def print_benchmark(benchmark_ms: float | None) -> None:
   """Printed for the result dialog in the settings, since a model that is too slow only shows up as lag while driving."""
   if benchmark_ms is not None:
-    verdict = "TOO SLOW for this device" if benchmark_ms > MODEL_MAX_MS else "Speed on this device"
-    print(f"MODEL_NOTE {verdict}: {benchmark_ms} ms per frame (limit {MODEL_MAX_MS:.0f} ms)", flush=True)
+    print(f"MODEL_SPEED {benchmark_ms} {MODEL_MAX_MS:.0f}", flush=True)
 
 
 def open_params():
@@ -758,20 +832,23 @@ def install_model(
   cache_root.mkdir(parents=True, exist_ok=True)
   python_bin = python_bin or sys.executable
 
-  manifest = manifest_for_install(manifest_source, cache_root, offline)
-  model = find_model(manifest, model_id, selector_version=selector_version)
+  with installing(cache_root):
+    with failing_as("download"):
+      manifest = manifest_for_install(manifest_source, cache_root, offline)
+    model = find_model(manifest, model_id, selector_version=selector_version)
 
-  bundle_dir, _, layout = prepare_bundle(
-    model,
-    cache_root,
-    repo_root,
-    python_bin,
-    offline=offline,
-    skip_rebuild=skip_rebuild,
-  )
-  print("MODEL_STATUS activating", flush=True)
-  previous_dir = activate_bundle(cache_root, bundle_dir)
-  print("MODEL_STATUS activated", flush=True)
+    bundle_dir, _, layout = prepare_bundle(
+      model,
+      cache_root,
+      repo_root,
+      python_bin,
+      offline=offline,
+      skip_rebuild=skip_rebuild,
+    )
+    print("MODEL_STATUS activating", flush=True)
+    previous_dir = activate_bundle(cache_root, bundle_dir)
+    os.sync()
+    print("MODEL_STATUS activated", flush=True)
 
   if update_params:
     set_current_model_param(str(model["id"]), str(model["name"]))
@@ -923,11 +1000,12 @@ def main() -> int:
   try:
     return args.func(args)
   except Exception as exc:
-    lines = [line.strip() for line in str(exc).splitlines() if line.strip()] or [type(exc).__name__]
-    if len(lines) > 1:
-      print("\n".join(lines[:-1]), file=sys.stderr)
-    # the UI shows this line, and the cause is the last line of a traceback
-    print(f"model_selector: {lines[-1]}", file=sys.stderr)
+    lines = [line.strip() for line in str(exc).splitlines() if line.strip(" ^~")] or [type(exc).__name__]  # without the markers of a traceback
+    print("\n".join(lines), file=sys.stderr)
+    # the settings show these, and the cause is at the end of a traceback
+    print(f"MODEL_ERROR {exc.reason if isinstance(exc, InstallError) else 'other'}")
+    for line in lines[-SHOWN_ERROR_LINES:]:
+      print(f"MODEL_ERROR_LINE {line}")
     return 1
 
 

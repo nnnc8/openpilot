@@ -39,10 +39,16 @@ def load_inputs(onnx_path: str) -> tuple[OnnxRunner, dict[str, np.ndarray], dict
 def compile_model(run_onnx: OnnxRunner) -> TinyJit:
   def step(img: Tensor, big_img: Tensor, **inputs: Tensor) -> Tensor:
     state = {name: inputs.pop(name) for name in list(inputs) if name.startswith("state_")}
-    new_img = img[:, -FRAME_CHANNELS:].cat(big_img[:, -FRAME_CHANNELS:], dim=0)
+    # contiguous puts the two cameras in one buffer first. The comma three's OpenCL compiler crashes on the kernel that
+    # tinygrad makes otherwise, which reads both cameras and the history of frames.
+    new_img = img[:, -FRAME_CHANNELS:].cat(big_img[:, -FRAME_CHANNELS:], dim=0).contiguous()
     outputs = run_onnx({"new_img": new_img, **{name: value.to(Device.DEFAULT) for name, value in inputs.items()}, **state})
     ret: Tensor = outputs["outputs"].cast("float32")
-    Tensor.realize(ret, *(tensor.assign(outputs[f"next_{name}"].contiguous()) for name, tensor in state.items()))
+    next_state = {name: outputs[f"next_{name}"].contiguous() for name in state}
+    # Compute everything first and then replace the history. In a single realize, tinygrad doesn't always wait with an
+    # assign until all kernels have read the old values.
+    Tensor.realize(ret, *next_state.values())
+    Tensor.realize(*(tensor.assign(next_state[name]) for name, tensor in state.items()))
     return ret
 
   return TinyJit(step, prune=True)

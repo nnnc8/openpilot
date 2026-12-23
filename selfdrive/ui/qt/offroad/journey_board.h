@@ -1,61 +1,83 @@
 #pragma once
 
-#include <QFrame>
-#include <QLabel>
+#include <vector>
 
-#include "common/friday_journey_board.h"
+#include <QGridLayout>
+#include <QLabel>
+#include <QTimer>
+#include <QWidget>
+
+#include "common/journey.h"
 #include "common/params.h"
-#include "selfdrive/ui/qt/widgets/controls.h"
+
+// One horizontal bar, split by who was driving
+class JourneySplitBar : public QWidget {
+  Q_OBJECT
+
+public:
+  explicit JourneySplitBar(int height, QWidget *parent = nullptr);
+  void setTrip(const JourneyTrip &t);
+
+private:
+  void paintEvent(QPaintEvent *event) override;
+  JourneyTrip trip;
+};
+
+// The distance of each of the last 7 days
+class JourneyWeekChart : public QWidget {
+  Q_OBJECT
+
+public:
+  struct Day {
+    QString label;
+    JourneyTrip sum;
+  };
+
+  explicit JourneyWeekChart(QWidget *parent = nullptr);
+  void setDays(const std::vector<Day> &d);
+
+private:
+  void paintEvent(QPaintEvent *event) override;
+  std::vector<Day> days;
+};
 
 class JourneyBoardPanel : public QWidget {
   Q_OBJECT
 
 public:
   explicit JourneyBoardPanel(QWidget *parent = nullptr);
-  void showEvent(QShowEvent *event) override;
 
 private:
-  QString formatTime(double seconds) const;
-  QString formatDistance(double meters) const;
-  QString formatSpeed(double speed_mps) const;
-  QString formatRatio(double ratio) const;
+  void showEvent(QShowEvent *event) override;
+  void hideEvent(QHideEvent *event) override;
   void refresh();
-  void resetJourneyBoard();
+  void refreshTrip(const JourneyTrip &trip, bool in_progress);
+  void refreshWeek(const std::vector<JourneyTrip> &trips);
+  void refreshRecent(const std::vector<JourneyTrip> &trips);
+  bool refreshTotals(const std::vector<JourneyTrip> &trips);
+  void reset();
+
+  struct Row {
+    QWidget *widget;
+    QLabel *time, *distance, *duration, *events;
+    JourneySplitBar *bar;
+  };
 
   Params params;
+  QTimer *timer;
 
-  // Totals Zone
-  QLabel *total_routes_val;
-  QLabel *total_trips_val;
-  QLabel *total_drive_time_val;
-  QLabel *total_moving_time_val;
-  QLabel *total_moving_dist_val;
-  QLabel *total_assist_time_val;
-  QLabel *total_assist_dist_val;
-  QLabel *total_assist_ratio_val;
-  QLabel *total_top_speed_val;
-  QLabel *total_assist_top_speed_val;
-  QLabel *total_alerts_val;
-  QLabel *total_interv_val;
+  QLabel *empty;
+  QWidget *content, *totals_section;
 
-  // Last Trip Zone
-  QLabel *last_drive_time_val;
-  QLabel *last_moving_time_val;
-  QLabel *last_moving_dist_val;
-  QLabel *last_assist_time_val;
-  QLabel *last_assist_dist_val;
-  QLabel *last_assist_ratio_val;
-  QLabel *last_top_speed_val;
-  QLabel *last_assist_top_speed_val;
-  QLabel *last_alerts_val;
-  QLabel *last_interv_val;
+  QLabel *trip_title, *trip_time, *trip_distance, *trip_duration, *trip_details;
+  JourneySplitBar *trip_bar;
+  QLabel *full_share, *steer_share, *manual_share;
 
-  // Last 7 Days Zone
-  QLabel *trend_trips_val;
-  QLabel *trend_dist_val;
-  QLabel *trend_assist_time_val;
-  QLabel *trend_assist_dist_val;
-  QLabel *trend_assist_ratio_val;
-  QLabel *trend_avg_alerts_val;
-  QLabel *trend_avg_interv_val;
+  QLabel *week_summary;
+  JourneyWeekChart *week_chart;
+
+  QWidget *recent;
+  std::vector<Row> rows;
+
+  QLabel *total_distance, *total_time, *total_full, *total_note;
 };

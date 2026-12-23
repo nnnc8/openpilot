@@ -8,7 +8,7 @@ from flask.testing import FlaskClient
 from openpilot.common.params import Params
 from openpilot.system.fleetmanager import auth, fleet_manager, indexer
 from openpilot.system.fleetmanager import helpers as fleet
-from openpilot.system.fleetmanager.tests.conftest import ROUTE
+from openpilot.system.fleetmanager.tests.conftest import ROUTE, write_rlog
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
 
@@ -84,7 +84,7 @@ def test_changing_the_password_ends_sessions(user, monkeypatch):
 
 
 def test_pages(user):
-  for path in ("/", "/about", "/health", "/error_logs"):
+  for path in ("/", "/about", "/error_logs"):
     assert user.get(path).status_code == 200, path
   assert user.get("/footage/some-route").location == "/"
 
@@ -164,6 +164,27 @@ def test_evidence(user, vehicle, add_segment):
   with zipfile.ZipFile(io.BytesIO(response.data)) as pack:
     assert json.loads(pack.read("git.json"))["branch"] == "my-branch"
     assert json.loads(pack.read("route.json"))["id"] == ROUTE
+    assert set(json.loads(pack.read("params.json"))) == set(fleet.DRIVING_SETTINGS)
+
+
+def test_signals(user, vehicle, add_segment):
+  path = f"/api/trips/{ROUTE}/signals.zip"
+  for num in range(3):
+    directory = add_segment(num, recording=num == 2)
+    if num > 0:
+      write_rlog(directory / "rlog.zst", seconds=1)
+  indexer.index_new_segments()
+  for state, status in ((OFF, 200), (PARK, 200), (DRIVE, 423)):
+    vehicle(state)
+    assert user.get(f"{path}?start=0&end=180").status_code == status
+  vehicle(PARK)
+  assert user.get(f"{path}?start=0&end=60").status_code == 404
+  assert user.get(f"{path}?start=0&end=99999").status_code == 400
+
+  response = user.get(f"{path}?start=0&end=180")
+  assert "filename*=UTF-8''2026-06-21_0801_%E8%BB%8A" in response.headers["Content-Disposition"]
+  with zipfile.ZipFile(io.BytesIO(response.data)) as pack:
+    assert json.loads(pack.read("segments.json")) == [{"id": f"{ROUTE}--1", "recording": False}, {"id": f"{ROUTE}--2", "recording": True}]
 
 
 def test_driving_stops_everything(monkeypatch):

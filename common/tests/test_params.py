@@ -113,8 +113,6 @@ class TestParams:
     self.params.remove("LanguageSetting")
     self.params.remove("LongitudinalPersonality")
     self.params.remove("LiveParameters")
-    self.params.remove("FridayLongitudinalBrakeAssist")
-    self.params.remove("FridayBrakeAssistHighConfidenceMin")
 
     assert self.params.get("LanguageSetting") is None
     assert self.params.get("LanguageSetting", return_default=False) is None
@@ -122,8 +120,6 @@ class TestParams:
     assert isinstance(self.params.get("LongitudinalPersonality", return_default=True), int)
     assert self.params.get("LiveParameters") is None
     assert self.params.get("LiveParameters", return_default=True) is None
-    assert self.params.get("FridayLongitudinalBrakeAssist", return_default=True) is False
-    assert self.params.get("FridayBrakeAssistHighConfidenceMin", return_default=True) == 0.70
 
   def test_params_get_type(self):
     # json

@@ -1,7 +1,7 @@
 Import('env', 'envCython', 'arch')
 
 common_libs = [
-  'friday_journey_board.cc',
+  'journey.cc',
   'params.cc',
   'swaglog.cc',
   'util.cc',
@@ -15,10 +15,7 @@ Export('_common')
 
 if GetOption('extras'):
   env.Program('tests/test_common',
-              ['tests/test_runner.cc', 'tests/test_params.cc', 'tests/test_util.cc', 'tests/test_swaglog.cc'],
-              LIBS=[_common, 'json11', 'zmq', 'pthread'])
-  env.Program('tests/test_friday_journey_board',
-              ['tests/test_friday_journey_board.cc'],
+              ['tests/test_runner.cc', 'tests/test_params.cc', 'tests/test_util.cc', 'tests/test_swaglog.cc', 'tests/test_journey.cc'],
               LIBS=[_common, 'json11', 'zmq', 'pthread'])
 
 # Cython bindings

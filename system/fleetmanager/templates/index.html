@@ -31,7 +31,7 @@
         </div>
         <p id="indexing" class="muted" hidden></p>
         <div id="list"></div>
-        <nav class="links"><a href="/health">健康中心</a><a href="/error_logs">錯誤日誌</a><a href="/about">關於</a></nav>
+        <nav class="links"><a href="/error_logs">錯誤日誌</a><a href="/about">關於</a></nav>
       </section>
 
       <main id="viewer" hidden>
@@ -88,6 +88,14 @@
               <button id="full" class="outline">下載整趟影片</button>
               <button id="merge-full" class="outline">合成整趟多鏡頭</button>
               <button id="evidence" class="outline">下載診斷封包</button>
+            </div>
+            <div class="actions signals">
+              <select id="signals-range" aria-label="車輛訊號的範圍">
+                <option value="600">最後 10 分鐘</option>
+                <option value="1200">最後 20 分鐘</option>
+                <option value="">上面選的片段</option>
+              </select>
+              <button id="signals" class="outline">下載車輛訊號</button>
             </div>
           </details>
         </section>

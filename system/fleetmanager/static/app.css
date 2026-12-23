@@ -6,7 +6,7 @@ h1, h2 { margin: 0; font-weight: 500; line-height: 1.2; }
 h1 { font-size: 32px; }
 h2 { font-size: 22px; }
 strong { font-weight: 500; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 4px; background: none; cursor: pointer; touch-action: manipulation; }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -69,6 +69,8 @@ main { min-width: 0; }
 .file-name { margin: 10px 0 14px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .file-name span { color: var(--ink); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.signals { margin-top: 10px; }
+.signals select { min-height: 44px; padding: 0 12px; border: 1px solid #c4cac7; border-radius: 4px; background: #fff; }
 #message { min-height: 21px; margin: 12px 0; }
 summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 .job { margin: 0; padding: 14px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }

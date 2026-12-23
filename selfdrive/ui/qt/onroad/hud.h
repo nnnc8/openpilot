@@ -50,8 +50,6 @@ private:
   bool turnSignalLeft = false;
   bool turnSignalRight = false;
   bool rightHandDM = false;
-  bool fridayToyotaScenePresets = false;
-  int toyotaAccelProfile = 3;
   int personalityProfile = 0;
   int animationFrameIndex = 0;
   static constexpr int totalFrames = 4;

@@ -47,25 +47,20 @@ FRIDAY completely revamps the stock openpilot interface with a premium design la
 Tuned for safety, smoothness, and responsiveness:
 * **Toyota Brake Hold v2:** A custom state machine for automatic brake hold that prevents manual override lockouts and supports smooth resume transitions.
 * **AEB Safety Gate:** Safety interlock that automatically gates and disables custom brake hold commands during Autonomous Emergency Braking (AEB) activations.
-* **Scene Acceleration Presets:** Quick-select presets tailored to specific driving environments (e.g., highway, city, heavy traffic) that optimize ACC response profiles.
 * **Corolla TSS2 Dynamic Follow Tune:** Tighter, more responsive headways specifically optimized for Corolla TSS2 platforms to prevent aggressive cut-ins.
 
-### 3. Drive Telemetry & Journey Board v2
+### 3. Journey Board
 Keep track of your driving statistics directly from the device:
-* **Journey Board v2:** A telemetry dashboard that replaces legacy achievements with pure drive statistics.
-* **Active Assist Metrics:** Tracks real-time steering/pedal assist ratios and mileage.
+* **Trips:** Distance, time and stops of every trip, from the first to the last time the car moved.
+* **Who was driving:** Every trip is split into full assist, steering only, and manual driving.
+* **Survives power loss:** An interrupted trip is finished on the next start instead of being merged into the next one. The history is in `/data/journey`.
 * **Localized Layouts:** Clean layouts with full Traditional Chinese (`zh-CHT`) and Simplified Chinese (`zh-CHS`) translation support.
 
-### 4. Quiet Cabin & Audio Control
-* **Quiet Cabin v1:** Suppresses repetitive and unnecessary vehicle alert beeps (e.g., lane warnings, TSS feedback beeps) for a quieter, more comfortable passenger cabin.
+### 4. Audio Control
 * **Custom Acoustic Feedback:** Automatic brake hold activation triggers are coupled with premium audio prompts (e.g., BMW Bong).
 * **Beep Safety Audit:** Features full CAN signal audits for idle door locking and beep suppression.
 
-### 5. Diagnostics & Health Monitor
-* **FRIDAY Health Center:** An active diagnostic daemon (`friday_healthd`) monitoring CPU temperatures, voltage spikes, and local hardware aging.
-* **Web Diagnostic Portal:** Fully integrated with the local web manager to view hardware statuses remotely.
-
-### 6. Web Manager (Fleet Manager) Optimizations
+### 5. Web Manager (Fleet Manager) Optimizations
 * **Optimized Mobile Route Viewer:** Ported from `dev-c3`, featuring a fluid, responsive UI tailored for mobile screens.
 * **Fast Disk Summary:** Restricted directory depth scans reduce disk read amplification and accelerate list load times.
 
@@ -115,8 +110,8 @@ scons -j$(nproc)
 ### Run Stability Check
 Verify code format and run the local sanity checks:
 ```bash
-pytest selfdrive/selfdrived/tests/test_toyota_presets_selfdrived.py
-scons common/tests/test_friday_journey_board
+pytest selfdrive/selfdrived/tests/test_comm_issue.py
+scons common/tests/test_common && common/tests/test_common "journey*"
 ```
 
 ---

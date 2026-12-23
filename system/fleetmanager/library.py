@@ -151,10 +151,13 @@ def mark_now() -> None:
   _add_mark(segment.segment_id, min(max(0., elapsed), fleet.SEGMENT_SEC))
 
 
+def time_stem(trip: dict[str, Any], t: float) -> str:
+  return dt.datetime.fromtimestamp(trip["start"] + t, TIMEZONE).strftime("%Y-%m-%d_%H%M")
+
+
 def file_stem(trip: dict[str, Any], start: float | None = None, end: float | None = None) -> str:
   """For example 2026-12-23_0830_重煞車_中山區. The files on the device keep their own names."""
-  at = dt.datetime.fromtimestamp(trip["start"] + (start or 0), TIMEZONE)
-  parts = [at.strftime("%Y-%m-%d_%H%M")]
+  parts = [time_stem(trip, start or 0)]
   events = [] if start is None or end is None else [e for e in trip["events"] if start <= e["t"] <= end]
   if events:
     # the most important one names the file

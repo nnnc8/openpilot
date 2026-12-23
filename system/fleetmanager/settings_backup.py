@@ -102,7 +102,7 @@ def get_changes(params: Params, settings: dict) -> list[dict]:
           for key in (*TOGGLES, *CHOICES) if key in settings and settings[key] != current.get(key)]
 
 
-def restore(params: Params, settings: dict) -> list[dict]:
+def write_changes(params: Params, settings: dict) -> list[dict]:
   changes = get_changes(params, settings)
   for change in changes:
     key = change["key"]
@@ -112,3 +112,23 @@ def restore(params: Params, settings: dict) -> list[dict]:
       params.remove("LiveDelay")
     params.put(key, settings[key])
   return changes
+
+
+def restore(params: Params, settings: dict) -> list[dict]:
+  # the device can lose power at any moment, so keep the whole file until everything is written
+  params.put("SettingsRestore", {"format": FORMAT, "version": VERSION, "settings": settings})
+  changes = write_changes(params, settings)
+  params.remove("SettingsRestore")
+  return changes
+
+
+def finish_restore(params: Params) -> None:
+  """Finishes a restore that lost power halfway. Called by the manager, before anything reads the settings."""
+  backup = params.get("SettingsRestore")
+  if backup is None:
+    return
+  try:
+    write_changes(params, parse(backup)[0])
+  except InvalidBackup:
+    pass  # from another version
+  params.remove("SettingsRestore")

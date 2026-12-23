@@ -40,12 +40,16 @@ class TestManager:
 
   def test_fleetmanager_runs_offroad_only(self, monkeypatch):
     fleetmanager = managed_processes["fleetmanager"]
-    monkeypatch.setattr("openpilot.system.manager.process_config.check_packages_and_install", lambda: True)
     params = Params()
     CP = car.CarParams.new_message()
 
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: name)
     assert fleetmanager.should_run(False, params, CP)
     assert not fleetmanager.should_run(True, params, CP)
+
+    # it needs both of its packages
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: None if name == "kaitaistruct" else name)
+    assert not fleetmanager.should_run(False, params, CP)
 
   def test_clear_legacy_top_params_removes_unknown_keys(self):
     params = Params()

@@ -1490,15 +1490,6 @@ Internet access from mobile phone (tethering) is required.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Enable Toyota Drive Mode Button</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>TOP will link the Acceleration Personality to the car&apos;s physical drive mode selector.
-Reboot Required.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Use Toyota Stock Longitudinal Control</source>
         <translation type="unfinished"></translation>
     </message>

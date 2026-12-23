@@ -34,6 +34,22 @@ LOCK_MAX_AGE = 5 * 60
 CHUNK_SIZE = 1024 * 512
 SEGMENT_NAME = re.compile(r"[0-9A-Za-z-]+--\d+")
 
+# what changes how the car drives, for the evidence pack
+DRIVING_SETTINGS = (
+  "AccelPersonality",
+  "AleSato_AutomaticBrakeHold",
+  "AlwaysOnDM",
+  "Dynamic_Follow",
+  "ExperimentalMode",
+  "LongitudinalPersonality",
+  "NudgelessLaneChange",
+  "ReverseAccChange",
+  "SmartCruiseControlVision",
+  "SmoothStops",
+  "TimSignals",
+  "road_edge_detection",
+)
+
 # next to the recordings, since /tmp is a 150MB RAM disk on AGNOS and too small for rendered videos
 DEVICE_CACHE_ROOT = "/data/media/0/fleetmanager_cache"
 DEVICE_INDEX_ROOT = "/data/media/0/fleetmanager_index"
@@ -253,23 +269,14 @@ def prune_cache() -> None:
       total -= size
 
 
-def get_health_state() -> dict[str, Any]:
-  from openpilot.common.params import Params
-  from openpilot.system.friday_health.model import get_default_health_state
-  health: dict[str, Any] = Params().get("FridayHealthState") or get_default_health_state()
-  return health
-
-
 def build_evidence_pack(route_id: str, trip: dict[str, Any]) -> str:
   import zipfile
   from openpilot.common.params import Params
-  from openpilot.system.friday_health.model import get_current_watched_params
 
   params = Params()
   contents = {
-    "health.json": get_health_state(),
     "route.json": trip,
-    "params.json": get_current_watched_params(params),
+    "params.json": {key: params.get(key) for key in DRIVING_SETTINGS},
     "git.json": {
       "commit": params.get("GitCommit") or "unknown",
       "branch": params.get("GitBranch") or "unknown",

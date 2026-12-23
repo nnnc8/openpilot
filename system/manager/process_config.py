@@ -131,7 +131,6 @@ procs = [
   PythonProcess("lagd", "selfdrive.locationd.lagd", only_onroad),
   PythonProcess("ubloxd", "system.ubloxd.ubloxd", ublox, enabled=TICI),
   PythonProcess("pigeond", "system.ubloxd.pigeond", ublox, enabled=TICI),
-  PythonProcess("friday_traffic_intentd", "top.selfdrive.controls.lib.acc_integrated_brake_assist.traffic_intentd", only_onroad),
   PythonProcess("plannerd", "selfdrive.controls.plannerd", not_long_maneuver),
   PythonProcess("maneuversd", "tools.longitudinal_maneuvers.maneuversd", long_maneuver),
   PythonProcess("radard", "selfdrive.controls.radard", only_onroad),
@@ -146,7 +145,6 @@ procs = [
   # TOP
   # A daemon is not part of managerState, so a crash of this optional web server can't disengage openpilot
   DaemonProcess("fleetmanager", "system.fleetmanager.manage_fleetmanager", "FleetManagerPid"),
-  PythonProcess("friday_healthd", "system.friday_health.friday_healthd", always_run),
   NativeProcess("locationd_llk", "top/selfdrive/locationd", ["./locationd"], only_onroad),
 
   # debug procs

@@ -1358,10 +1358,6 @@ Internet access from mobile phone (tethering) is required.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Enable Toyota Drive Mode Button</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Use Toyota Stock Longitudinal Control</source>
         <translation>使用 Toyota 原厂纵向控制</translation>
     </message>
@@ -1381,12 +1377,6 @@ NOTE: This will show &apos;Car Detected in Blindspot&apos; warning.</source>
     <message>
         <source>FRIDAY will display alerts but only play the most important warning sounds. This feature can be toggled while the car is on.</source>
         <translation>FRIDAY 会显示警报，但只播放最重要的警告音。此功能可在车辆通电时切换。</translation>
-    </message>
-    <message>
-        <source>FRIDAY will link the Acceleration Personality to the car&apos;s physical drive mode selector.
-Reboot Required.</source>
-        <translation>FRIDAY 会将加速模式与车辆实体驾驶模式选择器联动。
-需要重新启动。</translation>
     </message>
 </context>
 <context>

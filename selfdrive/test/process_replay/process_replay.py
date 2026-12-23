@@ -465,7 +465,7 @@ CONFIGS = [
   ProcessConfig(
     proc_name="plannerd",
     pubs=["modelV2", "carControl", "carState", "controlsState", "liveParameters", "radarState", "selfdriveState",
-          "carStateTOP", "fridayTrafficIntent"],
+          "carStateTOP"],
     subs=["longitudinalPlan", "driverAssistance", "longitudinalPlanTOP"],
     ignore=["logMonoTime", "longitudinalPlan.processingDelay", "longitudinalPlan.solverExecutionTime"],
     init_callback=get_car_params_callback,

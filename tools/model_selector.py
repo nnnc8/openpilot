@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import datetime
 import hashlib
 import http.client
 import json
@@ -221,6 +222,19 @@ def list_installable_models(manifest: dict, selector_version: int = SELECTOR_VER
     for model in manifest.get("models", [])
     if model_is_installable(model, selector_version=selector_version)
   ]
+
+
+def sort_newest_first(models: list[dict]) -> list[dict]:
+  """Models of the same day go by their version (v3, v2, v1), and those without a usable date go last."""
+  def sort_key(model: dict) -> tuple[datetime.date, list[str | int]]:
+    try:
+      added_at = datetime.date.fromisoformat(str(model.get("added_at"))[:10])
+    except ValueError:
+      added_at = datetime.date.min
+    name = re.split(r"(\d+)", str(model["name"]).lower())
+    return added_at, [int(part) if part.isdecimal() else part for part in name]
+
+  return sorted(models, key=sort_key, reverse=True)
 
 
 def load_manifest(source: str = MANIFEST_URL) -> dict:
@@ -522,6 +536,13 @@ def activate_bundle(cache_root: Path, bundle_dir: Path) -> Path | None:
   return previous
 
 
+def activate_built_in_model(cache_root: Path) -> None:
+  """The model that was active stays in the cache, so it can be selected again without a download."""
+  active_link = cache_root / CACHE_ACTIVE_NAME
+  if active_link.is_symlink():
+    os.replace(active_link, cache_root / CACHE_PREVIOUS_NAME)
+
+
 def prepare_bundle(
   model: dict,
   cache_root: Path,
@@ -671,7 +692,7 @@ def print_benchmark(benchmark_ms: float | None) -> None:
     print(f"MODEL_NOTE {verdict}: {benchmark_ms} ms per frame (limit {MODEL_MAX_MS:.0f} ms)", flush=True)
 
 
-def set_current_model_param(model_id: str, model_name: str) -> None:
+def open_params():
   try:
     repo_root = str(repo_root_from_file())
     if repo_root not in sys.path:
@@ -682,11 +703,15 @@ def set_current_model_param(model_id: str, model_name: str) -> None:
       from common.params import Params
   except Exception as exc:
     print(f"Warning: unable to update DrivingModelV5 param: {exc}", file=sys.stderr)
-    return
+    return None
+  return Params()
 
-  params = Params()
-  params.put("DrivingModelV5", model_id)
-  params.put("DrivingModelNameV5", model_name)
+
+def set_current_model_param(model_id: str, model_name: str) -> None:
+  params = open_params()
+  if params is not None:
+    params.put("DrivingModelV5", model_id)
+    params.put("DrivingModelNameV5", model_name)
 
 
 def restore_model_params(params, cache_root: Path) -> None:
@@ -822,7 +847,7 @@ def cmd_list(args: argparse.Namespace) -> int:
   manifest, status = load_manifest_for_list(args, cache_root)
   models = [
     model_summary(model, cache_root=cache_root, manifest_status=status)
-    for model in list_installable_models(manifest, selector_version=args.selector_version)
+    for model in sort_newest_first(list_installable_models(manifest, selector_version=args.selector_version))
   ]
 
   if args.format == "json":
@@ -852,6 +877,16 @@ def cmd_install(args: argparse.Namespace) -> int:
   return 0
 
 
+def cmd_stock(args: argparse.Namespace) -> int:
+  cache_root = Path(args.cache_root).resolve()
+  activate_built_in_model(cache_root)
+  params = open_params()
+  if params is not None:
+    restore_model_params(params, cache_root)
+  print("Using the built-in model")
+  return 0
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
   parser = argparse.ArgumentParser(description="List and install signed TOP01013-C3 driving models.")
   parser.add_argument("--manifest", default=MANIFEST_URL, help="models.json URL or local path")
@@ -876,6 +911,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
   install_parser.add_argument("--no-param", action="store_true", help="Do not update DrivingModel params after install")
   install_parser.add_argument("--offline", action="store_true", help="Install only from the verified cache")
   install_parser.set_defaults(func=cmd_install)
+
+  stock_parser = subparsers.add_parser("stock", help="Go back to the built-in model")
+  stock_parser.set_defaults(func=cmd_stock)
   return parser
 
 

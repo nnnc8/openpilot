@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -14,8 +15,25 @@ from openpilot.system.version import get_build_metadata
 MAX_CACHE_SIZE = 4e9 if "CI" in os.environ else 2e9
 CACHE_DIR = Path("/data/scons_cache" if AGNOS else "/tmp/scons_cache")
 
+# The comma three can lose its power at any time, since it's usually powered by the car.
+# What was written in the seconds before that is often empty afterwards.
+UNFINISHED_BUILD = ".build_unfinished"
+CLEANED_BUILD = ".build_cleaned"
+
 TOTAL_SCONS_NODES = 2280
 MAX_BUILD_PROGRESS = 100
+
+def prepare_after_power_loss() -> None:
+  # scons doesn't check what it finds in its cache, and an empty config or lock in there even makes every build fail
+  for f in CACHE_DIR.rglob('*'):
+    if f.is_file() and f.stat().st_size == 0:
+      f.unlink()
+
+  unfinished = Path(BASEDIR) / UNFINISHED_BUILD
+  if unfinished.exists():
+    # without this file, scons takes the finished files from its cache, instead of trusting the ones in the tree
+    (Path(BASEDIR) / ".sconsign.dblite").unlink(missing_ok=True)
+  unfinished.touch()
 
 def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
   env = os.environ.copy()
@@ -30,10 +48,21 @@ def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
     HARDWARE.set_power_save(False)
     os.sched_setaffinity(0, range(8))  # ensure we can use the isolcpus cores
 
+  prepare_after_power_loss()
+  cleaned = Path(BASEDIR) / CLEANED_BUILD
+
   # building with all cores can result in using too
   # much memory, so retry with less parallelism
   compile_output: list[bytes] = []
-  for n in (nproc, nproc/2, 1):
+  for n, clean in ((nproc, False), (nproc/2, False), (1, False), (nproc/2, True)):
+    if clean:
+      # A damaged file could be the reason, so start over once. This takes long, so it's not repeated on every boot.
+      if not AGNOS or cleaned.exists():
+        break
+      cleaned.touch()
+      shutil.rmtree(CACHE_DIR, ignore_errors=True)
+      subprocess.run(["scons", "-c", *extra_args], cwd=BASEDIR, env=env)
+
     compile_output.clear()
     scons: subprocess.Popen = subprocess.Popen(["scons", f"-j{int(n)}", "--cache-populate", *extra_args], cwd=BASEDIR, env=env, stderr=subprocess.PIPE)
     assert scons.stderr is not None
@@ -85,6 +114,11 @@ def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
       break
     cache_size -= f.stat().st_size
     f.unlink()
+
+  # from here on, a power loss can't damage the build
+  os.sync()
+  for name in (UNFINISHED_BUILD, CLEANED_BUILD):
+    (Path(BASEDIR) / name).unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

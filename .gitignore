@@ -10,6 +10,8 @@ venv/
 .overlay_init
 .overlay_consistent
 .sconsign.dblite
+.build_unfinished
+.build_cleaned
 a.out
 .hypothesis
 .cache/

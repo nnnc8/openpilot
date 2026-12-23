@@ -17,8 +17,9 @@ class FridayHealthDaemon:
   def __init__(self):
     self.params = Params()
     self.rk = Ratekeeper(1, print_delay_threshold=None) # run at 1Hz, but we throttle writes to 10s
+    # not carState: it already has as many readers as msgq can serve, one more makes all of them lose messages
     self.sm = messaging.SubMaster([
-      'deviceState', 'pandaStates', 'managerState', 'selfdriveState', 'carState'
+      'deviceState', 'pandaStates', 'managerState', 'selfdriveState', 'livePose'
     ])
     
     # Load or initialize state
@@ -215,19 +216,16 @@ class FridayHealthDaemon:
         if is_critical:
           self.trip_alerts += 1
 
-    # Edge detection of interventions and hard brakes from carState
-    if self.sm.updated['carState'] and self.sm.updated['selfdriveState']:
-      cs = self.sm['carState']
-      ss = self.sm['selfdriveState']
-      
-      # Intervention count
-      overriding = ss.enabled and (cs.brakePressed or cs.gasPressed or cs.steeringPressed)
+    # Edge detection of interventions (gas or steering while engaged) and hard brakes
+    if self.sm.updated['selfdriveState']:
+      overriding = self.sm['selfdriveState'].state == messaging.log.SelfdriveState.OpenpilotState.overriding
       if overriding and not self.overriding_prev:
         self.trip_interventions += 1
       self.overriding_prev = overriding
-      
-      # Hard brake count
-      hard_braking = not cs.standstill and cs.aEgo < -2.5
+
+    if self.sm.updated['livePose']:
+      accel = self.sm['livePose'].accelerationDevice
+      hard_braking = accel.valid and accel.x < -2.5
       if hard_braking and not self.hard_braking_prev:
         self.trip_hard_brakes += 1
       self.hard_braking_prev = hard_braking

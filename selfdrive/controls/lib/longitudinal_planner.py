@@ -14,7 +14,6 @@ from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDX
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
-from openpilot.top.selfdrive.controls.lib.auto_experimental import AutoExperimental
 from openpilot.top.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerTOP
 
 LON_MPC_STEP = 0.2  # first step is 0.2s
@@ -92,7 +91,6 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
     self.params = Params()
     self.dynamic_follow = False
     self.dynamic_follow = self.params.get_bool("Dynamic_Follow")
-    self.auto_experimental = AutoExperimental(dt) if self.params.get_bool("AutoExperimentalMode") else None
 
   @staticmethod
   def parse_model(model_msg):
@@ -219,12 +217,6 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
     if mode == 'acc':
       output_a_target = output_a_target_mpc
       self.output_should_stop = output_should_stop_mpc
-      if self.auto_experimental is not None:
-        self.auto_experimental.update(not reset_state, v_ego, sm['carState'].standstill, sm['radarState'].leadOne.status, sm['modelV2'])
-        output_a_target, self.output_should_stop = self.auto_experimental.apply(output_a_target_mpc, output_should_stop_mpc,
-                                                                                output_a_target_e2e, output_should_stop_e2e)
-        if output_a_target < output_a_target_mpc:
-          self.mpc.source = 'e2e'
     else:
       output_a_target = min(output_a_target_mpc, output_a_target_e2e)
       self.output_should_stop = output_should_stop_e2e or output_should_stop_mpc

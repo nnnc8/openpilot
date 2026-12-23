@@ -35,8 +35,11 @@ CACHE_MANIFEST_NAME = "models_v4.json"
 CACHE_STATUS_NAME = "manifest_status.json"
 CACHE_BUNDLES_DIR = "bundles"
 CACHE_TMP_DIR = "tmp"
-CACHE_ACTIVE_NAME = "active"
-CACHE_PREVIOUS_NAME = "previous"
+# modeld crashes on the newer models in versions up to 4, so those keep a selection of their own.
+# This way, going back to an older branch always brings back the model that it was driving with.
+CACHE_ACTIVE_NAME = "active-v5"
+CACHE_PREVIOUS_NAME = "previous-v5"
+CACHE_OLD_ACTIVE_NAME = "active"
 CACHE_MAX_BYTES = 1024 * 1024 * 1024
 CACHE_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 DOWNLOAD_ATTEMPTS = 4
@@ -477,7 +480,7 @@ def prune_cache(cache_root: Path, force: bool = False) -> None:
     return
 
   protected = set()
-  for name in (CACHE_ACTIVE_NAME, CACHE_PREVIOUS_NAME):
+  for name in (CACHE_ACTIVE_NAME, CACHE_PREVIOUS_NAME, CACHE_OLD_ACTIVE_NAME):
     link = cache_root / name
     if link.is_symlink():
       protected.add(Path(os.path.realpath(link)))
@@ -678,12 +681,24 @@ def set_current_model_param(model_id: str, model_name: str) -> None:
     except ModuleNotFoundError:
       from common.params import Params
   except Exception as exc:
-    print(f"Warning: unable to update DrivingModel param: {exc}", file=sys.stderr)
+    print(f"Warning: unable to update DrivingModelV5 param: {exc}", file=sys.stderr)
     return
 
   params = Params()
-  params.put("DrivingModel", model_id)
-  params.put("DrivingModelName", model_name)
+  params.put("DrivingModelV5", model_id)
+  params.put("DrivingModelNameV5", model_name)
+
+
+def restore_model_params(params, cache_root: Path) -> None:
+  """Older versions delete the params that they don't know, and can delete the models that they didn't select."""
+  active = active_bundle_target(cache_root)
+  if active is None:
+    params.remove("DrivingModelV5")
+    params.remove("DrivingModelNameV5")
+  elif params.get("DrivingModelV5") is None:
+    bundle = json.loads((active / "bundle.json").read_text(encoding="utf-8"))
+    params.put("DrivingModelV5", bundle["id"])
+    params.put("DrivingModelNameV5", bundle["name"])
 
 
 def manifest_for_install(manifest_source: str, cache_root: Path, offline: bool) -> dict:

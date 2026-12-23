@@ -41,7 +41,7 @@ void DrivingModelSelectorControl::showEvent(QShowEvent *event) {
 }
 
 void DrivingModelSelectorControl::refresh() {
-  const QString name = QString::fromStdString(params.get("DrivingModelName"));
+  const QString name = QString::fromStdString(params.get("DrivingModelNameV5"));
   setValue(name.isEmpty() ? tr("Stock") : name);
   setDescription(tr("Source: happymaj11r/openpilot-models\nManifest and cache status are checked offroad."));
 }
@@ -289,7 +289,7 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
     QMap<QString, QString> ids_by_label;
     QMap<QString, QString> names_by_label;
     QString current_label;
-    const QString current_id = QString::fromStdString(params.get("DrivingModel"));
+    const QString current_id = QString::fromStdString(params.get("DrivingModelV5"));
     for (const QJsonValue &value : models) {
       const QJsonObject model = value.toObject();
       const QString id = model["id"].toString();

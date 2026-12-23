@@ -7,7 +7,13 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from openpilot.common.params import Params
 from openpilot.tools.model_selector import (
+  CACHE_ACTIVE_NAME,
+  CACHE_BUNDLES_DIR,
+  CACHE_OLD_ACTIVE_NAME,
+  activate_bundle,
+  active_bundle_target,
   cached_benchmark_ms,
   install_model,
   download_file,
@@ -19,6 +25,9 @@ from openpilot.tools.model_selector import (
   model_file_plan,
   prepare_bundle,
   print_benchmark,
+  prune_cache,
+  restore_model_params,
+  set_current_model_param,
   sync_manifest,
   verify_manifest_signature,
 )
@@ -245,7 +254,7 @@ class TestModelSelector(unittest.TestCase):
 
       self.assertEqual(result.layout, "top01013-two-onnx")
       self.assertIsNone(result.previous_dir)
-      self.assertTrue((root / "cache" / "active").is_symlink())
+      self.assertTrue((root / "cache" / CACHE_ACTIVE_NAME).is_symlink())
       self.assertEqual((result.bundle_dir / "driving_vision.onnx").read_bytes(), b"new driving_vision.onnx")
       self.assertEqual((models_dir / "driving_vision.onnx").read_bytes(), b"old driving_vision.onnx")
       set_param.assert_called_once_with("opv7", "opv7")
@@ -284,7 +293,52 @@ class TestModelSelector(unittest.TestCase):
           )
 
       self.assertEqual((models_dir / "driving_vision.onnx").read_bytes(), b"old driving_vision.onnx")
-      self.assertFalse((root / "cache" / "active").exists())
+      self.assertFalse((root / "cache" / CACHE_ACTIVE_NAME).exists())
+
+  def test_older_versions_keep_the_model_they_selected(self):
+    with tempfile.TemporaryDirectory() as temp_dir:
+      cache_root = Path(temp_dir)
+      old, first, second, unused = (cache_root / CACHE_BUNDLES_DIR / name for name in ("old", "first", "second", "unused"))
+      for bundle_dir in (old, first, second, unused):
+        bundle_dir.mkdir(parents=True)
+      (cache_root / CACHE_OLD_ACTIVE_NAME).symlink_to(old, target_is_directory=True)
+      self.assertIsNone(active_bundle_target(cache_root))
+
+      activate_bundle(cache_root, first)
+      activate_bundle(cache_root, second)
+      prune_cache(cache_root, force=True)
+
+      self.assertEqual(active_bundle_target(cache_root), second.resolve())
+      self.assertEqual((cache_root / CACHE_OLD_ACTIVE_NAME).resolve(), old.resolve())
+      self.assertEqual({path.name for path in (cache_root / CACHE_BUNDLES_DIR).iterdir()}, {"old", "first", "second"})
+
+  def test_selected_model_is_shown_after_using_an_older_version(self):
+    params = Params()
+    params.put("DrivingModel", "opv6")
+    with tempfile.TemporaryDirectory() as temp_dir:
+      cache_root = Path(temp_dir)
+      bundle_dir = cache_root / CACHE_BUNDLES_DIR / "cheddar"
+      bundle_dir.mkdir(parents=True)
+      (bundle_dir / "bundle.json").write_text('{"id": "cheddar", "name": "Cheddar"}')
+      activate_bundle(cache_root, bundle_dir)
+      set_current_model_param("cheddar", "Cheddar")
+      self.assertEqual(params.get("DrivingModel"), "opv6")
+
+      # it deletes the params that it doesn't know
+      params.remove("DrivingModelV5")
+      params.remove("DrivingModelNameV5")
+      restore_model_params(params, cache_root)
+      self.assertEqual((params.get("DrivingModelV5"), params.get("DrivingModelNameV5")), ("cheddar", "Cheddar"))
+
+      # modeld changes the name when the model doesn't load
+      params.put("DrivingModelNameV5", "Stock (Cheddar failed to load)")
+      restore_model_params(params, cache_root)
+      self.assertEqual(params.get("DrivingModelNameV5"), "Stock (Cheddar failed to load)")
+
+      # and it can delete the model to free up space
+      bundle_dir.rename(cache_root / "deleted")
+      restore_model_params(params, cache_root)
+      self.assertEqual((params.get("DrivingModelV5"), params.get("DrivingModelNameV5")), (None, None))
 
   def test_model_with_its_own_history_gets_the_right_compiler(self):
     def stage_files(_model, staging_dir: Path):

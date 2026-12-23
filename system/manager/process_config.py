@@ -1,6 +1,5 @@
 import os
 import operator
-import importlib.util
 import platform
 
 from cereal import car
@@ -55,37 +54,6 @@ def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
 
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started
-
-def check_packages_and_install() -> bool:
-  # Never install packages from the manager loop. The fleetmanager is optional
-  # and missing dependencies must not block boot or onroad services.
-  flask_available = importlib.util.find_spec("flask") is not None
-  kaitaistruct_available = importlib.util.find_spec("kaitaistruct") is not None
-
-  if not (flask_available and kaitaistruct_available):
-    return False
-
-  params = Params()
-
-  if params.get_bool("PackagesInstallRequested"):
-    params.put_bool("PackagesInstallRequested", False)
-
-  if not params.get_bool("SecondBoot"):
-    params.put_bool("SecondBoot", True)
-
-  return True
-
-def reset_install_status(params: Params) -> None:
-  params.put_bool("PackagesInstallRequested", False)
-
-def flask_ready_and_second_boot(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return check_packages_and_install()
-
-def flask_simple_check(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return importlib.util.find_spec("flask") is not None
-
-def kaitaistruct_check(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return importlib.util.find_spec("kaitaistruct") is not None
 
 def or_(*fns):
   return lambda *args: operator.or_(*(fn(*args) for fn in fns))
@@ -145,7 +113,6 @@ procs = [
   # TOP
   # A daemon is not part of managerState, so a crash of this optional web server can't disengage openpilot
   DaemonProcess("fleetmanager", "system.fleetmanager.manage_fleetmanager", "FleetManagerPid"),
-  NativeProcess("locationd_llk", "top/selfdrive/locationd", ["./locationd"], only_onroad),
 
   # debug procs
   NativeProcess("bridge", "cereal/messaging", ["./bridge"], notcar),

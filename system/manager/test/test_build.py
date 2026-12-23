@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from openpilot.common.spinner import Spinner
 from openpilot.system.manager import build as build_module
 
 # notes how it was started, and fails until there's a file called "works"
@@ -34,15 +35,15 @@ def tree(tmp_path, monkeypatch, mocker):
   return tree
 
 
-class FakeSpinner:
-  def update_progress(self, cur, total): pass
-  def close(self): pass
+class NoSpinner(Spinner):
+  def __init__(self):
+    self.spinner_proc = None
 
 
 def run_build(tree: Path) -> tuple[bool, list[str]]:
   (tree / "calls").unlink(missing_ok=True)
   try:
-    build_module.build(FakeSpinner())
+    build_module.build(NoSpinner())
     ok = True
   except SystemExit:
     ok = False
@@ -75,7 +76,7 @@ class TestBuild:
     for module, function in ((build_module.subprocess, "Popen"), (build_module.os, "sync")):
       power_loss = mocker.patch.object(module, function, side_effect=KeyboardInterrupt)
       with pytest.raises(KeyboardInterrupt):
-        build_module.build(FakeSpinner())
+        build_module.build(NoSpinner())
       mocker.stop(power_loss)
       (tree / ".sconsign.dblite").write_text("written before the power loss")
       assert run_build(tree) == (True, ["-j8"])

@@ -48,7 +48,7 @@ QString format_day(const QDate &date) {
 
 QString format_distance(double meters) {
   const double km = meters / 1000.;
-  return km < 99.95 ? QString::number(km, 'f', 1) : QLocale(QLocale::English).toString(std::lround(km));
+  return km < 99.95 ? QString::number(km, 'f', 1) : QLocale(QLocale::English).toString(qlonglong(std::lround(km)));
 }
 
 QString format_duration(double seconds) {

@@ -64,35 +64,31 @@ def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
       subprocess.run(["scons", "-c", *extra_args], cwd=BASEDIR, env=env)
 
     compile_output.clear()
-    scons: subprocess.Popen = subprocess.Popen(["scons", f"-j{int(n)}", "--cache-populate", *extra_args], cwd=BASEDIR, env=env, stderr=subprocess.PIPE)
-    assert scons.stderr is not None
+    with subprocess.Popen(["scons", f"-j{int(n)}", "--cache-populate", *extra_args], cwd=BASEDIR, env=env, stderr=subprocess.PIPE) as scons:
+      assert scons.stderr is not None
 
-    # Read progress from stderr and update spinner
-    while scons.poll() is None:
-      try:
-        line = scons.stderr.readline()
-        if line is None:
-          continue
-        line = line.rstrip()
+      # Read progress from stderr and update spinner
+      while scons.poll() is None:
+        try:
+          line = scons.stderr.readline().rstrip()
 
-        prefix = b'progress: '
-        if line.startswith(prefix):
-          i = int(line[len(prefix):])
-          spinner.update_progress(MAX_BUILD_PROGRESS * min(1., i / TOTAL_SCONS_NODES), 100.)
-        elif len(line):
-          compile_output.append(line)
-          print(line.decode('utf8', 'replace'))
-      except Exception:
-        pass
+          prefix = b'progress: '
+          if line.startswith(prefix):
+            i = int(line[len(prefix):])
+            spinner.update_progress(MAX_BUILD_PROGRESS * min(1., i / TOTAL_SCONS_NODES), 100.)
+          elif len(line):
+            compile_output.append(line)
+            print(line.decode('utf8', 'replace'))
+        except Exception:
+          pass
 
-    if scons.returncode == 0:
-      break
+      if scons.returncode == 0:
+        break
 
-  if scons.returncode != 0:
-    # Read remaining output
-    if scons.stderr is not None:
+      # Read remaining output
       compile_output += scons.stderr.read().split(b'\n')
 
+  if scons.returncode != 0:
     # Build failed log errors
     error_s = b"\n".join(compile_output).decode('utf8', 'replace')
     add_file_handler(cloudlog)

@@ -233,7 +233,7 @@ function seek(t, play = wantPlay) {
   if (!next.cameras.includes(camera)) {
     unload();
     segment = next;
-    showNotice("未錄影", camera === "dcamera" ? "要在裝置的設定裡開啟「錄製駕駛鏡頭」，之後的行程才會有車內影片。" : "這段時間沒有這顆鏡頭的影片。");
+    showNotice("未錄影", camera === "dcamera" ? "要在裝置的設定裡開啟「記錄並上傳駕駛監控影像」，之後的行程才會有車內影片。" : "這段時間沒有這顆鏡頭的影片。");
     return renderPosition();
   }
 

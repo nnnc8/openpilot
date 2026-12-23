@@ -15,7 +15,6 @@ const CAMERAS = [
 const EVENTS = {hard_brake: "重煞車", takeover: "接管", mark: "手動標記"};
 const WEEKDAYS = "日一二三四五六";
 
-const $ = (id) => document.getElementById(id);
 const video = $("video");
 
 let trips = [];
@@ -43,21 +42,6 @@ const previews = new Map(); // pictures of every segment of the trip, or null wh
 const phone = matchMedia("(max-width: 860px)");
 
 // ---- helpers ----
-
-function element(tag, properties = {}, children = []) {
-  const node = Object.assign(document.createElement(tag), properties);
-  node.append(...children);
-  return node;
-}
-
-async function api(path, body) {
-  const options = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
-  const response = await fetch(path, options);
-  if (response.status === 401) location.href = "/login";
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
-  return result;
-}
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -641,26 +625,19 @@ function renderJobs() {
   renderToolbar();
   $("list").replaceChildren(...[...jobs].reverse().map((job) => element("p", {className: "job"}, [
     job.name,
-    job.status === "done" && vehicle !== "drive" ? element("a", {href: `/api/jobs/${job.id}/file`, download: "", textContent: "下載"})
+    job.status === "done" && vehicle !== "drive" ? element("button", {textContent: "下載", onclick: () => startDownload(`/api/jobs/${job.id}/file`)})
       : element("span", {className: "muted", textContent: status[job.status](job)}),
   ])));
 }
 
 // ---- actions ----
 
-function startDownload(url) {
-  const link = element("a", {href: url, download: ""});
-  document.body.append(link);
-  link.click();
-  link.remove();
-}
-
 async function run(button, action) {
   button.disabled = true;
   try {
     await action();
   } catch (error) {
-    setMessage(error instanceof TypeError ? "連不上裝置，請再試一次。" : error.message);
+    setMessage(errorText(error));
   } finally {
     button.disabled = false;
     renderViewer();
@@ -806,7 +783,7 @@ $("confirm-delete").addEventListener("click", async () => {
     }
     await loadTrips();
   } catch (error) {
-    $("confirm-error").textContent = error instanceof TypeError ? "連不上裝置，請再試一次。" : error.message;
+    $("confirm-error").textContent = errorText(error);
   } finally {
     $("confirm-delete").disabled = false;
   }

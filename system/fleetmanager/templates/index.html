@@ -1,14 +1,8 @@
-<!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link href="{{ url_for('static', filename='favicon.ico') }}" rel="icon">
-  <link href="{{ url_for('static', filename='leaflet/leaflet.css') }}" rel="stylesheet">
-  <link href="{{ url_for('static', filename='app.css') }}" rel="stylesheet">
-  <title>行車紀錄</title>
-</head>
-<body>
+{% extends "layout.html" %}
+
+{% block styles %}<link href="{{ url_for('static', filename='leaflet/leaflet.css') }}" rel="stylesheet">{% endblock %}
+
+{% block body %}
   <p id="offline" class="banner" role="status" hidden>連不上裝置，請確認手機和裝置在同一個網路。</p>
   <div id="driving" class="driving" hidden>
     <span>行駛中可以瀏覽清單，打到 P 檔就能播放。</span>
@@ -41,7 +35,7 @@
         </div>
         <p id="indexing" class="muted" hidden></p>
         <div id="list"></div>
-        <nav class="links">{% if doors %}<a href="/doors">車門鎖</a>{% endif %}<a href="/settings">設定備份</a><a href="/error_logs">錯誤日誌</a><a href="/about">關於</a></nav>
+        <nav class="links"><a href="{{ url_for('app_page', key=ticket) }}">加到手機主畫面</a><a href="/error_logs">錯誤日誌</a><a href="/about">關於</a></nav>
       </section>
 
       <main id="viewer" hidden>
@@ -148,8 +142,10 @@
       <button id="confirm-delete" class="primary danger">刪除</button>
     </div>
   </dialog>
+{% endblock %}
+
+{% block scripts %}
   <script src="{{ url_for('static', filename='leaflet/leaflet.js') }}"></script>
   <script src="{{ url_for('static', filename='map.js') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
-</body>
-</html>
+{% endblock %}

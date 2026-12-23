@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import math
 import os
 import signal
@@ -7,15 +8,18 @@ import time
 import traceback
 from urllib.parse import quote
 
-from flask import Flask, Response, jsonify, redirect, render_template, request, send_file
+from flask import Flask, Response, jsonify, redirect, render_template, request, send_file, url_for
+from werkzeug.serving import make_server
 
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.fleetmanager import auth, doors, library, media, settings_backup, signals, storage
+from openpilot.system.fleetmanager import auth, doors, library, mdns, media, settings_backup, signals, storage
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
 PORT = 8082
+FILES_PORT = 8083  # the same website, see startDownload in common.js
+OPEN_ENDPOINTS = {"login", "api_login", "app_page", "manifest", "ping", "static"}
 COOKIE = "fleetmanager"
 COOKIE_MAX_AGE = 365 * 24 * 3600
 NEVER = "Tue, 01 Jan 2036 00:00:00 GMT"
@@ -80,12 +84,21 @@ def json_body() -> dict:
 
 
 def is_logged_in() -> bool:
-  return auth.check_token(request.cookies.get(COOKIE, ""))
+  if auth.check_token(request.cookies.get(COOKIE, "")):
+    return True
+  # a download in the browser that opens on top of the app doesn't have the cookie
+  return request.method == "GET" and auth.check_token(request.args.get("ticket", ""))
+
+
+def log_in(response: Response) -> Response:
+  # expires would be a year after the time of the device, which can be wrong, see auth.py
+  response.set_cookie(COOKIE, auth.get_token(), max_age=COOKIE_MAX_AGE, expires=NEVER, httponly=True, samesite="Lax")
+  return response
 
 
 @app.before_request
 def require_login():
-  if request.endpoint in ("login", "static") or is_logged_in():
+  if request.endpoint in OPEN_ENDPOINTS or is_logged_in():
     return None
   if request.path.startswith(("/api/", "/video/")):
     return jsonify({"error": "請重新登入"}), 401
@@ -97,13 +110,64 @@ def login():
   key = request.form.get("key") if request.method == "POST" else request.args.get("key")
   if key is not None:
     if auth.check_password(key):
-      response = redirect("/")
-      # expires would be a year after the time of the device, which can be wrong, see auth.py
-      response.set_cookie(COOKIE, auth.get_token(), max_age=COOKIE_MAX_AGE, expires=NEVER, httponly=True, samesite="Lax")
-      return response
+      return log_in(redirect("/"))
     error = "試太多次了，請一分鐘後再試" if auth.is_blocked() else "密碼不對"
     return render_template("login.html", error=error), 403
   return redirect("/") if is_logged_in() else render_template("login.html", error=None)
+
+
+@app.context_processor
+def layout_values() -> dict:
+  if not is_logged_in():
+    return {}
+  pages = [("/", "紀錄"), ("/settings", "設定")]
+  if doors.is_enabled(Params()):
+    pages.insert(1, ("/doors", "車門"))
+  # the address of the device that this browser can reach
+  connection = request.environ.get("werkzeug.socket")
+  host = connection.getsockname()[0] if connection else "127.0.0.1"
+  return {"pages": pages, "ticket": auth.get_token(), "files_url": f"http://{host}:{FILES_PORT}"}
+
+
+@app.route("/ping")
+def ping():
+  """For a page from another address, to find out whether the device is here."""
+  return Response("DSF", mimetype="text/plain", headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"})
+
+
+@app.route("/app")
+def app_page():
+  """The icon on the home screen opens this. The phone keeps a copy, so that there is something to show when it can't reach the device.
+  That's also why nothing in it can depend on the login."""
+  response = app.make_response(render_template("app.html", port=PORT, name=mdns.NAME))
+  response.headers["Cache-Control"] = f"max-age={COOKIE_MAX_AGE}"
+  return response
+
+
+@app.route("/app.webmanifest")
+def manifest():
+  key = request.args.get("key", "")
+  response = jsonify({
+    "name": "DSF", "short_name": "DSF", "display": "standalone", "scope": "/", "background_color": "#ffffff",
+    "start_url": url_for("app_page", key=key) if auth.check_token(key) else "/",
+    "icons": [{"src": url_for("static", filename="icon.png"), "sizes": "180x180", "type": "image/png"}],
+  })
+  response.mimetype = "application/manifest+json"
+  return response
+
+
+@app.route("/api/login", methods=["POST"])
+def api_login():
+  """An app on the home screen doesn't share the login of the browser, but its address has a key. A wrong one doesn't count
+  as a failure, because an icon from before a new password would try again and again."""
+  if not auth.check_token(str(json_body().get("key"))):
+    raise ApiError("密碼已經改過", 403)
+  return log_in(jsonify({"ok": True}))
+
+
+@app.route("/download")
+def download_page():
+  return render_template("download.html")
 
 
 @app.errorhandler(ApiError)
@@ -122,7 +186,7 @@ def internal_error(_):
 
 @app.route("/")
 def home_page():
-  return render_template("index.html", doors=doors.is_enabled(Params()))
+  return render_template("index.html")
 
 
 @app.route("/footage")
@@ -339,10 +403,11 @@ def settings_page():
   return render_template("settings.html", count=len(settings_backup.TOGGLES) + len(settings_backup.CHOICES))
 
 
-@app.route("/api/settings")
-def api_settings():
+@app.route("/api/settings/backup.json")
+def api_settings_backup():
   require(OFF, PARK)
-  return jsonify(settings_backup.export(Params()))
+  backup = settings_backup.export(Params())
+  return stream_download(json.dumps(backup, indent=2, ensure_ascii=False), "application/json", f"DSF設定_{backup['created'][:10]}.json")
 
 
 @app.route("/api/settings/preview", methods=["POST"])
@@ -406,6 +471,8 @@ def main():
     cloudlog.exception("fleetmanager: failed to clear the cache")
   threading.Thread(target=monitor, daemon=True).start()
   threading.Thread(target=merges.run, daemon=True).start()
+  threading.Thread(target=mdns.run, daemon=True).start()
+  threading.Thread(target=make_server("0.0.0.0", FILES_PORT, app, threaded=True).serve_forever, daemon=True).start()
   app.run(host="0.0.0.0", port=PORT)
 
 

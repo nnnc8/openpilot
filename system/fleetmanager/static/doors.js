@@ -1,18 +1,6 @@
 "use strict";
 
-const $ = (id) => document.getElementById(id);
 let busy = false;
-
-async function api(options) {
-  const response = await fetch("/api/doors", options);
-  if (response.status === 401) {
-    location.href = "/login";
-    throw new Error("請重新登入");
-  }
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "裝置處理失敗，請再試一次");
-  return result;
-}
 
 function hint({state, enabled, available}) {
   if (!enabled) return "先到車機的「設定 > DSF」開啟「手機鎖車門」。";
@@ -31,7 +19,7 @@ function show(text, status, ready) {
 async function refresh() {
   if (busy) return;
   try {
-    const doors = await api();
+    const doors = await api("/api/doors");
     if (busy) return;
     const text = hint(doors);
     const status = doors.locked === null ? "車門狀態不明" : doors.locked ? "車門已上鎖" : "車門沒有上鎖";
@@ -46,7 +34,7 @@ async function move(action) {
   $("lock").disabled = $("unlock").disabled = true;
   $("message").textContent = "處理中";
   try {
-    const {message} = await api({method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action})});
+    const {message} = await api("/api/doors", {action});
     $("message").textContent = message;
   } catch (error) {
     $("message").textContent = error instanceof TypeError ? "連線中斷，不確定有沒有完成。請拉門把確認" : error.message;

@@ -18,10 +18,10 @@ class LeadDeparture:
     self.enabled = (params or Params()).get_bool("LeadDepartureAlert")
     self.reset()
 
-  def reset(self):
+  def reset(self) -> None:
     self.waited = 0.
     self.departing = 0.
-    self.closest = None
+    self.closest = 0.
     self.alerted = False
 
   def update(self, CS, lead, lead_valid: bool, long_engaged: bool) -> bool:

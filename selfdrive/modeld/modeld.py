@@ -50,7 +50,7 @@ def model_cache_root() -> Path:
 
 
 def resolve_model_dir() -> Path:
-  active_dir = model_cache_root() / 'active'
+  active_dir = model_cache_root() / 'active-v5'  # CACHE_ACTIVE_NAME in tools/model_selector.py
   has_supercombo = (active_dir / 'driving_supercombo_tinygrad.pkl').is_file() and \
                    (active_dir / 'driving_supercombo_metadata.pkl').is_file()
   has_split = all((active_dir / f'{name}_{suffix}.pkl').is_file()
@@ -382,11 +382,11 @@ def update_model_name(params: Params, selected_dir: Path, loaded_dir: Path) -> N
   try:
     name = json.loads((selected_dir / 'bundle.json').read_text())['name']
   except (OSError, ValueError, KeyError):
-    name = params.get("DrivingModel")
+    name = params.get("DrivingModelV5")
   if loaded_dir != selected_dir:
     name = f"Stock ({name} failed to load)"
-  if params.get("DrivingModelName") != name:
-    params.put("DrivingModelName", name)
+  if params.get("DrivingModelNameV5") != name:
+    params.put("DrivingModelNameV5", name)
 
 
 def main(demo=False):
@@ -408,8 +408,8 @@ def main(demo=False):
   model_dir = loaded_dir
   cloudlog.event(
     "driving_model_loaded",
-    model_id=params.get("DrivingModel"),
-    model_name=params.get("DrivingModelName"),
+    model_id=params.get("DrivingModelV5"),
+    model_name=params.get("DrivingModelNameV5"),
     model_dir=str(model_dir),
     layout='top01013-supercombo' if is_supercombo_dir(model_dir) else 'top01013-two-onnx',
   )

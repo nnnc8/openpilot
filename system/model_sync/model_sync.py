@@ -4,6 +4,7 @@ from pathlib import Path
 
 from cereal import log
 
+from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.system.hardware import HARDWARE
 from openpilot.tools.model_selector import (
@@ -11,6 +12,7 @@ from openpilot.tools.model_selector import (
   cache_status_path,
   default_cache_root,
   read_cache_status,
+  restore_model_params,
   sync_manifest,
 )
 
@@ -30,6 +32,11 @@ def record_sync_error(cache_root: Path, error: Exception) -> None:
 def main() -> None:
   cache_root = default_cache_root()
   network_none = log.DeviceState.NetworkType.none
+
+  try:
+    restore_model_params(Params(), cache_root)
+  except Exception:
+    cloudlog.exception("failed to restore the name of the selected model")
 
   while True:
     started = time.monotonic()

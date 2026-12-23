@@ -79,7 +79,7 @@ class FakeParser:
 
 @pytest.fixture(scope="module")
 def model_dir(tmp_path_factory) -> Path:
-  path = tmp_path_factory.mktemp("stateful_model")
+  path: Path = tmp_path_factory.mktemp("stateful_model")
   write_model(path / "driving_supercombo.onnx")
   # this also needs the run times that the compiler prints
   assert rebuild_artifacts(Path(BASEDIR), path, sys.executable, ("driving_supercombo",), temp_dir=path / "tmp", stateful=True) is not None

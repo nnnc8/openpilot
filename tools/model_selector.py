@@ -1000,7 +1000,7 @@ def main() -> int:
   try:
     return args.func(args)
   except Exception as exc:
-    lines = [line.strip() for line in str(exc).splitlines() if line.strip()] or [type(exc).__name__]
+    lines = [line.strip() for line in str(exc).splitlines() if line.strip(" ^~")] or [type(exc).__name__]  # without the markers of a traceback
     print("\n".join(lines), file=sys.stderr)
     # the settings show these, and the cause is at the end of a traceback
     print(f"MODEL_ERROR {exc.reason if isinstance(exc, InstallError) else 'other'}")

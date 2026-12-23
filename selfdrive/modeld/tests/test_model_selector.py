@@ -455,7 +455,7 @@ class TestModelSelector(unittest.TestCase):
     return exit_code, [line for line in output.getvalue().splitlines() if line.startswith(("MODEL_SPEED", "MODEL_ERROR"))]
 
   def test_reason_of_a_failure_is_shown(self):
-    compile_error = "Traceback (most recent call last):\n" + "  File\n" * 30 + "CompileError: OpenCL Compile Error\n\nPass"
+    compile_error = "Traceback (most recent call last):\n" + "  File\n" * 30 + "    ~~~~^^^^\nCompileError: OpenCL Compile Error\n\nPass"
     steps = {
       "download": {"stage_model_files": RuntimeError("download of driving_supercombo.onnx failed: timed out")},
       "unsupported": {"inspect_staged_bundle": RuntimeError("the units are different")},
@@ -470,7 +470,7 @@ class TestModelSelector(unittest.TestCase):
       self.assertEqual((exit_code, lines[0 if reason != "other" else 1]), (1, f"MODEL_ERROR {reason}"))
       self.assertLessEqual(len(lines), SHOWN_ERROR_LINES + 2)
       if reason == "compile":
-        self.assertEqual(lines[-2:], ["MODEL_ERROR_LINE CompileError: OpenCL Compile Error", "MODEL_ERROR_LINE Pass"])
+        self.assertEqual(lines[-3:], ["MODEL_ERROR_LINE File", "MODEL_ERROR_LINE CompileError: OpenCL Compile Error", "MODEL_ERROR_LINE Pass"])
 
   def test_killed_compiler_is_out_of_memory(self):
     with self.assertRaises(InstallError) as error:

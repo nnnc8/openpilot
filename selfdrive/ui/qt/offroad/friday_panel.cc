@@ -88,6 +88,18 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     tr("Holds the lane change when the camera sees a road edge on that side. The screen then shows the blind spot warning."),
     "../assets/icons/friday_edge.svg", next_start);
 
+  FridayToggle *blinker_pause = addToggle("BlinkerPauseSteering", tr("Pause Steering for Turns"),
+    tr("Releases the steering for a turn when you signal below 40 km/h, or below 28 km/h without Lateral Controls Always On. In a curve it waits until you hold the wheel. Steers again a second after the signal is off."),
+    "../assets/icons/friday_lateral.svg", next_start);
+
+  FridayToggle *button_pause = addToggle("LkasButtonPause", tr("Pause Steering with the Lane Keeping Button"),
+    tr("Press the lane keeping button on the steering wheel to release the steering, and press it again to resume. Speed control is not affected. Every drive starts with the steering on."),
+    "../assets/icons/friday_lateral.svg", next_start);
+
+  FridayToggle *early_steer_cut = addToggle("EarlySteerCut", tr("Steering Fault Protection"),
+    tr("Toyota's steering can cut out for a while when the wheel turns quickly for too long. This lets go for a split second at a lower turning speed to avoid that."),
+    "../assets/icons/friday_lateral.svg", next_start);
+
   // Following and braking
   FridayToggle *stock_long = addToggle("toyota_stock_long", tr("Use Toyota Stock Longitudinal Control"),
     tr("Toyota's own cruise control does the accelerating and braking, and openpilot only steers. Experimental mode and the driving and acceleration personalities have no effect then."),
@@ -95,9 +107,19 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
 
   FridayToggle *dynamic_follow = addToggle("Dynamic_Follow", tr("Dynamic Distance Adjustment"),
     tr("The following time changes with your speed:<br>"
-       "Aggressive: 0.95 to 1.1 seconds<br>Standard: 1.2 to 1.35 seconds<br>Relaxed: 1.55 to 1.9 seconds"),
+       "Aggressive: 0.95 to 1.35 seconds<br>Standard: 1.2 to 1.35 seconds<br>Relaxed: 1.55 to 1.9 seconds"),
     "../assets/icons/friday_dynamic_follow.svg", next_start);
   dynamic_follow->setNote(stock_long_note);
+
+  FridayToggle *early_lead_braking = addToggle("EarlyLeadBraking", tr("Brake Early with the Car Ahead"),
+    tr("Above 36 km/h, starts slowing down gently as soon as the radar sees the car ahead brake, before the gap shrinks."),
+    "../assets/icons/friday_follow.svg", next_start);
+  early_lead_braking->setNote(stock_long_note);
+
+  FridayToggle *coast_mode = addToggle("CoastMode", tr("Coasting Mode"),
+    tr("Above 54 km/h, small speed corrections are done without the brakes. On a free road the car also rolls on downhill, up to about 5 km/h over the set speed. It ends at once for a car ahead."),
+    "../assets/icons/friday_dynamic_follow.svg", next_start);
+  coast_mode->setNote(stock_long_note);
 
   FridayToggle *smooth_stops = addToggle("SmoothStops", tr("Smooth Stops"),
     tr("Eases off the brake in the final moments of a stop for a gentle landing. Planned braking is never softened."),
@@ -113,12 +135,39 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     tr("Holds the brakes after you have stopped for about a second, so you can release the pedal. Press the accelerator to drive off. Doesn't work while openpilot is engaged, or on steep downhills."),
     "../assets/icons/friday_brake_hold.svg", next_start);
 
+  FridayToggle *brake_hold_guarded = addToggle("BrakeHoldGuarded", tr("Brake Hold: Fewer Accidental Activations"),
+    tr("Waits after reverse or park until you have gone faster than 15 km/h, and only comes on by itself while your foot is on the brake. Press the brake again to let go."),
+    "../assets/icons/friday_brake_hold.svg", next_start);
+  brake_hold_guarded->setNote([] {
+    if (!Params().getBool("AleSato_AutomaticBrakeHold")) return tr("No effect while Automatic Brake Hold is off");
+    return Params().getBool("BrakeHoldOnPress") ? tr("No effect while Press Harder to Activate is on") : QString();
+  });
+
+  FridayToggle *brake_hold_on_press = addToggle("BrakeHoldOnPress", tr("Brake Hold: Press Harder to Activate"),
+    tr("Only holds the brakes when you press the pedal harder once you have stopped. Press it again to let go. If you don't hear the sound, the car isn't held and rolls when you release the pedal."),
+    "../assets/icons/friday_brake_hold.svg", next_start);
+  brake_hold_on_press->setNote([] {
+    return Params().getBool("AleSato_AutomaticBrakeHold") ? QString() : tr("No effect while Automatic Brake Hold is off");
+  });
+
   FridayToggle *speed_steps = addToggle("ReverseAccChange", tr("ACC +/-: Long Press Reverse"),
     tr("On: the +/- buttons change the set speed in larger steps.<br>Off: 1 for a short press, 5 for a long press."),
     "../assets/icons/friday_acc_reverse.svg", next_start);
   speed_steps->setNote(stock_long_note);
 
   // Alerts and other settings
+  FridayToggle *lead_departure = addToggle("LeadDepartureAlert", tr("Lead Departure Alert"),
+    tr("Plays a sound when you have stopped and the car ahead drives off. It never moves the car. Check the traffic light and the road yourself."),
+    "../assets/icons/friday_follow.svg", next_start);
+
+  FridayToggle *dash_chime = addToggle("DashChime", tr("Reminders from the Instrument Cluster"),
+    tr("Short reminders beep from the car instead of this device. Repeating and urgent warnings, and engaging and disengaging, still sound here."),
+    "../assets/icons/friday_quiet.svg", next_start);
+
+  FridayToggle *meter_brightness = addToggle("MeterBrightness", tr("Dim the Screen with the Instrument Cluster"),
+    tr("Dims this screen right away when the headlights dim the instrument cluster, following its brightness dial."),
+    "../assets/icons/friday_screen.svg", next_start);
+
   FridayToggle *quiet = addToggle("QuietDrive", tr("Quiet Drive"),
     tr("Mutes the sounds for engaging and disengaging. All warnings still sound."),
     "../assets/icons/friday_quiet.svg", next_start);
@@ -131,6 +180,15 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     tr("Watch and download your recordings, and export your settings, in the browser of your phone. Scan the QR code in Device to open it.<br>"
        "If this was off when the device started, reboot the device after turning it on."),
     "../assets/icons/friday_file_server.svg");
+
+  FridayToggle *door_locks = addToggle("RemoteDoorLocks", tr("Lock Doors by Phone"),
+    tr("Lock and unlock the doors on the recordings web page while the car is on and in park. Try it with a window open first, and check that you can get back in."),
+    "../assets/icons/friday_file_server.svg", next_start);
+  door_locks->setNote([] {
+    Params params;
+    if (params.getBool("toyota_stock_long")) return tr("No effect while the factory cruise control is used");
+    return params.getBool("fleetmanager") ? QString() : tr("Needs the recordings web page");
+  });
 
   auto car_name = [] {
     const QString car = QString::fromStdString(Params().get("CarModel"));
@@ -148,10 +206,10 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     main_layout->setCurrentWidget(home);
   });
 
-  addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge});
-  addGroup(tr("Following and braking"), {stock_long, dynamic_follow, smooth_stops, vision_turns, brake_hold, speed_steps},
+  addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause, early_steer_cut});
+  addGroup(tr("Following and braking"), {stock_long, dynamic_follow, early_lead_braking, coast_mode, smooth_stops, vision_turns, brake_hold, brake_hold_guarded, brake_hold_on_press, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
-  addGroup(tr("Alerts and other"), {quiet, screen_off, file_server, car});
+  addGroup(tr("Alerts and other"), {lead_departure, dash_chime, quiet, meter_brightness, screen_off, file_server, door_locks, car});
   tabs_layout->addStretch(1);
   tabs->button(0)->setChecked(true);
 

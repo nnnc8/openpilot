@@ -1,8 +1,8 @@
 import os
 import tempfile
-import unittest
+import unittest  # noqa: TID251
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch  # noqa: TID251
 
 from openpilot.selfdrive.modeld import modeld
 from openpilot.selfdrive.modeld.modeld import DEFAULT_MODEL_DIR, load_model, resolve_model_dir, update_model_name

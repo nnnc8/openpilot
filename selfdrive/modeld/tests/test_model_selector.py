@@ -4,10 +4,10 @@ import io
 import json
 import subprocess
 import tempfile
-import unittest
+import unittest  # noqa: TID251
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, patch  # noqa: TID251
 
 from openpilot.common.params import Params
 from openpilot.tools.model_selector import (

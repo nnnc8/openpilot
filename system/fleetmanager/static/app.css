@@ -134,6 +134,7 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 .backup section { margin-top: 40px; }
 .backup section p { margin: 8px 0 20px; }
 .backup .primary, .backup .outline { width: 100%; min-height: 52px; }
+.backup button + button { margin-top: 12px; }
 .back { display: inline-block; padding: 10px 0; text-decoration: none; }
 #changes { margin: 24px 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 #changes li { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }

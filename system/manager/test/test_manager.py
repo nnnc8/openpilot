@@ -46,13 +46,17 @@ class TestManager:
 
   def test_clear_legacy_top_params_removes_unknown_keys(self):
     params = Params()
-    legacy_path = params.get_param_path("DrivingModel")
+    legacy_path = params.get_param_path(manager.LEGACY_TOP_PARAMS[0])
     with open(legacy_path, "wb") as f:
       f.write(b"legacy")
 
     manager.clear_legacy_top_params(params)
 
     assert not os.path.exists(legacy_path)
+
+  def test_clear_legacy_top_params_keeps_params_in_use(self):
+    in_use = {key.decode() if isinstance(key, bytes) else key for key in Params().all_keys()}
+    assert in_use.isdisjoint(manager.LEGACY_TOP_PARAMS)
 
   def test_set_params_with_default_value(self):
     params = Params()

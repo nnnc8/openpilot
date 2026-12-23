@@ -14,6 +14,7 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 | merge cameras, play a version for browsers without HEVC | | ✓ |
 | download the CAN messages or the device load | | ✓ |
 | export and restore the settings | | ✓ |
+| lock and unlock the doors, only while the car is on, and when it is turned on in the settings | | ✓ |
 | delete trips, except for the one that is being recorded | | ✓ |
 
 `vehicle.py` decides this from the params `IsOnroad` and `InPark`. The UI writes `InPark`, because msgq only has room for 15 readers of `carState`. Everything that is still running gets stopped as soon as it isn't allowed anymore.
@@ -55,6 +56,7 @@ Without a comma power, the device turns off together with the car. Nothing can w
 - `media.py` makes the videos. Merging does one segment at a time, so it can continue the next time the car is in park.
 - `signals.py` packs smaller logs of up to 30 minutes, to send to somebody else. One has all of the CAN messages, for finding out what they mean. The other has the temperatures, the CPU usage and how long the models take, for judging whether a driving model is too much for the device. Every segment has its own file, which `LogReader` can read. The position, video, sound, settings and serial numbers are left out. The VIN can be among the CAN messages, because openpilot sometimes asks the car for it at the start of a trip.
 - `settings_backup.py` exports and restores the settings. Only the settings that are listed there are written to the file or accepted from it. When the power is lost during a restore, the manager finishes it at the next start.
+- `doors.py` asks `card` to lock or unlock the doors, because only `card` may send CAN messages. `card` checks again that the car is in park and at standstill, sends the command once, and answers when the car reports the new state. See `selfdrive/car/door_locks.py`.
 
 ## Credits
 

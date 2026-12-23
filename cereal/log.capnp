@@ -143,6 +143,11 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     speedLimitActiveDEPRECATED @104;
     speedLimitChangedDEPRECATED @105;
     speedLimitPendingDEPRECATED @106;
+    leadDeparture @107;
+    blinkerSteeringPaused @108;
+    steeringPaused @109;
+    steeringPausedByButton @110;
+    steeringResumedByButton @111;
   }
 }
 

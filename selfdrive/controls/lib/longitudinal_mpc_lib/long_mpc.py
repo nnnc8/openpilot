@@ -91,8 +91,11 @@ def get_dynamic_follow(v_ego, personality=log.LongitudinalPersonality.standard):
     x_vel =  [0.,  6,   10., 10.01, 15., 27.7]
     y_dist = [1.2, 1.25, 1.25,  1.3, 1.3, 1.35]
   elif personality==log.LongitudinalPersonality.aggressive:
-    x_vel =  [0.,  6,   10., 10.01, 15., 27.7]
-    y_dist = [0.95, 1.0, 1.0, 1.05, 1.05,  1.1]
+    # City driving stays close. Above 50 km/h the gap grows to about 42 m at 100 km/h. This is a
+    # compromise against cut-ins: Taiwan's freeway minimum is half the speed in meters (50 m).
+    # km/h:   0    22   36   50    60   70    80    90   100
+    x_vel =  [0.,  6,   10., 13.9, 16.7, 19.4, 22.2, 25., 27.8]
+    y_dist = [0.95, 1.0, 1.05, 1.05, 1.1, 1.18, 1.25, 1.3, 1.35]
   else:
     raise NotImplementedError("Dynamic Follow personality not supported")
   return np.interp(v_ego, x_vel, y_dist)
@@ -394,6 +397,7 @@ class LongitudinalMpc:
 
     if self.downhill:
       t_follow += 0.5
+    self.desired_gap = t_follow * v_ego + stop_distance
 
     self.status = radarstate.leadOne.status or radarstate.leadTwo.status
 

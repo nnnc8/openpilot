@@ -144,14 +144,6 @@
         <translation>openpilot纵向控制（Alpha 版）</translation>
     </message>
     <message>
-        <source>WARNING: openpilot longitudinal control is in alpha for this car and will disable Automatic Emergency Braking (AEB).</source>
-        <translation type="vanished">警告：此车辆的 openpilot 纵向控制功能目前处于Alpha版本，使用此功能将会停用自动紧急制动（AEB）功能。</translation>
-    </message>
-    <message>
-        <source>On this car, openpilot defaults to the car&apos;s built-in ACC instead of openpilot&apos;s longitudinal control. Enable this to switch to openpilot longitudinal control. Enabling Experimental mode is recommended when enabling openpilot longitudinal control alpha.</source>
-        <translation type="vanished">在这辆车上，openpilot 默认使用车辆内建的主动巡航控制（ACC），而非 openpilot 的纵向控制。启用此项功能可切换至 openpilot 的纵向控制。当启用 openpilot 纵向控制 Alpha 版本时，建议同时启用实验性模式（Experimental mode）。</translation>
-    </message>
-    <message>
         <source>Enable ADB</source>
         <translation>启用 ADB</translation>
     </message>
@@ -1037,10 +1029,6 @@ Data</source>
         <translation>车辆熄火时才能下载升级文件。</translation>
     </message>
     <message>
-        <source>Current Version</source>
-        <translation type="vanished">当前版本</translation>
-    </message>
-    <message>
         <source>Download</source>
         <translation>下载</translation>
     </message>
@@ -1051,18 +1039,6 @@ Data</source>
     <message>
         <source>INSTALL</source>
         <translation>安装</translation>
-    </message>
-    <message>
-        <source>Target Branch</source>
-        <translation type="vanished">目标分支</translation>
-    </message>
-    <message>
-        <source>SELECT</source>
-        <translation type="vanished">选择</translation>
-    </message>
-    <message>
-        <source>Select a branch</source>
-        <translation type="vanished">选择分支</translation>
     </message>
     <message>
         <source>UNINSTALL</source>

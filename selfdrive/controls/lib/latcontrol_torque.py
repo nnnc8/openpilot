@@ -3,10 +3,11 @@ import numpy as np
 from collections import deque
 
 from cereal import log
-from opendbc.car.lateral import FRICTION_THRESHOLD, get_friction
-from openpilot.common.filter_simple import FirstOrderFilter
-from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N
+from opendbc.car.lateral import get_friction
 from openpilot.common.constants import ACCELERATION_DUE_TO_GRAVITY
+from openpilot.common.filter_simple import FirstOrderFilter
+from openpilot.common.params import Params
+from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl
 from openpilot.common.pid import PIDController
 from openpilot.selfdrive.modeld.constants import ModelConstants
@@ -17,15 +18,27 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 # wheel slip, or to speed.
 
 # This controller applies torque to achieve desired lateral
-# accelerations. To compensate for the low speed effects we
-# use a LOW_SPEED_FACTOR in the error. Additionally, there is
-# friction in the steering wheel that needs to be overcome to
-# move it at all, this is compensated for too.
+# accelerations. To compensate for the low speed effects the
+# proportional gain is increased at low speeds by the PID controller.
+# Additionally, there is friction in the steering wheel that needs
+# to be overcome to move it at all, this is compensated for too.
 
+KP = 0.8
+KI = 0.15
+INTERP_SPEEDS = [1, 1.5, 2.0, 3.0, 5, 7.5, 10, 15, 30]
+KP_INTERP = [250, 120, 65, 30, 11.5, 5.5, 3.5, 2.0, KP]
+
+LP_FILTER_CUTOFF_HZ = 1.2
+JERK_LOOKAHEAD_SECONDS = 0.19
+JERK_GAIN = 0.3
+LAT_ACCEL_REQUEST_BUFFER_SECONDS = 1.0
+# this controller is tuned for 0.2, opendbc still carries the 0.3 of the previous one
+FRICTION_THRESHOLD = 0.2
+VERSION = 1
+
+# NNFF specific parameters
 LOW_SPEED_X = [0, 10, 20, 30]
-LOW_SPEED_Y = [15, 13, 10, 5]
 LOW_SPEED_Y_NN = [12, 3, 1, 0]
-
 LAT_PLAN_MIN_IDX = 5
 LATERAL_LAG_MOD = 0.0
 
@@ -62,51 +75,46 @@ def get_lookahead_value(future_vals, current_val):
 def roll_pitch_adjust(roll, pitch):
   return roll * math.cos(pitch)
 
+
 class LatControlTorque(LatControl):
-  def __init__(self, CP, CI):
-    super().__init__(CP, CI)
+  def __init__(self, CP, CI, dt):
+    super().__init__(CP, CI, dt)
+    self.steerActuatorDelay = CP.steerActuatorDelay
     self.torque_params = CP.lateralTuning.torque.as_builder()
     self.torque_from_lateral_accel = CI.torque_from_lateral_accel()
     self.lateral_accel_from_torque = CI.lateral_accel_from_torque()
-    self.pid = PIDController(self.torque_params.kp, self.torque_params.ki,
-                             k_f=self.torque_params.kf)
     self.steering_angle_deadzone_deg = self.torque_params.steeringAngleDeadzoneDeg
+    self.disable_lag_learning = Params().get_bool("DisableLagLearning")
 
+    self.pid_official = PIDController([INTERP_SPEEDS, KP_INTERP], KI, rate=1/self.dt)
     # Twilsonco's Lateral Neural Network Feedforward
-    self.use_nn = CI.has_lateral_torque_nn
-    self.use_lateral_jerk = False  # self.param_s.get_bool("TorqueLateralJerk")
-
-    # These are only used if use_nn or use_lateral_jerk is True,
-    # but they're defined here since use_lateral_jerk can be toggled while onroad
-
-    # Instantaneous lateral jerk changes very rapidly, making it not useful on its own,
-    # however, we can "look ahead" to the future planned lateral jerk in order to guage
-    # whether the current desired lateral jerk will persist into the future, i.e.
-    # whether it's "deliberate" or not. This lets us simply ignore short-lived jerk.
-    # Note that LAT_PLAN_MIN_IDX is defined above and is used in order to prevent
-    # using a "future" value that is actually planned to occur before the "current" desired
-    # value, which is offset by the steerActuatorDelay.
-    self.friction_look_ahead_v = [1.4, 2.0]  # how many seconds in the future to look ahead in [0, ~2.1] in 0.1 increments
-    self.friction_look_ahead_bp = [9.0, 30.0]  # corresponding speeds in m/s in [0, ~40] in 1.0 increments
-    # precompute time differences between ModelConstants.T_IDXS
-    self.t_diffs = np.diff(ModelConstants.T_IDXS)
-    self.desired_lat_jerk_time = CP.steerActuatorDelay + LATERAL_LAG_MOD
-
-    if self.use_nn or self.use_lateral_jerk:
-      # Scaling the lateral acceleration "friction response" could be helpful for some.
-      # Increase for a stronger response, decrease for a weaker response.
-      nnff_lateral_jerk_factor = 1.0  # TODO-SP: replace with ---> float(self.param_s.get("NNFFLateralJerkFactor", encoding="utf8"))
-      nnff_lateral_jerk_factor = max(0.0, min(1.0, nnff_lateral_jerk_factor))
-      self.lat_jerk_friction_factor = 0.4 * nnff_lateral_jerk_factor
-      # Increasing lat accel friction factor to account for any decrease of the lat jerk friction factor from default
-      self.lat_accel_friction_factor_default = 0.7 + (0.3 * (1.0 - nnff_lateral_jerk_factor))
-      self.lat_accel_friction_factor = self.lat_accel_friction_factor_default
-    else:
-      self.lat_jerk_friction_factor = 0.0
-      self.lat_accel_friction_factor = 1.0
-      self.lat_accel_friction_factor_default = 1.0
-
+    self.use_nn = CI.has_lateral_torque_nn if hasattr(CI, 'has_lateral_torque_nn') else False
     if self.use_nn:
+      self.pid_nnff = PIDController(self.torque_params.kp, self.torque_params.ki, rate=1/self.dt)
+
+    self.pid = self.pid_official
+    self.update_limits()
+
+    # Official new jerk lookahead (for standard mode)
+    self.lat_accel_request_buffer_len = int(LAT_ACCEL_REQUEST_BUFFER_SECONDS / self.dt)
+    self.lat_accel_request_buffer = deque([0.] * self.lat_accel_request_buffer_len, maxlen=self.lat_accel_request_buffer_len)
+    self.lookahead_frames = int(JERK_LOOKAHEAD_SECONDS / self.dt)
+    # Official new jerk filter (for standard mode)
+    self.jerk_filter = FirstOrderFilter(0.0, 1 / (2 * np.pi * LP_FILTER_CUTOFF_HZ), self.dt)
+
+    # NNFF: friction factor initialisation
+    if self.use_nn:
+      self.lat_jerk_friction_factor = 0.4
+      self.lat_accel_friction_factor_default = 0.7
+      self.lat_accel_friction_factor = self.lat_accel_friction_factor_default
+
+      # Lookahead configuration (speed-dependent)
+      self.friction_look_ahead_v = [1.4, 2.0]   # seconds
+      self.friction_look_ahead_bp = [9.0, 30.0]  # m/s
+
+      # Precompute time differences for jerk calculation
+      self.t_diffs = np.diff(ModelConstants.T_IDXS)
+      self.desired_lat_jerk_time = self.steerActuatorDelay + LATERAL_LAG_MOD
       self.pitch = FirstOrderFilter(0.0, 0.5, 0.01)
       self.pitch_last = 0.0
       # NN model takes current v_ego, lateral_accel, lat accel/jerk error, roll, and past/future/planned data
@@ -117,24 +125,31 @@ class LatControlTorque(LatControl):
 
       # setup future time offsets
       self.future_times = [0.3, 0.6, 1.0, 1.5]  # seconds in the future
-      self.nn_future_times = [i + self.desired_lat_jerk_time for i in self.future_times]
+      self.nn_future_times = [t + self.desired_lat_jerk_time for t in self.future_times]
       self.nn_future_times_np = np.array(self.nn_future_times)
 
       # setup past time offsets
       self.past_times = [-0.3, -0.2, -0.1]
-      history_check_frames = [int(abs(i)*100) for i in self.past_times]
-      self.history_frame_offsets = [history_check_frames[0] - i for i in history_check_frames]
+      history_check_frames = [int(abs(t) * 100) for t in self.past_times]
+      self.history_frame_offsets = [history_check_frames[0] - f for f in history_check_frames]
       self.lateral_accel_desired_deque = deque(maxlen=history_check_frames[0])
       self.roll_deque = deque(maxlen=history_check_frames[0])
       self.past_future_len = len(self.past_times) + len(self.nn_future_times)
-    self.update_limits()
 
   def update_lateral_lag(self, lag):
-    self.desired_lat_jerk_time = max(0.01, lag) + LATERAL_LAG_MOD
+    if self.disable_lag_learning:
+      self.desired_lat_jerk_time = self.steerActuatorDelay + 0.3
 
-    if self.use_nn:
-      self.nn_future_times = [t + self.desired_lat_jerk_time for t in self.future_times]
-      self.nn_future_times_np = np.array(self.nn_future_times)
+      if self.use_nn:
+        nn_time_offset = self.steerActuatorDelay + 0.2
+        self.nn_future_times = [t + nn_time_offset for t in self.future_times]
+        self.nn_future_times_np = np.array(self.nn_future_times)
+    else:
+      self.desired_lat_jerk_time = max(0.01, lag) + LATERAL_LAG_MOD
+
+      if self.use_nn:
+        self.nn_future_times = [t + self.desired_lat_jerk_time for t in self.future_times]
+        self.nn_future_times_np = np.array(self.nn_future_times)
 
   def update_live_torque_params(self, latAccelFactor, latAccelOffset, friction):
     self.torque_params.latAccelFactor = latAccelFactor
@@ -143,142 +158,134 @@ class LatControlTorque(LatControl):
     self.update_limits()
 
   def update_limits(self):
-    self.pid.set_limits(self.lateral_accel_from_torque(self.steer_max, self.torque_params),
-                        self.lateral_accel_from_torque(-self.steer_max, self.torque_params))
+    limit_pos = self.lateral_accel_from_torque(self.steer_max, self.torque_params)
+    limit_neg = self.lateral_accel_from_torque(-self.steer_max, self.torque_params)
+    self.pid_official.set_limits(limit_pos, limit_neg)
+    if self.use_nn:
+      self.pid_nnff.set_limits(limit_pos, limit_neg)
 
-  def update(self, active, CS, VM, params, steer_limited_by_safety, desired_curvature, curvature_limited, model_data=None):
+  def update(self, active, CS, VM, params, steer_limited_by_safety, desired_curvature, calibrated_pose, curvature_limited, lat_delay, model_data=None):
     pid_log = log.ControlsState.LateralTorqueState.new_message()
-    nn_log = None
+    pid_log.version = VERSION
+    measured_curvature = -VM.calc_curvature(math.radians(CS.steeringAngleDeg - params.angleOffsetDeg), CS.vEgo, params.roll)
+    actual_lateral_accel = measured_curvature * CS.vEgo ** 2   # pure lateral accel, no low-speed factor
+    roll_compensation = params.roll * ACCELERATION_DUE_TO_GRAVITY
+    curvature_deadzone = abs(VM.calc_curvature(math.radians(self.steering_angle_deadzone_deg), CS.vEgo, 0.0))
+    lateral_accel_deadzone = curvature_deadzone * CS.vEgo ** 2
 
-    if not active:
-      output_torque = 0.0
-      pid_log.active = False
-    else:
-      actual_curvature_vm = -VM.calc_curvature(math.radians(CS.steeringAngleDeg - params.angleOffsetDeg), CS.vEgo, params.roll)
-      roll_compensation = params.roll * ACCELERATION_DUE_TO_GRAVITY
-      actual_curvature = actual_curvature_vm
-      curvature_deadzone = abs(VM.calc_curvature(math.radians(self.steering_angle_deadzone_deg), CS.vEgo, 0.0))
+    model_good = (model_data is not None and hasattr(model_data, 'orientation') and
+                  hasattr(model_data.orientation, 'x') and len(list(model_data.orientation.x)) >= CONTROL_N)
+
+    if self.disable_lag_learning and self.use_nn and model_good:
+      self.pid = self.pid_nnff
 
       desired_lateral_accel = desired_curvature * CS.vEgo ** 2
-
-      # desired rate is the desired rate of change in the setpoint, not the absolute desired curvature
-      # desired_lateral_jerk = desired_curvature_rate * CS.vEgo ** 2
-      actual_lateral_accel = actual_curvature * CS.vEgo ** 2
-      lateral_accel_deadzone = curvature_deadzone * CS.vEgo ** 2
-
-      low_speed_factor = np.interp(CS.vEgo, LOW_SPEED_X, LOW_SPEED_Y if not self.use_nn else LOW_SPEED_Y_NN)**2
+      low_speed_factor = float(np.interp(CS.vEgo, LOW_SPEED_X, LOW_SPEED_Y_NN)) ** 2
       setpoint = desired_lateral_accel + low_speed_factor * desired_curvature
-      measurement = actual_lateral_accel + low_speed_factor * actual_curvature
+      measurement = actual_lateral_accel + low_speed_factor * measured_curvature
+      actual_curvature_rate = -VM.calc_curvature(math.radians(CS.steeringRateDeg), CS.vEgo, 0.0)
+      actual_lateral_jerk = actual_curvature_rate * CS.vEgo ** 2
+      predicted_lateral_jerk = get_predicted_lateral_jerk(model_data.acceleration.y, self.t_diffs)
+      lookahead = np.interp(CS.vEgo, self.friction_look_ahead_bp, self.friction_look_ahead_v)
+      friction_upper_idx = next((i for i, val in enumerate(ModelConstants.T_IDXS) if val > lookahead), 16)
+      desired_lateral_jerk_model = (np.interp(self.desired_lat_jerk_time, ModelConstants.T_IDXS, model_data.acceleration.y) - desired_lateral_accel) / self.desired_lat_jerk_time
+      lookahead_lateral_jerk = get_lookahead_value(predicted_lateral_jerk[LAT_PLAN_MIN_IDX:friction_upper_idx], desired_lateral_jerk_model)
 
-      lookahead_lateral_jerk = 0.0
-      actual_lateral_jerk = 0.0
-      model_good = model_data is not None and len(list(model_data.orientation.x)) >= CONTROL_N
-      if model_good and (self.use_nn or self.use_lateral_jerk):
-        actual_curvature_rate = -VM.calc_curvature(math.radians(CS.steeringRateDeg), CS.vEgo, 0.0)
-        actual_lateral_jerk = actual_curvature_rate * CS.vEgo ** 2
-        # prepare "look-ahead" desired lateral jerk
-        lookahead = np.interp(CS.vEgo, self.friction_look_ahead_bp, self.friction_look_ahead_v)
-        friction_upper_idx = next((i for i, val in enumerate(ModelConstants.T_IDXS) if val > lookahead), 16)
-        predicted_lateral_jerk = get_predicted_lateral_jerk(model_data.acceleration.y, self.t_diffs)
-        desired_lateral_jerk = (np.interp(self.desired_lat_jerk_time, ModelConstants.T_IDXS, model_data.acceleration.y) - desired_lateral_accel) / self.desired_lat_jerk_time
-        lookahead_lateral_jerk = get_lookahead_value(predicted_lateral_jerk[LAT_PLAN_MIN_IDX:friction_upper_idx], desired_lateral_jerk)
-
-      # Friction Factors
       if lookahead_lateral_jerk == 0.0:
         actual_lateral_jerk = 0.0
         self.lat_accel_friction_factor = 1.0
       else:
         self.lat_accel_friction_factor = self.lat_accel_friction_factor_default
 
-      # Friction Inputs for FF and Error
       lateral_jerk_setpoint = self.lat_jerk_friction_factor * lookahead_lateral_jerk
       lateral_jerk_measurement = self.lat_jerk_friction_factor * actual_lateral_jerk
 
-      # Standard friction input (used for Feedforward)
-      friction_input = self.lat_accel_friction_factor * (setpoint - measurement) + lateral_jerk_setpoint
+    # FF and error calculation
+      pitch = self.pitch.update(calibrated_pose.orientation.pitch) if calibrated_pose is not None else 0.0
+      roll = roll_pitch_adjust(params.roll, pitch)
+      self.pitch_last = pitch
+      self.roll_deque.append(roll)
+      self.lateral_accel_desired_deque.append(desired_lateral_accel)
 
-      gravity_adjusted_lateral_accel = desired_lateral_accel - roll_compensation
-
-      if self.use_nn and model_good:
-        pitch = 0.0
-        roll = params.roll
-        if hasattr(model_data.orientation, 'y') and len(model_data.orientation.y) > 0:
-          pitch = self.pitch.update(model_data.orientation.y[0])
-          roll = roll_pitch_adjust(roll, pitch)
-          self.pitch_last = pitch
-        self.roll_deque.append(roll)
-        self.lateral_accel_desired_deque.append(desired_lateral_accel)
-
-        adjusted_future_times = [t + 0.5*CS.aEgo*(t/max(CS.vEgo, 1.0)) for t in self.nn_future_times]
+      if not active:
+        output_torque = 0.0
+        pid_log.active = False
+      else:
         past_rolls = [self.roll_deque[min(len(self.roll_deque)-1, i)] for i in self.history_frame_offsets]
+        past_lateral_accels_desired = [self.lateral_accel_desired_deque[min(len(self.lateral_accel_desired_deque)-1, i)] for i in self.history_frame_offsets]
+        adjusted_future_times = [t + 0.5 * CS.aEgo * (t / max(CS.vEgo, 1.0)) for t in self.nn_future_times]
+
         future_rolls = [roll_pitch_adjust(np.interp(t, ModelConstants.T_IDXS, model_data.orientation.x) + roll,
                         np.interp(t, ModelConstants.T_IDXS, model_data.orientation.y) + self.pitch_last) for t in adjusted_future_times]
-        past_lateral_accels_desired = [self.lateral_accel_desired_deque[min(len(self.lateral_accel_desired_deque)-1, i)]
-                                       for i in self.history_frame_offsets]
-        T_IDXS = [float(x) for x in ModelConstants.T_IDXS[:CONTROL_N]]
-        lateral_accels = [float(y) for y in list(model_data.acceleration.y)[:CONTROL_N]]
-        future_planned_lateral_accels = [np.interp(float(t), T_IDXS, lateral_accels) for t in adjusted_future_times]
+        future_planned_lateral_accels = [np.interp(t, ModelConstants.T_IDXS, model_data.acceleration.y) for t in adjusted_future_times]
 
-        nnff_setpoint_input = [CS.vEgo, setpoint, lateral_jerk_setpoint, roll] \
-                              + [setpoint] * self.past_future_len \
-                              + past_rolls + future_rolls
+        friction_input = self.lat_accel_friction_factor * (setpoint - measurement) + lateral_jerk_setpoint
 
-        nnff_measurement_input = [CS.vEgo, measurement, lateral_jerk_measurement, roll] \
-                                 + [measurement] * self.past_future_len \
-                                 + past_rolls + future_rolls
+        nnff_setpoint_input = [CS.vEgo, setpoint, lateral_jerk_setpoint, roll] + [setpoint] * self.past_future_len + past_rolls + future_rolls
+        nnff_measurement_input = [CS.vEgo, measurement, lateral_jerk_measurement, roll] + [measurement] * self.past_future_len + past_rolls + future_rolls
+
         torque_from_setpoint = self.torque_from_nn(nnff_setpoint_input)
         torque_from_measurement = self.torque_from_nn(nnff_measurement_input)
+        pid_log.error = torque_from_setpoint - torque_from_measurement
 
-        error_torque = torque_from_setpoint - torque_from_measurement
         error_blend_factor = float(np.interp(abs(desired_lateral_accel), [1.0, 2.0], [0.0, 1.0]))
         if error_blend_factor > 0.0:
           nnff_error_input = [CS.vEgo, setpoint - measurement, lateral_jerk_setpoint - lateral_jerk_measurement, 0.0]
           torque_from_error = self.torque_from_nn(nnff_error_input)
-          if sign(error_torque) == sign(torque_from_error) and abs(error_torque) < abs(torque_from_error):
-            error_torque = error_torque * (1.0 - error_blend_factor) + torque_from_error * error_blend_factor
+          if sign(pid_log.error) == sign(torque_from_error) and abs(pid_log.error) < abs(torque_from_error):
+            pid_log.error = pid_log.error * (1.0 - error_blend_factor) + torque_from_error * error_blend_factor
 
-        nn_input = [CS.vEgo, desired_lateral_accel, friction_input, roll] + \
-                   past_lateral_accels_desired + future_planned_lateral_accels + \
-                   past_rolls + future_rolls
-
+        nn_input = [CS.vEgo, desired_lateral_accel, friction_input, roll] + past_lateral_accels_desired + future_planned_lateral_accels + past_rolls + future_rolls
         nn_torque = self.torque_from_nn(nn_input)
-        ff = self.lateral_accel_from_torque(nn_torque, self.torque_params)
+        scaled_nn_torque = nn_torque * self.torque_params.kf
 
         if self.nn_friction_override:
-          error_torque += get_friction(friction_input, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
+          pid_log.error += get_friction(friction_input, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
 
-        # [FIX] Convert final Torque Error to Accel Error for the PID
-        # This is critical to maintain compatibility with the PID controller which is tuned for Accel limits
-        pid_log.error = self.lateral_accel_from_torque(error_torque, self.torque_params)
-        nn_log = nn_input
+        self.pid.set_limits(self.steer_max, -self.steer_max)
+        freeze_integrator = steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5
+        output_torque = self.pid.update(pid_log.error, speed=CS.vEgo, feedforward=scaled_nn_torque, freeze_integrator=freeze_integrator)
+
+        pid_log.active = True
+        pid_log.p, pid_log.i, pid_log.d, pid_log.f = float(self.pid.p), float(self.pid.i), float(self.pid.d), float(self.pid.f)
+        pid_log.output = float(-output_torque)
+        pid_log.actualLateralAccel = float(actual_lateral_accel)
+        pid_log.desiredLateralAccel = float(desired_lateral_accel)
+        pid_log.saturated = bool(self._check_saturation(self.steer_max - abs(output_torque) < 1e-3, CS, steer_limited_by_safety, curvature_limited))
+
+    else:
+      self.pid = self.pid_official
+
+      future_desired_lateral_accel = desired_curvature * CS.vEgo ** 2
+      self.lat_accel_request_buffer.append(future_desired_lateral_accel)
+
+      delay_frames = int(np.clip(lat_delay / self.dt + 1, 1, self.lat_accel_request_buffer_len))
+      setpoint = self.lat_accel_request_buffer[-delay_frames]
+      error = setpoint - actual_lateral_accel
+
+      lookahead_idx = int(np.clip(-delay_frames + self.lookahead_frames, -self.lat_accel_request_buffer_len+1, -2))
+      raw_lateral_jerk = (self.lat_accel_request_buffer[lookahead_idx+1] - self.lat_accel_request_buffer[lookahead_idx-1]) / (2 * self.dt)
+      desired_lateral_jerk = self.jerk_filter.update(raw_lateral_jerk)
+
+      ff = (future_desired_lateral_accel - roll_compensation) - self.torque_params.latAccelOffset
+      ff += get_friction(error + JERK_GAIN * desired_lateral_jerk, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
+
+      if not active:
+        output_torque = 0.0
+        pid_log.active = False
       else:
-        # do error correction in lateral acceleration space, convert at end to handle non-linear torque responses correctly
-        pid_log.error = float(setpoint - measurement)
-        ff = gravity_adjusted_lateral_accel
-        # latAccelOffset corrects roll compensation bias from device roll misalignment relative to car roll
-        ff -= self.torque_params.latAccelOffset
-        ff += get_friction(desired_lateral_accel - actual_lateral_accel, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
+        pid_log.error = float(error)
+        freeze_integrator = steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5
+        output_lataccel = self.pid.update(pid_log.error, speed=CS.vEgo, feedforward=ff, freeze_integrator=freeze_integrator)
+        output_torque = self.torque_from_lateral_accel(output_lataccel, self.torque_params)
 
-      freeze_integrator = steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5
-      output_lataccel = self.pid.update(pid_log.error,
-                                      feedforward=ff,
-                                      speed=CS.vEgo,
-                                      freeze_integrator=freeze_integrator)
-      output_torque = self.torque_from_lateral_accel(output_lataccel, self.torque_params)
-
-      pid_log.active = True
-      pid_log.p = float(self.pid.p)
-      pid_log.i = float(self.pid.i)
-      pid_log.d = float(self.pid.d)
-      pid_log.f = float(self.pid.f)
-      pid_log.output = float(-output_torque)  # TODO: log lat accel?
-      pid_log.actualLateralAccel = float(actual_lateral_accel)
-      pid_log.desiredLateralAccel = float(desired_lateral_accel)
-      pid_log.saturated = bool(self._check_saturation(self.steer_max - abs(output_torque) < 1e-3, CS, steer_limited_by_safety, curvature_limited))
-      if nn_log is not None:
-        pid_log.nnLog = [float(x) for x in nn_log] if isinstance(nn_log, (list, tuple)) else [float(nn_log)]
-      else:
-        pid_log.nnLog = [0.0]
+        pid_log.active = True
+        pid_log.p, pid_log.i, pid_log.d, pid_log.f = float(self.pid.p), float(self.pid.i), float(self.pid.d), float(self.pid.f)
+        pid_log.output = float(-output_torque)
+        pid_log.actualLateralAccel = float(actual_lateral_accel)
+        pid_log.desiredLateralAccel = float(setpoint)
+        pid_log.desiredLateralJerk = float(desired_lateral_jerk)
+        pid_log.saturated = bool(self._check_saturation(self.steer_max - abs(output_torque) < 1e-3, CS, steer_limited_by_safety, curvature_limited))
 
     # TODO left is positive in this convention
     return -output_torque, 0.0, pid_log

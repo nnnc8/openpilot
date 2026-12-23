@@ -1220,6 +1220,10 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>使用 Twilsonco 的神經網絡前饋扭矩系統可實現更精確的橫向控制。</translation>
     </message>
     <message>
+        <source> Changing this setting will restart openpilot if the car is powered on.</source>
+        <translation> 若車輛電源為開啟狀態，變更此設定將會重新啟動 openpilot。</translation>
+    </message>
+    <message>
         <source>Dynamic Distance Adjustment</source>
         <translation>動態距離調整</translation>
     </message>

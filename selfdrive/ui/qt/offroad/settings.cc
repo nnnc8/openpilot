@@ -742,11 +742,23 @@ TimpilotPanel::TimpilotPanel(QWidget* parent) : QWidget(parent) {
                                   "../assets/icons/friday_lateral.svg",
                                   this));
 
-  toggles.append(new ParamControl("NNFF",
+  ParamControl *nnff_toggle = new ParamControl("NNFF",
                                   tr("NNFF Torque Control"),
-                                  tr("Use Twilsonco's Neural Network Feedforward torque system for more precise lateral control."),
+                                  tr("Use Twilsonco's Neural Network Feedforward torque system for more precise lateral control.") +
+                                  tr(" Changing this setting will restart openpilot if the car is powered on."),
                                   "../assets/icons/friday_nnff.svg",
-                                  this));
+                                  this);
+  // what was learned with one controller doesn't fit the other one
+  QObject::connect(nnff_toggle, &ParamControl::toggleFlipped, [=](bool state) {
+    Params params;
+    params.remove("LiveTorqueParameters");
+    params.remove("LiveDelay");
+    params.putBool("OnroadCycleRequested", true);
+  });
+  QObject::connect(uiState(), &UIState::engagedChanged, [nnff_toggle](bool engaged) {
+    nnff_toggle->setEnabled(!engaged);
+  });
+  toggles.append(nnff_toggle);
 
   toggles.append(new ParamControl("Dynamic_Follow",
                                   tr("Dynamic Distance Adjustment"),

@@ -72,6 +72,8 @@ def describe(key: str, value) -> str:
 def is_valid(key: str, value) -> bool:
   if key in TOGGLES:
     return isinstance(value, bool)
+  if key not in CHOICES:
+    return False
   # a bool is an int in Python
   return isinstance(value, int) and not isinstance(value, bool) and 0 <= value < len(CHOICES[key][1])
 

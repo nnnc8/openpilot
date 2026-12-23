@@ -72,6 +72,7 @@ main { min-width: 0; }
 body:has(.selection:not([hidden])) .page { padding-bottom: 130px; }
 .selection span { flex: 1; }
 .selection button { min-height: 48px; }
+.selection .go { padding: 0 24px; background: #fff; color: var(--accent); font-weight: 500; }
 #delete-selected { padding: 0 24px; background: #fff; color: var(--brake); font-weight: 500; }
 .outline.danger { border-color: var(--brake); color: var(--brake); }
 .primary.danger { background: var(--brake); }
@@ -142,6 +143,8 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 .narrow section p { margin: 8px 0 20px; }
 .narrow .primary, .narrow .outline { display: block; width: 100%; min-height: 52px; line-height: 52px; text-align: center; text-decoration: none; }
 .narrow button + button { margin-top: 12px; }
+.narrow :is(.actions, .selection) button { width: auto; margin: 0; }
+.narrow .actions button { min-height: 44px; line-height: 44px; }
 fieldset { margin: 32px 0 0; padding: 0; border: 0; }
 legend, .field { padding: 0; font-weight: 500; }
 fieldset p { margin: 10px 0 0; }
@@ -150,8 +153,21 @@ fieldset p { margin: 10px 0 0; }
 .choice small { display: block; font-size: 14px; color: var(--kind, var(--muted)); }
 .field { display: block; margin: 32px 0 20px; }
 textarea { display: block; width: 100%; margin-top: 10px; padding: 12px; border: 1px solid #c4cac7; border-radius: 4px; color: var(--ink); font: inherit; font-weight: 400; resize: vertical; }
+.setting { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 0 16px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.setting summary, .setting > span { padding: 10px 0; list-style: none; }
+.setting summary::-webkit-details-marker { display: none; }
+.setting details p { margin: 0 0 12px; color: var(--muted); font-size: 14px; white-space: pre-line; }
+.setting .note { grid-column: 1 / -1; margin: 0 0 10px; color: var(--takeover); font-size: 14px; }
+.setting select { min-height: 40px; margin: 3px 0; padding: 0 8px; border: 1px solid #c4cac7; border-radius: 4px; background: #fff; }
+.changed :is(summary, .setting > span) { color: var(--accent); font-weight: 500; }
+.switch { -webkit-appearance: none; appearance: none; position: relative; width: 52px; height: 32px; margin: 7px 0; border-radius: 16px; background: #b9c0bd; cursor: pointer; }
+.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch:checked { background: var(--accent); }
+.switch:checked::before { transform: translateX(20px); }
+:is(.switch, .setting select):disabled { opacity: .5; cursor: default; }
 .back { display: inline-block; padding: 10px 0; text-decoration: none; }
-#changes { margin: 24px 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+#changes { margin: 20px 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+dialog #changes { max-height: 45vh; overflow-y: auto; }
 #changes li { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 #changes strong { flex: none; }
 

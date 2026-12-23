@@ -109,9 +109,9 @@ def write_log(path: Path, seconds=3, video_start=0.) -> list[bytes]:
       gps.latitude, gps.longitude = TAIPEI
       add("clocks", i / 100).wallTimeNanos = START * 1_000_000_000
       add("rawAudioData", i / 100).data = b"PRIVATE"
-  data = [event.to_bytes() for event in events]
-  path.write_bytes(zstd.compress(b"".join(data), 3))
-  return data
+  messages = [event.to_bytes() for event in events]
+  path.write_bytes(zstd.compress(b"".join(messages), 3))
+  return messages
 
 
 @pytest.fixture

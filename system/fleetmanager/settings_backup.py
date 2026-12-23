@@ -29,6 +29,8 @@ TOGGLES = {
   "SmoothStops": "平順停車",
   "SmartCruiseControlVision": "彎道自動減速",
   "AleSato_AutomaticBrakeHold": "煞停維持",
+  "BrakeHoldGuarded": "煞停維持：減少誤觸發",
+  "BrakeHoldOnPress": "煞停維持：踩深才啟動",
   "ReverseAccChange": "定速 +/- 大級距",
   "LeadDepartureAlert": "前車起步提醒",
   "DashChime": "儀表板提示音",

@@ -42,6 +42,8 @@ DRIVING_SETTINGS = (
   "AleSato_AutomaticBrakeHold",
   "AlwaysOnDM",
   "BlinkerPauseSteering",
+  "BrakeHoldGuarded",
+  "BrakeHoldOnPress",
   "CoastMode",
   "Dynamic_Follow",
   "EarlyLeadBraking",

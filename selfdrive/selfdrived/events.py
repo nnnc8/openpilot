@@ -1045,6 +1045,18 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
   },
 
+  EventName.steeringModelLost: {
+    ET.WARNING: Alert(
+      "立即手動接管控制",
+      "駕駛模型沒有回應，已停止轉向",
+      AlertStatus.critical, AlertSize.full,
+      Priority.HIGH, VisualAlert.steerRequired, AudibleAlert.warningSoft, 3.),
+  },
+
+  EventName.steeringUnavailable: {
+    ET.PERMANENT: NormalPermanentAlert("轉向無法使用", "駕駛模型沒有回應"),
+  },
+
   EventName.blinkerSteeringPaused: {
     ET.PERMANENT: Alert(
       "方向燈開啟，轉向已暫停",

@@ -105,8 +105,9 @@ class Controls:
     standstill = abs(CS.vEgo) <= max(self.CP.minSteerSpeed, 0.3) or CS.standstill
     paused_by_button = any(e.name == EventName.steeringPaused for e in self.sm['onroadEvents'])
     steering_paused = self.blinker_pause.update(CS) or paused_by_button
+    # Without new model output the last curvature would be held, and with cruise off nothing disengages the steering
     self.alka_active = self.dp_atl and CS.cruiseState.available and not standstill and not steering_paused and \
-                       CS.gearShifter != car.CarState.GearShifter.reverse
+                       CS.gearShifter != car.CarState.GearShifter.reverse and self.sm.alive['modelV2']
     lat_active = self.sm['selfdriveState'].active or self.alka_active
     CC.latActive = lat_active and not steering_paused and not CS.steerFaultTemporary and not CS.steerFaultPermanent and \
                    (not standstill or self.CP.steerAtStandstill)

@@ -71,6 +71,7 @@ def test_controlsd_releases_the_steering(settings):
   CP = interfaces[CAR.TOYOTA_COROLLA_TSS2].get_non_essential_params(CAR.TOYOTA_COROLLA_TSS2)
   settings.put("CarParams", CP.to_bytes())
   controls = Controls()
+  controls.sm.alive['modelV2'] = True
 
   def lat_active(CS):
     controls.sm.data['carState'] = CS
@@ -88,6 +89,7 @@ def test_controlsd_follows_the_lane_keeping_button(settings):
   CP = interfaces[CAR.TOYOTA_COROLLA_TSS2].get_non_essential_params(CAR.TOYOTA_COROLLA_TSS2)
   settings.put("CarParams", CP.to_bytes())
   controls = Controls()
+  controls.sm.alive['modelV2'] = True
 
   for names, steering in [([], True), (['steeringPaused'], False), (['leadDeparture'], True)]:
     controls.sm.data['carState'] = car_state(kph=90)

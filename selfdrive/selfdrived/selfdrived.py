@@ -121,6 +121,7 @@ class SelfdriveD(CruiseHelper):
     self.mismatch_counter = 0
     self.cruise_mismatch_counter = 0
     self.last_steering_pressed_frame = 0
+    self.steering_taken_over = False
     self.distance_traveled = 0
     self.last_functional_fan_frame = 0
     self.events_prev = []
@@ -237,9 +238,17 @@ class SelfdriveD(CruiseHelper):
       self.events.add(EventName.steeringPaused)
 
     # controlsd pauses the steering with the same logic. Only say so if it would be steering otherwise
-    steering_available = self.active or (self.alka and CS.cruiseState.available and CS.gearShifter != car.CarState.GearShifter.reverse)
-    if self.blinker_pause.update(CS) and steering_available and not CS.standstill and not self.steering_pause.paused:
+    alka_available = self.alka and CS.cruiseState.available and CS.gearShifter != car.CarState.GearShifter.reverse
+    if self.blinker_pause.update(CS) and (self.active or alka_available) and not CS.standstill and not self.steering_pause.paused:
       self.events.add(EventName.blinkerSteeringPaused)
+
+    # The always-on steering stops with the model. The alarm lasts until the driver steers, the text until the model is back.
+    # While openpilot is active, its own soft disable alerts come first
+    if self.sm.alive['modelV2'] or not self.sm.seen['modelV2']:
+      self.steering_taken_over = False
+    elif alka_available and not self.active and not CS.standstill:
+      self.events.add(EventName.steeringUnavailable if self.steering_taken_over else EventName.steeringModelLost)
+      self.steering_taken_over |= CS.steeringPressed
 
     # Create events for temperature, disk space, and memory
     if self.sm['deviceState'].thermalStatus >= ThermalStatus.red:

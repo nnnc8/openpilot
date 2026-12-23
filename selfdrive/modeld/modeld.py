@@ -25,6 +25,7 @@ from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, smooth_value, get_curvature_from_plan
+from openpilot.selfdrive.modeld.model_contract import bundle_errors
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
@@ -159,6 +160,8 @@ class ModelState:
     policy_metadata_path = model_dir / 'driving_policy_metadata.pkl'
     vision_pkl_path = model_dir / 'driving_vision_tinygrad.pkl'
     policy_pkl_path = model_dir / 'driving_policy_tinygrad.pkl'
+    off_policy_metadata_path = model_dir / 'driving_off_policy_metadata.pkl'
+    off_policy_pkl_path = model_dir / 'driving_off_policy_tinygrad.pkl'
 
     with open(vision_metadata_path, 'rb') as f:
       vision_metadata = pickle.load(f)
@@ -172,6 +175,16 @@ class ModelState:
       self.policy_input_shapes =  policy_metadata['input_shapes']
       self.policy_output_slices = policy_metadata['output_slices']
       policy_output_size = policy_metadata['output_shapes']['outputs'][1]
+
+    # newer models move the lane line, road edge and lead outputs into a third model
+    self.off_policy_run = None
+    metadata = {'driving_vision': vision_metadata, 'driving_policy': policy_metadata}
+    if off_policy_metadata_path.is_file():
+      with open(off_policy_metadata_path, 'rb') as f:
+        metadata['driving_off_policy'] = pickle.load(f)
+      self.off_policy_output_slices = metadata['driving_off_policy']['output_slices']
+    if errors := bundle_errors(metadata):
+      raise ValueError(f"unsupported driving model: {'; '.join(errors)}")
 
     self.frames = {name: DrivingModelFrame(context, ModelConstants.MODEL_RUN_FREQ//ModelConstants.MODEL_CONTEXT_FREQ) for name in self.vision_input_names}
     self.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32)
@@ -195,6 +208,10 @@ class ModelState:
 
     with open(policy_pkl_path, "rb") as f:
       self.policy_run = pickle.load(f)
+
+    if 'driving_off_policy' in metadata:
+      with open(off_policy_pkl_path, "rb") as f:
+        self.off_policy_run = pickle.load(f)
 
   def slice_outputs(self, model_outputs: np.ndarray, output_slices: dict[str, slice]) -> dict[str, np.ndarray]:
     parsed_model_outputs = {k: model_outputs[np.newaxis, v] for k,v in output_slices.items()}
@@ -223,19 +240,26 @@ class ModelState:
       return None
 
     self.vision_output = self.vision_run(**self.vision_inputs).contiguous().realize().uop.base.buffer.numpy()
-    vision_outputs_dict = self.parser.parse_vision_outputs(self.slice_outputs(self.vision_output, self.vision_output_slices))
+    outputs = self.slice_outputs(self.vision_output, self.vision_output_slices)
 
-    self.full_input_queues.enqueue({'features_buffer': vision_outputs_dict['hidden_state'], 'desire_pulse': new_desire})
+    self.full_input_queues.enqueue({'features_buffer': outputs['hidden_state'], 'desire_pulse': new_desire})
     for k in ['desire_pulse', 'features_buffer']:
       self.numpy_inputs[k][:] = self.full_input_queues.get(k)[k]
     self.numpy_inputs['traffic_convention'][:] = inputs['traffic_convention']
 
     self.policy_output = self.policy_run(**self.policy_inputs).contiguous().realize().uop.base.buffer.numpy()
-    policy_outputs_dict = self.parser.parse_policy_outputs(self.slice_outputs(self.policy_output, self.policy_output_slices))
+    raw_outputs = [self.vision_output, self.policy_output]
+    if self.off_policy_run is not None:
+      off_policy_output = self.off_policy_run(**self.policy_inputs).contiguous().realize().uop.base.buffer.numpy()
+      raw_outputs.append(off_policy_output)
+      outputs.update(self.slice_outputs(off_policy_output, self.off_policy_output_slices))
+    # the on-policy plan is the one to drive, so it replaces the off-policy one
+    outputs.update(self.slice_outputs(self.policy_output, self.policy_output_slices))
 
-    combined_outputs_dict = {**vision_outputs_dict, **policy_outputs_dict}
-    if SEND_RAW_PRED:
-      combined_outputs_dict['raw_pred'] = np.concatenate([self.vision_output.copy(), self.policy_output.copy()])
+    raw_pred = np.concatenate(raw_outputs) if SEND_RAW_PRED else None
+    combined_outputs_dict = self.parser.parse_outputs(outputs)
+    if raw_pred is not None:
+      combined_outputs_dict['raw_pred'] = raw_pred
 
     return combined_outputs_dict
 
@@ -249,6 +273,8 @@ class SupercomboModelState:
 
     with open(metadata_path, 'rb') as f:
       metadata = pickle.load(f)
+    if errors := bundle_errors({'driving_supercombo': metadata}):
+      raise ValueError(f"unsupported driving model: {'; '.join(errors)}")
 
     self.input_shapes = metadata['input_shapes']
     self.vision_input_names = [name for name in self.input_shapes if 'img' in name]
@@ -313,6 +339,22 @@ class SupercomboModelState:
     return parsed_outputs
 
 
+def is_supercombo_dir(model_dir: Path) -> bool:
+  return (model_dir / 'driving_supercombo_tinygrad.pkl').is_file() and \
+         (model_dir / 'driving_supercombo_metadata.pkl').is_file()
+
+
+def load_model(context: CLContext, model_dir: Path) -> tuple[ModelState | SupercomboModelState, Path]:
+  """Load model_dir. A downloaded model that can't be loaded must not leave the car without a model."""
+  try:
+    return (SupercomboModelState if is_supercombo_dir(model_dir) else ModelState)(context, model_dir), model_dir
+  except Exception:
+    if model_dir == DEFAULT_MODEL_DIR:
+      raise
+    cloudlog.exception(f"failed to load driving model from {model_dir}, using the built-in model")
+    return load_model(context, DEFAULT_MODEL_DIR)
+
+
 def main(demo=False):
   cloudlog.warning("modeld init")
   params = Params()
@@ -327,17 +369,18 @@ def main(demo=False):
   cloudlog.warning("setting up CL context")
   cl_context = CLContext()
   cloudlog.warning("CL context ready; loading model")
-  supercombo = (model_dir / 'driving_supercombo_tinygrad.pkl').is_file() and \
-               (model_dir / 'driving_supercombo_metadata.pkl').is_file()
-  layout = 'top01013-supercombo' if supercombo else 'top01013-two-onnx'
+  model, loaded_dir = load_model(cl_context, model_dir)
+  if loaded_dir != model_dir:
+    # shown as the current model in Settings > Software
+    params.put("DrivingModelName", f"Stock ({params.get('DrivingModel')} failed to load)")
+  model_dir = loaded_dir
   cloudlog.event(
     "driving_model_loaded",
     model_id=params.get("DrivingModel"),
     model_name=params.get("DrivingModelName"),
     model_dir=str(model_dir),
-    layout=layout,
+    layout='top01013-supercombo' if is_supercombo_dir(model_dir) else 'top01013-two-onnx',
   )
-  model = SupercomboModelState(cl_context, model_dir) if supercombo else ModelState(cl_context, model_dir)
   cloudlog.warning(f"models loaded in {time.monotonic() - st:.1f}s, modeld starting")
 
   # visionipc clients

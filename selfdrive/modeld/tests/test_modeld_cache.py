@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from openpilot.selfdrive.modeld.modeld import DEFAULT_MODEL_DIR, resolve_model_dir
+from openpilot.selfdrive.modeld import modeld
+from openpilot.selfdrive.modeld.modeld import DEFAULT_MODEL_DIR, load_model, resolve_model_dir
 
 
 class TestModeldCache(unittest.TestCase):
@@ -36,6 +37,19 @@ class TestModeldCache(unittest.TestCase):
 
       with patch.dict(os.environ, {"OPENPILOT_MODEL_CACHE": temp_dir}):
         self.assertEqual(resolve_model_dir(), active)
+
+  def test_load_model_falls_back_to_the_built_in_model(self):
+    def load(_context, model_dir):
+      if model_dir != DEFAULT_MODEL_DIR:
+        raise ValueError("unsupported driving model")
+      return "built-in"
+
+    with patch.object(modeld, "ModelState", side_effect=load):
+      self.assertEqual(load_model(None, Path("/data/model-cache/active")), ("built-in", DEFAULT_MODEL_DIR))
+
+  def test_load_model_raises_when_the_built_in_model_is_broken(self):
+    with patch.object(modeld, "ModelState", side_effect=ValueError), self.assertRaises(ValueError):
+      load_model(None, DEFAULT_MODEL_DIR)
 
 
 if __name__ == "__main__":

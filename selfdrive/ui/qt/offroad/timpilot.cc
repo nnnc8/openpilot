@@ -127,6 +127,7 @@ void DrivingModelSelectorControl::startInstall(const QString &model_id, const QS
   }
 
   pending_model_name = model_name;
+  install_note.clear();
   operation = Operation::Install;
   operation_output.clear();
   pending_output.clear();
@@ -190,6 +191,17 @@ void DrivingModelSelectorControl::handleProgressLine(const QByteArray &line) {
     return;
   }
 
+  if (operation == Operation::Install) {
+    // shown in the result dialog, so a failure explains itself without reading the log
+    const QString warning_prefix = "MODEL_WARNING ";
+    const QString error_prefix = "model_selector: ";
+    if (text.startsWith(warning_prefix)) {
+      install_note = text.mid(warning_prefix.size()).left(300);
+    } else if (text.startsWith(error_prefix)) {
+      install_note = text.mid(error_prefix.size()).left(300);
+    }
+  }
+
   const QString status_prefix = "MODEL_STATUS ";
   if (!text.startsWith(status_prefix)) {
     return;
@@ -198,6 +210,8 @@ void DrivingModelSelectorControl::handleProgressLine(const QByteArray &line) {
   const QString status = text.mid(status_prefix.size()).trimmed();
   if (status.startsWith("downloading ")) {
     setValue(tr("Downloading %1...").arg(status.mid(QString("downloading ").size())));
+  } else if (status.startsWith("retrying ")) {
+    setValue(tr("Retrying..."));
   } else if (status.startsWith("verified ")) {
     setValue(tr("Verified %1").arg(status.mid(QString("verified ").size())));
   } else if (status == "validating") {
@@ -316,10 +330,12 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
     if (exit_status == QProcess::NormalExit && exit_code == 0) {
       params.putBool("OnroadCycleRequested", true);
       refresh();
-      ConfirmationDialog::alert(tr("Installed %1. Log: %2").arg(pending_model_name, log_file), this);
+      const QString message = tr("Installed %1. Log: %2").arg(pending_model_name, log_file);
+      ConfirmationDialog::alert(install_note.isEmpty() ? message : message + "\n\n" + install_note, this);
     } else {
       setValue(tr("Failed"));
-      ConfirmationDialog::alert(tr("Model installation failed. Log: %1").arg(log_file), this);
+      const QString message = tr("Model installation failed. Log: %1").arg(log_file);
+      ConfirmationDialog::alert(install_note.isEmpty() ? message : message + "\n\n" + install_note, this);
     }
   }
 }

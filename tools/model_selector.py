@@ -4,10 +4,13 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import http.client
 import json
 import os
 import platform
+import re
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -24,7 +27,7 @@ TRUSTED_PUBLIC_KEYS = {
 MCowBQYDK2VwAyEAyFPR4om9LyYvQjzRzSiyyso9wc2bP1egmg/PjKa79fg=
 -----END PUBLIC KEY-----""",
 }
-MODEL_NAMES = ("driving_vision", "driving_policy", "driving_supercombo")
+MODEL_NAMES = ("driving_vision", "driving_policy", "driving_off_policy", "driving_supercombo")
 MODEL_ARTIFACT_SUFFIXES = (".onnx", "_metadata.pkl", "_tinygrad.pkl")
 MIN_MODEL_BYTES = 1024 * 1024
 CACHE_MANIFEST_NAME = "models_v4.json"
@@ -35,6 +38,8 @@ CACHE_ACTIVE_NAME = "active"
 CACHE_PREVIOUS_NAME = "previous"
 CACHE_MAX_BYTES = 1024 * 1024 * 1024
 CACHE_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
+DOWNLOAD_ATTEMPTS = 4
+MODEL_FRAME_MS = 50.  # modeld runs at 20Hz
 
 
 @dataclass(frozen=True)
@@ -181,6 +186,8 @@ def model_file_plan(model: dict) -> list[ModelFilePlan]:
     ("driving_vision.onnx", "driving_vision.onnx"),
     (policy_remote_name, "driving_policy.onnx"),
   ]
+  if "driving_off_policy.onnx" in files:
+    plan_names.append(("driving_off_policy.onnx", "driving_off_policy.onnx"))
   plan: list[ModelFilePlan] = []
   for remote_name, install_name in plan_names:
     spec = files[remote_name]
@@ -335,16 +342,31 @@ def download_file(
   progress_label: str = "",
   expected_size: int = 0,
 ) -> None:
-  with urllib.request.urlopen(url, timeout=120) as response, output_path.open("wb") as output:
-    downloaded = 0
-    while True:
-      chunk = response.read(1024 * 1024)
-      if not chunk:
-        break
-      output.write(chunk)
-      downloaded += len(chunk)
-      if progress_label:
-        print(f"MODEL_PROGRESS {progress_label} {downloaded} {expected_size}", flush=True)
+  downloaded = 0
+  with output_path.open("wb") as output:
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+      # large models often outlast a phone hotspot connection, so continue where the last attempt stopped
+      request = urllib.request.Request(url, headers={"Range": f"bytes={downloaded}-"} if downloaded else {})
+      try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+          if downloaded and response.status != 206:
+            output.seek(0)
+            output.truncate()
+            downloaded = 0
+          while chunk := response.read(1024 * 1024):
+            output.write(chunk)
+            downloaded += len(chunk)
+            if progress_label:
+              print(f"MODEL_PROGRESS {progress_label} {downloaded} {expected_size}", flush=True)
+        if downloaded >= expected_size:
+          return
+        error: Exception = RuntimeError(f"connection closed after {downloaded} of {expected_size} bytes")
+      except (OSError, http.client.HTTPException) as exc:
+        error = exc
+      if attempt == DOWNLOAD_ATTEMPTS:
+        raise RuntimeError(f"download of {output_path.name} failed: {error}") from error
+      print(f"MODEL_STATUS retrying {output_path.name}: {error}", flush=True)
+      time.sleep(2 * attempt)
 
 
 def stage_model_files(model: dict, staging_dir: Path) -> list[ModelFilePlan]:
@@ -527,9 +549,10 @@ def prepare_bundle(
       stage_model_files(model, work_dir)
 
     layout = inspect_staged_bundle(repo_root, work_dir, python_bin)
+    benchmark_ms = None
     model_names = tuple(item.install_name.removesuffix(".onnx") for item in plan)
     if not skip_rebuild:
-      rebuild_artifacts(repo_root, work_dir, python_bin, model_names, temp_dir=cache_tmp_root(cache_root))
+      benchmark_ms = rebuild_artifacts(repo_root, work_dir, python_bin, model_names, temp_dir=cache_tmp_root(cache_root))
       if not bundle_is_compiled(work_dir, plan):
         raise RuntimeError("compiled model bundle is incomplete")
 
@@ -537,6 +560,7 @@ def prepare_bundle(
       "id": model["id"],
       "name": model.get("name", model["id"]),
       "layout": layout,
+      "benchmark_ms": benchmark_ms,
       "source": MANIFEST_URL,
       "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     })
@@ -560,6 +584,8 @@ def compile_env(repo_root: Path, temp_dir: Path | None = None) -> dict[str, str]
     env["TMPDIR"] = str(temp_dir)
     env["TEMP"] = str(temp_dir)
     env["TMP"] = str(temp_dir)
+    # the default location is a small RAM disk on AGNOS
+    env["CACHEDB"] = str(Path(temp_dir) / "tinygrad-cache.db")
 
   system = platform.system()
   machine = platform.machine().lower()
@@ -586,7 +612,8 @@ def rebuild_artifacts(
   python_bin: str,
   model_names: tuple[str, ...],
   temp_dir: Path | None = None,
-) -> None:
+) -> float | None:
+  """Compile the models. Returns how long one frame takes on this device, or None if it wasn't measured."""
   env = compile_env(repo_root, temp_dir=temp_dir)
   compile_script = repo_root / "tinygrad_repo/examples/openpilot/compile3.py"
   metadata_script = repo_root / "selfdrive/modeld/get_model_metadata.py"
@@ -596,6 +623,7 @@ def rebuild_artifacts(
   if not metadata_script.is_file():
     raise RuntimeError(f"missing metadata tool: {metadata_script}")
 
+  model_times: list[float] = []
   for model_name in model_names:
     model_path = models_dir / f"{model_name}.onnx"
     if not model_path.is_file():
@@ -603,8 +631,24 @@ def rebuild_artifacts(
 
     print(f"MODEL_STATUS compiling {model_name}", flush=True)
     run_checked([python_bin, str(metadata_script), str(model_path)], repo_root, env=env)
-    run_checked([python_bin, str(compile_script), str(model_path), str(models_dir / f"{model_name}_tinygrad.pkl")], repo_root, env=env)
+    proc = run_checked([python_bin, str(compile_script), str(model_path), str(models_dir / f"{model_name}_tinygrad.pkl")], repo_root, env=env)
     print(f"MODEL_STATUS compiled {model_name}", flush=True)
+    if (model_ms := parse_benchmark_ms(proc.stdout)) is not None:
+      model_times.append(model_ms)
+
+  if len(model_times) != len(model_names):
+    return None
+  benchmark_ms = round(sum(model_times), 1)
+  print(f"MODEL_STATUS benchmark {benchmark_ms}", flush=True)
+  if benchmark_ms > MODEL_FRAME_MS:
+    print(f"MODEL_WARNING too slow for this device: {benchmark_ms} ms per frame, the limit is {MODEL_FRAME_MS:.0f} ms", flush=True)
+  return benchmark_ms
+
+
+def parse_benchmark_ms(compile_output: str) -> float | None:
+  """Median run time from the test runs that compile3.py does after compiling."""
+  runs = [float(ms) for ms in re.findall(r"total run\s+([\d.]+) ms", compile_output)]
+  return statistics.median(runs) if runs else None
 
 
 def set_current_model_param(model_id: str, model_name: str) -> None:
@@ -678,7 +722,7 @@ def install_model(
 
 
 def model_summary(model: dict, cache_root: Path | None = None, manifest_status: dict | None = None) -> dict:
-  size = sum(int(file_info["size"]) for file_info in model.get("files", {}).values())
+  size = sum(item.size for item in model_file_plan(model))
   summary = {
     "id": model["id"],
     "name": model["name"],
@@ -809,7 +853,11 @@ def main() -> int:
   try:
     return args.func(args)
   except Exception as exc:
-    print(f"model_selector: {exc}", file=sys.stderr)
+    lines = [line.strip() for line in str(exc).splitlines() if line.strip()] or [type(exc).__name__]
+    if len(lines) > 1:
+      print("\n".join(lines[:-1]), file=sys.stderr)
+    # the UI shows this line, and the cause is the last line of a traceback
+    print(f"model_selector: {lines[-1]}", file=sys.stderr)
     return 1
 
 

@@ -1,4 +1,5 @@
 import io
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -9,7 +10,9 @@ from openpilot.tools.model_selector import (
   install_model,
   download_file,
   load_cached_manifest,
+  DOWNLOAD_ATTEMPTS,
   SELECTOR_VERSION,
+  rebuild_artifacts,
   list_installable_models,
   model_file_plan,
   sync_manifest,
@@ -73,6 +76,62 @@ class TestModelSelector(unittest.TestCase):
 
       self.assertEqual(output_path.read_bytes(), b"aab")
       self.assertIn("MODEL_PROGRESS model.onnx 3 3", output.getvalue())
+
+  def test_download_file_resumes_after_dropped_connection(self):
+    content = b"0123456789"
+    requests = []
+
+    class Response(io.BytesIO):
+      status = 200
+
+    def urlopen(request, timeout):
+      start = int((request.get_header("Range") or "bytes=0-").removeprefix("bytes=").removesuffix("-"))
+      requests.append(start)
+      if len(requests) == 2:
+        raise TimeoutError("timed out")
+      response = Response(content[start:] if len(requests) > 2 else content[:4])
+      response.status = 206 if start else 200
+      return response
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+      output_path = Path(temp_dir) / "model.onnx"
+      with patch("openpilot.tools.model_selector.urllib.request.urlopen", side_effect=urlopen), \
+           patch("openpilot.tools.model_selector.time.sleep"), redirect_stdout(io.StringIO()):
+        download_file("https://example.test/model.onnx", output_path, expected_size=len(content))
+      self.assertEqual(output_path.read_bytes(), content)
+    self.assertEqual(requests, [0, 4, 4])
+
+  def test_download_file_gives_up(self):
+    with tempfile.TemporaryDirectory() as temp_dir, \
+         patch("openpilot.tools.model_selector.urllib.request.urlopen", side_effect=TimeoutError("timed out")) as urlopen, \
+         patch("openpilot.tools.model_selector.time.sleep"), redirect_stdout(io.StringIO()):
+      with self.assertRaisesRegex(RuntimeError, "timed out"):
+        download_file("https://example.test/model.onnx", Path(temp_dir) / "model.onnx", expected_size=3)
+    self.assertEqual(urlopen.call_count, DOWNLOAD_ATTEMPTS)
+
+  def test_off_policy_model_is_installed(self):
+    plan = model_file_plan(model("opv12", {name: file_spec() for name in (
+      "driving_vision.onnx", "driving_on_policy.onnx", "driving_off_policy.onnx")}))
+    self.assertEqual([item.install_name for item in plan], ["driving_vision.onnx", "driving_policy.onnx", "driving_off_policy.onnx"])
+
+  def test_rebuild_reports_models_that_are_too_slow(self):
+    def run(ms):
+      runs = "".join(f"enqueue   1.00 ms -- total run {value:6.2f} ms\n" for value in (900, ms, ms, ms))
+      output = io.StringIO()
+      with tempfile.TemporaryDirectory() as temp_dir, redirect_stdout(output), \
+           patch("openpilot.tools.model_selector.run_checked", return_value=subprocess.CompletedProcess([], 0, runs, "")):
+        repo_root = Path(temp_dir)
+        for path in ("tinygrad_repo/examples/openpilot/compile3.py", "selfdrive/modeld/get_model_metadata.py", "a.onnx", "b.onnx"):
+          (repo_root / path).parent.mkdir(parents=True, exist_ok=True)
+          (repo_root / path).touch()
+        return rebuild_artifacts(repo_root, repo_root, "python3", ("a", "b")), output.getvalue()
+
+    benchmark_ms, output = run(20)
+    self.assertEqual(benchmark_ms, 40)
+    self.assertNotIn("MODEL_WARNING", output)
+    benchmark_ms, output = run(30)
+    self.assertEqual(benchmark_ms, 60)
+    self.assertIn("MODEL_WARNING too slow", output)
 
   def test_verify_manifest_signature_accepts_valid_manifest(self):
     manifest, public_key = signed_manifest()

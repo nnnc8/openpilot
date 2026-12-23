@@ -14,11 +14,12 @@ except ModuleNotFoundError as exc:
   raise SystemExit(2) from exc
 
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from openpilot.selfdrive.modeld.model_contract import bundle_errors
+
 MODEL_NAMES = ("driving_vision", "driving_policy")
+OFF_POLICY_NAME = "driving_off_policy"
 SUPERCOMBO_NAME = "driving_supercombo"
-SUPERCOMBO_INPUTS = {"img", "big_img", "features_buffer", "desire_pulse", "traffic_convention", "action_t"}
-SUPERCOMBO_OUTPUTS = {"meta", "desire_pred", "pose", "wide_from_device_euler", "road_transform", "lane_lines",
-                      "lane_lines_prob", "road_edges", "lead", "lead_prob", "hidden_state", "plan", "desire_state"}
 
 
 def get_name_and_shape(value_info: onnx.ValueInfoProto) -> tuple[str, tuple[int, ...]]:
@@ -54,17 +55,11 @@ def inspect_bundle(bundle_dir: pathlib.Path) -> tuple[str, list[str]]:
   if supercombo_path.is_file():
     try:
       bundle_metadata[SUPERCOMBO_NAME] = load_model_metadata(supercombo_path)
-      metadata = bundle_metadata[SUPERCOMBO_NAME]
-      missing_inputs = SUPERCOMBO_INPUTS - metadata["input_shapes"].keys()
-      missing_outputs = SUPERCOMBO_OUTPUTS - metadata["output_slices"].keys()
-      if missing_inputs:
-        errors.append(f"{supercombo_path.name}: missing inputs {sorted(missing_inputs)}")
-      if missing_outputs:
-        errors.append(f"{supercombo_path.name}: missing output slices {sorted(missing_outputs)}")
     except Exception as exc:
       errors.append(f"{supercombo_path.name}: {exc}")
   else:
-    for model_name in MODEL_NAMES:
+    has_off_policy = (bundle_dir / f"{OFF_POLICY_NAME}.onnx").is_file()
+    for model_name in (*MODEL_NAMES, OFF_POLICY_NAME) if has_off_policy else MODEL_NAMES:
       model_path = bundle_dir / f"{model_name}.onnx"
       if not model_path.is_file():
         errors.append(f"missing {model_path.name}")
@@ -73,6 +68,9 @@ def inspect_bundle(bundle_dir: pathlib.Path) -> tuple[str, list[str]]:
         bundle_metadata[model_name] = load_model_metadata(model_path)
       except Exception as exc:
         errors.append(f"{model_path.name}: {exc}")
+
+  if not errors:
+    errors = bundle_errors(bundle_metadata)
 
   print(f"Bundle directory: {bundle_dir}")
   for model_name, metadata in bundle_metadata.items():
@@ -101,6 +99,7 @@ def main() -> int:
 
   layout, errors = inspect_bundle(pathlib.Path(args.bundle_dir))
   if args.validate and errors:
+    print(f"unsupported driving model: {'; '.join(errors)}", file=sys.stderr)
     return 1
   return 0
 

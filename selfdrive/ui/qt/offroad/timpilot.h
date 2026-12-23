@@ -37,6 +37,7 @@ private:
   QProcess *process = nullptr;
   Operation operation = Operation::None;
   QString pending_model_name;
+  QString install_note;
   QString root;
   QString log_file;
   QByteArray operation_output;

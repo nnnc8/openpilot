@@ -20,13 +20,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
-SELECTOR_VERSION = 4
+SELECTOR_VERSION = 5
 MANIFEST_URL = "https://raw.githubusercontent.com/happymaj11r/openpilot-models/main/models_v4.json"
 TRUSTED_PUBLIC_KEYS = {
   "key_2025_01": """-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAyFPR4om9LyYvQjzRzSiyyso9wc2bP1egmg/PjKa79fg=
 -----END PUBLIC KEY-----""",
 }
+STATEFUL_LAYOUT = "stateful-supercombo"  # from tools/inspect_model_outputs.py
 MODEL_NAMES = ("driving_vision", "driving_policy", "driving_off_policy", "driving_supercombo")
 MODEL_ARTIFACT_SUFFIXES = (".onnx", "_metadata.pkl", "_tinygrad.pkl")
 MIN_MODEL_BYTES = 1024 * 1024
@@ -555,7 +556,8 @@ def prepare_bundle(
     benchmark_ms = None
     model_names = tuple(item.install_name.removesuffix(".onnx") for item in plan)
     if not skip_rebuild:
-      benchmark_ms = rebuild_artifacts(repo_root, work_dir, python_bin, model_names, temp_dir=cache_tmp_root(cache_root))
+      benchmark_ms = rebuild_artifacts(repo_root, work_dir, python_bin, model_names, temp_dir=cache_tmp_root(cache_root),
+                                       stateful=layout == STATEFUL_LAYOUT)
       if not bundle_is_compiled(work_dir, plan):
         raise RuntimeError("compiled model bundle is incomplete")
       print_benchmark(benchmark_ms)
@@ -616,14 +618,15 @@ def rebuild_artifacts(
   python_bin: str,
   model_names: tuple[str, ...],
   temp_dir: Path | None = None,
+  stateful: bool = False,
 ) -> float | None:
   """Compile the models. Returns how long one frame takes on this device, or None if it wasn't measured."""
   env = compile_env(repo_root, temp_dir=temp_dir)
-  compile_script = repo_root / "tinygrad_repo/examples/openpilot/compile3.py"
+  compile_script = repo_root / ("selfdrive/modeld/compile_stateful_model.py" if stateful else "tinygrad_repo/examples/openpilot/compile3.py")
   metadata_script = repo_root / "selfdrive/modeld/get_model_metadata.py"
 
   if not compile_script.is_file():
-    raise RuntimeError(f"missing tinygrad compiler: {compile_script}")
+    raise RuntimeError(f"missing model compiler: {compile_script}")
   if not metadata_script.is_file():
     raise RuntimeError(f"missing metadata tool: {metadata_script}")
 

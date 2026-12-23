@@ -286,6 +286,20 @@ class TestModelSelector(unittest.TestCase):
       self.assertEqual((models_dir / "driving_vision.onnx").read_bytes(), b"old driving_vision.onnx")
       self.assertFalse((root / "cache" / "active").exists())
 
+  def test_model_with_its_own_history_gets_the_right_compiler(self):
+    def stage_files(_model, staging_dir: Path):
+      (staging_dir / "driving_supercombo.onnx").write_bytes(b"onnx")
+
+    for layout, stateful in (("stateful-supercombo", True), ("top01013-supercombo", False)):
+      with tempfile.TemporaryDirectory() as temp_dir, redirect_stdout(io.StringIO()), \
+           patch("openpilot.tools.model_selector.CACHE_MIN_FREE_BYTES", 0), \
+           patch("openpilot.tools.model_selector.stage_model_files", side_effect=stage_files), \
+           patch("openpilot.tools.model_selector.inspect_staged_bundle", return_value=layout), \
+           patch("openpilot.tools.model_selector.bundle_is_compiled", return_value=True), \
+           patch("openpilot.tools.model_selector.rebuild_artifacts", return_value=30.0) as compile_model:
+        prepare_bundle(model("cheddar", {"driving_supercombo.onnx": file_spec()}), Path(temp_dir), Path(temp_dir), "python3", offline=False, skip_rebuild=False)
+      self.assertEqual(compile_model.call_args.kwargs["stateful"], stateful)
+
   def test_cached_model_without_speed_is_compiled_again(self):
     content = b"onnx"
     sha256 = hashlib.sha256(content).hexdigest()

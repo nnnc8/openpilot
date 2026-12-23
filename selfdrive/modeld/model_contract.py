@@ -6,6 +6,28 @@ REQUIRED_OUTPUTS = frozenset({
 })
 SPLIT_POLICY_INPUTS = frozenset({"desire_pulse", "traffic_convention", "features_buffer"})
 SUPERCOMBO_INPUTS = frozenset({"img", "big_img", "features_buffer", "desire_pulse", "traffic_convention", "action_t"})
+STATEFUL_INPUTS = frozenset({"new_img", "desire", "traffic_convention", "action_t"})
+STATEFUL_IMG_SHAPE = (2, 6, 128, 256)  # road and wide camera
+
+
+def is_stateful(input_shapes: dict[str, tuple[int, ...]]) -> bool:
+  """Newer single-file models only get the latest frame. They return the history that they want back with the next one."""
+  return any(name.startswith("state_") for name in input_shapes)
+
+
+def stateful_errors(model: dict) -> list[str]:
+  inputs, outputs = model["input_shapes"], model["output_shapes"]
+  states = {name for name in inputs if name.startswith("state_")}
+  errors = []
+  if unsupported := inputs.keys() - STATEFUL_INPUTS - states:
+    errors.append(f"unsupported inputs {sorted(unsupported)}")
+  if missing := STATEFUL_INPUTS - inputs.keys():
+    errors.append(f"missing inputs {sorted(missing)}")
+  elif inputs["new_img"] != STATEFUL_IMG_SHAPE:
+    errors.append(f"unsupported image size {inputs['new_img']}")
+  if lost := [name for name in sorted(states) if outputs.get(f"next_{name}") != inputs[name]]:
+    errors.append(f"doesn't return its history {lost}")
+  return errors
 
 
 def bundle_errors(metadata: dict[str, dict]) -> list[str]:
@@ -15,7 +37,9 @@ def bundle_errors(metadata: dict[str, dict]) -> list[str]:
   for name, model in metadata.items():
     inputs = set(model["input_shapes"])
     outputs |= set(model["output_slices"])
-    if name == "driving_supercombo":
+    if name == "driving_supercombo" and is_stateful(model["input_shapes"]):
+      errors += [f"{name}: {error}" for error in stateful_errors(model)]
+    elif name == "driving_supercombo":
       if missing := SUPERCOMBO_INPUTS - inputs:
         errors.append(f"{name}: missing inputs {sorted(missing)}")
     elif name in ("driving_policy", "driving_off_policy"):

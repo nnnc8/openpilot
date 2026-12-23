@@ -15,7 +15,7 @@ except ModuleNotFoundError as exc:
 
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from openpilot.selfdrive.modeld.model_contract import bundle_errors
+from openpilot.selfdrive.modeld.model_contract import bundle_errors, is_stateful
 
 MODEL_NAMES = ("driving_vision", "driving_policy")
 OFF_POLICY_NAME = "driving_off_policy"
@@ -79,7 +79,12 @@ def inspect_bundle(bundle_dir: pathlib.Path) -> tuple[str, list[str]]:
     print(f"graph outputs: {metadata['output_shapes']}")
     print(f"slice keys: {sorted(k for k in metadata['output_slices'].keys() if k != 'pad')}")
 
-  layout = "top01013-supercombo" if supercombo_path.is_file() and not errors else "top01013-two-onnx" if not errors else "unsupported"
+  if errors:
+    layout = "unsupported"
+  elif SUPERCOMBO_NAME in bundle_metadata:
+    layout = "stateful-supercombo" if is_stateful(bundle_metadata[SUPERCOMBO_NAME]["input_shapes"]) else "top01013-supercombo"
+  else:
+    layout = "top01013-two-onnx"
   print(f"\nDetected layout: {layout}")
   if errors:
     print("Validation errors:")

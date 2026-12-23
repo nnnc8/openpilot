@@ -26,7 +26,7 @@ from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, smooth_value, get_curvature_from_plan
-from openpilot.selfdrive.modeld.model_contract import bundle_errors
+from openpilot.selfdrive.modeld.model_contract import STATEFUL_IMG_SHAPE, bundle_errors, is_stateful
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import LAT_SMOOTH_SECONDS, ModelConstants, Plan
@@ -269,7 +269,10 @@ class ModelState:
 
 
 class SupercomboModelState:
-  """Runtime for the signed single-file TOP01013 model bundle."""
+  """
+  Runtime for the signed single-file model bundles. Newer models keep their own history of frames, desires and features.
+  compile_stateful_model.py makes those take the usual camera buffers and update their history in place.
+  """
 
   def __init__(self, context: CLContext, model_dir: Path):
     metadata_path = model_dir / 'driving_supercombo_metadata.pkl'
@@ -281,6 +284,14 @@ class SupercomboModelState:
       raise ValueError(f"unsupported driving model: {'; '.join(errors)}")
 
     self.input_shapes = metadata['input_shapes']
+    self.stateful = is_stateful(self.input_shapes)
+    self.history: dict[str, Tensor] = {}
+    if self.stateful:
+      self.history = {name: Tensor(np.zeros(shape, dtype=np.uint8 if 'img' in name else np.float32)).realize()
+                      for name, shape in self.input_shapes.items() if name.startswith('state_')}
+      _, channels, height, width = STATEFUL_IMG_SHAPE
+      frames = dict.fromkeys(('img', 'big_img'), (1, ModelConstants.N_FRAMES * channels, height, width))
+      self.input_shapes = frames | {name: self.input_shapes[name] for name in ('desire', 'traffic_convention', 'action_t')}
     self.vision_input_names = [name for name in self.input_shapes if 'img' in name]
     self.output_slices = metadata['output_slices']
     self.frames = {name: DrivingModelFrame(context, ModelConstants.MODEL_RUN_FREQ//ModelConstants.MODEL_CONTEXT_FREQ)
@@ -289,12 +300,13 @@ class SupercomboModelState:
     self.hidden_state = np.zeros((1, ModelConstants.FEATURE_LEN), dtype=np.float32)
     self.numpy_inputs = {name: np.zeros(shape, dtype=np.float32)
                          for name, shape in self.input_shapes.items() if name not in self.vision_input_names}
-    self.full_input_queues = InputQueues(ModelConstants.MODEL_CONTEXT_FREQ, ModelConstants.MODEL_RUN_FREQ, ModelConstants.N_FRAMES)
-    self.full_input_queues.update_dtypes_and_shapes(
-      {name: self.numpy_inputs[name].dtype for name in ('desire_pulse', 'features_buffer')},
-      {name: self.numpy_inputs[name].shape for name in ('desire_pulse', 'features_buffer')},
-    )
-    self.full_input_queues.reset()
+    if not self.stateful:
+      self.full_input_queues = InputQueues(ModelConstants.MODEL_CONTEXT_FREQ, ModelConstants.MODEL_RUN_FREQ, ModelConstants.N_FRAMES)
+      self.full_input_queues.update_dtypes_and_shapes(
+        {name: self.numpy_inputs[name].dtype for name in ('desire_pulse', 'features_buffer')},
+        {name: self.numpy_inputs[name].shape for name in ('desire_pulse', 'features_buffer')},
+      )
+      self.full_input_queues.reset()
     self.image_inputs: dict[str, Tensor] = {}
     self.scalar_inputs = {name: Tensor(value, device='NPY').realize() for name, value in self.numpy_inputs.items()}
     self.parser = Parser()
@@ -322,16 +334,20 @@ class SupercomboModelState:
         frame_input = self.frames[key].buffer_from_cl(imgs_cl[key]).reshape(self.input_shapes[key])
         self.image_inputs[key] = Tensor(frame_input, dtype=dtypes.uint8).realize()
 
-    if prepare_only:
+    # a model that keeps its own history only knows the frames that it runs on, upstream also doesn't skip any for those
+    if prepare_only and not self.stateful:
       return None
 
-    self.full_input_queues.enqueue({'features_buffer': self.hidden_state, 'desire_pulse': new_desire})
-    for name in ('desire_pulse', 'features_buffer'):
-      self.numpy_inputs[name][:] = self.full_input_queues.get(name)[name]
+    if self.stateful:
+      self.numpy_inputs['desire'][:] = new_desire
+    else:
+      self.full_input_queues.enqueue({'features_buffer': self.hidden_state, 'desire_pulse': new_desire})
+      for name in ('desire_pulse', 'features_buffer'):
+        self.numpy_inputs[name][:] = self.full_input_queues.get(name)[name]
     self.numpy_inputs['traffic_convention'][:] = inputs['traffic_convention']
     self.numpy_inputs['action_t'][:] = inputs['action_t']
 
-    model_inputs = {**self.image_inputs, **self.scalar_inputs}
+    model_inputs = {**self.image_inputs, **self.scalar_inputs, **self.history}
     output = self.run_model(**model_inputs).contiguous().realize().uop.base.buffer.numpy()
     if output.ndim == 2 and output.shape[0] == 1:
       output = output[0]

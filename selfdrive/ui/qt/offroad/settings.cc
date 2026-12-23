@@ -10,14 +10,15 @@
 #include "common/watchdog.h"
 #include "common/util.h"
 #include "selfdrive/ui/qt/network/networking.h"
+#include "selfdrive/ui/qt/offroad/friday_panel.h"
 #include "selfdrive/ui/qt/offroad/journey_board.h"
-#include "selfdrive/ui/qt/offroad/friday_health.h"
 #include "selfdrive/ui/qt/offroad/settings.h"
 #include "selfdrive/ui/qt/qt_window.h"
 #include "selfdrive/ui/qt/widgets/prime.h"
 #include "selfdrive/ui/qt/widgets/scrollview.h"
 #include "selfdrive/ui/qt/offroad/developer_panel.h"
 #include "selfdrive/ui/qt/offroad/timpilot.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 
 TogglesPanel::TogglesPanel(SettingsWindow *parent) : ListWidget(parent) {
   // param, title, desc, icon, restart needed
@@ -92,12 +93,11 @@ TogglesPanel::TogglesPanel(SettingsWindow *parent) : ListWidget(parent) {
   // accel controller
   std::vector<QString> accel_personality_texts{tr("Sport"), tr("Normal"), tr("Eco"), tr("Stock")};
   accel_personality_setting = new ButtonParamControl("AccelPersonality", tr("Acceleration Personality"),
-                                          tr("Normal is recommended. In sport mode, FRIDAY will provide aggressive acceleration for a dynamic driving experience. "
-                                             "In eco mode, FRIDAY will apply smoother and more relaxed acceleration. On supported cars, you can cycle through these "
+                                          tr("Normal is recommended. In sport mode, DSF will provide aggressive acceleration for a dynamic driving experience. "
+                                             "In eco mode, DSF will apply smoother and more relaxed acceleration. On supported cars, you can cycle through these "
                                              "acceleration personality within Onroad Settings on the driving screen."),
                                           "../assets/icons/friday_accel.svg",
                                           accel_personality_texts);
-  accel_personality_setting->showDescription();
 
   // set up uiState update for personality setting
   QObject::connect(uiState(), &UIState::uiUpdate, this, &TogglesPanel::updateState);
@@ -232,8 +232,6 @@ void TogglesPanel::updateToggles() {
 }
 
 DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent), parentWindow(parent) {
-  setSpacing(50);
-
   auto footagePopup = new MyFootagePopup(this);
   auto qrcodeBtn = new ButtonControl(tr("DashCam footage"), tr("QR-Code"),
                                      tr("Watch and/or download recordings from comma device cameras"),
@@ -340,15 +338,13 @@ DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent), parentWin
 
   QPushButton *reboot_btn = new QPushButton(tr("Reboot"));
   reboot_btn->setObjectName("reboot_btn");
-  reboot_btn->setIcon(QIcon("../assets/icons/friday_reboot.svg"));
-  reboot_btn->setIconSize(QSize(54, 54));
+  setButtonIcon(reboot_btn, "../assets/icons/friday_reboot.svg", 48);
   power_layout->addWidget(reboot_btn);
   QObject::connect(reboot_btn, &QPushButton::clicked, this, &DevicePanel::reboot);
 
   QPushButton *poweroff_btn = new QPushButton(tr("Power Off"));
   poweroff_btn->setObjectName("poweroff_btn");
-  poweroff_btn->setIcon(QIcon("../assets/icons/friday_power.svg"));
-  poweroff_btn->setIconSize(QSize(54, 54));
+  setButtonIcon(poweroff_btn, "../assets/icons/friday_power.svg", 48);
   power_layout->addWidget(poweroff_btn);
   QObject::connect(poweroff_btn, &QPushButton::clicked, this, &DevicePanel::poweroff);
 
@@ -356,12 +352,10 @@ DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent), parentWin
 //    connect(uiState(), &UIState::offroadTransition, poweroff_btn, &QPushButton::setVisible);
 //  }
 
-  setStyleSheet(R"(
-    #reboot_btn { height: 112px; border-radius: 12px; background-color: #7AAECE; border: 1px solid rgba(255, 255, 255, 52); font-size: 42px; color: #07101A; font-weight: 650; }
-    #reboot_btn:pressed { background-color: #497C9C; }
-    #poweroff_btn { height: 112px; border-radius: 12px; background-color: #E82127; font-size: 42px; color: #FFFFFF; }
-    #poweroff_btn:pressed { background-color: #FF2424; }
-  )");
+  setStyleSheet(tesla_theme::css(R"(
+    #reboot_btn, #poweroff_btn { height: 128px; border-radius: 16px; background-color: @button; font-size: 48px; }
+    #reboot_btn:pressed, #poweroff_btn:pressed { background-color: @button_pressed; }
+  )"));
   addItem(power_layout);
 }
 
@@ -524,24 +518,22 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
   panel_widget = new QStackedWidget();
 
   // close button
-  QPushButton *close_btn = new QPushButton(tr("×"));
-  close_btn->setStyleSheet(R"(
+  QPushButton *close_btn = new QPushButton();
+  close_btn->setIcon(QIcon("../assets/icons/friday_close.svg"));
+  close_btn->setIconSize(QSize(48, 48));
+  close_btn->setStyleSheet(tesla_theme::css(R"(
     QPushButton {
-      font-size: 120px;
-      padding-bottom: 20px;
-      border-radius: 100px;
-      background-color: #0D111B;
-      border: 1px solid rgba(122, 174, 206, 118);
-      color: #F4F6FA;
-      font-weight: 400;
+      border: none;
+      border-radius: 56px;
+      background-color: @button;
     }
     QPushButton:pressed {
-      background-color: #161D2C;
+      background-color: @button_pressed;
     }
-  )");
-  close_btn->setFixedSize(140, 140);
-  sidebar_layout->addSpacing(40);
+  )"));
+  close_btn->setFixedSize(112, 112);
   sidebar_layout->addWidget(close_btn, 0, Qt::AlignLeft);
+  sidebar_layout->addSpacing(24);
   QObject::connect(close_btn, &QPushButton::clicked, this, &SettingsWindow::closeSettings);
 
   // setup panels
@@ -567,9 +559,8 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
     {tr("Toggles"), "../assets/icons/friday_nav_toggles.svg", toggles},
     {tr("Software"), "../assets/icons/friday_nav_software.svg", new SoftwarePanel(this)},
     {tr("Journey Board"), "../assets/icons/friday_nav_achievements.svg", new JourneyBoardPanel(this)},
-    {tr("Health Center"), "../assets/icons/friday_clean_km.svg", new FridayHealthPanel(this)},
     {tr("Developer"), "../assets/icons/friday_nav_developer.svg", new DeveloperPanel(this)},
-    {tr("FRIDAY"), "../assets/icons/friday_logo.png", new TimpilotPanel(this)},
+    {tr("DSF"), "../assets/icons/dsf_logo.svg", new TimpilotPanel(this)},
   };
 
   nav_btns = new QButtonGroup(this);
@@ -578,37 +569,31 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
     btn->setObjectName("navButton");
     btn->setCheckable(true);
     btn->setChecked(nav_btns->buttons().size() == 0);
-    btn->setIcon(QIcon(icon));
-    btn->setIconSize(QSize(48, 48));
-    btn->setStyleSheet(R"(
+    setButtonIcon(btn, icon, 48);
+    btn->setStyleSheet(tesla_theme::css(R"(
       QPushButton#navButton {
-        color: #A6B0BE;
-        border: 1px solid transparent;
-        border-left: 5px solid transparent;
-        border-radius: 10px;
-        background-color: transparent;
-        font-size: 46px;
-        font-weight: 650;
+        color: @muted;
+        border: none;
+        border-radius: 16px;
+        font-size: 48px;
         text-align: left;
-        padding-left: 18px;
+        padding-left: 24px;
       }
       QPushButton#navButton:checked {
-        color: #F4F6FA;
-        background-color: rgba(122, 174, 206, 32);
-        border: 1px solid rgba(122, 174, 206, 82);
-        border-left: 5px solid #7AAECE;
+        color: @text;
+        background-color: @button;
       }
       QPushButton#navButton:pressed {
-        color: #FFFFFF;
-        background-color: rgba(122, 174, 206, 52);
+        color: @text;
+        background-color: @button_pressed;
       }
-    )");
+    )"));
     btn->setMinimumHeight(108);
     btn->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
     nav_btns->addButton(btn);
-    sidebar_layout->addWidget(btn, 0, Qt::AlignLeft);
+    sidebar_layout->addWidget(btn);
 
-    const int lr_margin = name != tr("Network") ? 50 : 0;  // Network panel handles its own margins
+    const int lr_margin = name != tr("Network") ? 56 : 0;  // Network panel handles its own margins
     panel->setContentsMargins(lr_margin, 25, lr_margin, 25);
 
     ScrollView *panel_frame = new ScrollView(panel, this);
@@ -619,229 +604,31 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
       panel_widget->setCurrentWidget(w);
     });
   }
-  sidebar_layout->setContentsMargins(50, 50, 100, 50);
+  sidebar_layout->setContentsMargins(40, 40, 40, 40);
+  sidebar_layout->setSpacing(8);
 
   // main settings layout, sidebar + main panel
   QHBoxLayout *main_layout = new QHBoxLayout(this);
 
-  sidebar_widget->setFixedWidth(500);
+  sidebar_widget->setFixedWidth(480);
   main_layout->addWidget(sidebar_widget);
   main_layout->addWidget(panel_widget);
 
-  setStyleSheet(R"(
+  setStyleSheet(tesla_theme::css(R"(
     * {
-      color: #F4F6FA;
-      font-size: 46px;
-      font-family: "Cubic 11", "[Cubic 11]", Inter, "Noto Sans CJK TC";
-    }
-    SettingsWindow {
-      background-color: #03060E;
+      color: @text;
+      font-size: 48px;
     }
     QWidget {
       background-color: transparent;
     }
+    SettingsWindow {
+      background-color: @background;
+    }
     QStackedWidget, ScrollView {
-      background-color: #0D111B;
-      border: 1px solid rgba(122, 174, 206, 56);
-      border-radius: 18px;
+      background-color: @card;
+      border: none;
+      border-radius: 20px;
     }
-  )");
-}
-
-TimpilotPanel::TimpilotPanel(QWidget* parent) : QWidget(parent) {
-  main_layout = new QStackedLayout(this);
-  home = new QWidget(this);
-  QVBoxLayout* fcr_layout = new QVBoxLayout(home);
-  fcr_layout->setContentsMargins(0, 20, 0, 20);
-
-  QString set = QString::fromStdString(Params().get("CarModel"));
-
-  QPushButton* setCarBtn = new QPushButton(set.length() ? set : tr("Select Car"));
-  setCarBtn->setObjectName("setCarBtn");
-  setCarBtn->setIcon(QIcon("../assets/icons/friday_car_select.svg"));
-  setCarBtn->setIconSize(QSize(46, 46));
-  setCarBtn->setStyleSheet("margin-right: 30px;");
-  connect(setCarBtn, &QPushButton::clicked, [=]() { main_layout->setCurrentWidget(setCar); });
-  fcr_layout->addSpacing(10);
-  fcr_layout->addWidget(setCarBtn, 0, Qt::AlignRight);
-  fcr_layout->addSpacing(10);
-
-  home_widget = new QWidget(this);
-  QVBoxLayout* toggle_layout = new QVBoxLayout(home_widget);
-  home_widget->setObjectName("homeWidget");
-
-  ScrollView *scroller = new ScrollView(home_widget, this);
-  scroller->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-  fcr_layout->addWidget(scroller, 1);
-
-  main_layout->addWidget(home);
-
-  setCar = new ForceCarRecognition(this);
-  connect(setCar, &ForceCarRecognition::backPress, [=]() { main_layout->setCurrentWidget(home); });
-  connect(setCar, &ForceCarRecognition::selectedCar, [=]() {
-    QString set = QString::fromStdString(Params().get("CarModel"));
-    setCarBtn->setText(set.length() ? set : tr("Select your car"));
-    main_layout->setCurrentWidget(home);
-  });
-  main_layout->addWidget(setCar);
-
-  QPalette pal = palette();
-  pal.setColor(QPalette::Background, QColor(0x03, 0x06, 0x0e));
-  setAutoFillBackground(true);
-  setPalette(pal);
-
-  setStyleSheet(R"(
-    #backBtn, #setCarBtn {
-      font-size: 44px;
-      margin: 0px;
-      padding: 20px;
-      border: 1px solid rgba(122, 174, 206, 72);
-      border-radius: 12px;
-      color: #F4F6FA;
-      background-color: #0D111B;
-    }
-    #homeWidget {
-      background-color: #03060E;
-    }
-    AbstractControl {
-      background-color: #0D111B;
-      border: 1px solid rgba(122, 174, 206, 52);
-      border-radius: 8px;
-    }
-    AbstractControl QPushButton {
-      color: #F4F6FA;
-    }
-    AbstractControl QLabel {
-      color: #A6B0BE;
-    }
-  )");
-
-  QList<ParamControl*> toggles;
-
-  toggles.append(new ParamControl("QuietDrive",
-                                  tr("Quiet Drive"),
-                                  tr("FRIDAY will display alerts but only play the most important warning sounds. This feature can be toggled while the car is on."),
-                                  "../assets/icons/friday_quiet.svg",
-                                  this));
-
-  toggles.append(new ParamControl("FridayQuietCabin",
-                                  tr("Quiet Cabin"),
-                                  tr("Suppress Toyota's overlapping double beep chimes while maintaining essential safety and openpilot alerts."),
-                                  "../assets/icons/friday_quiet.svg",
-                                  this));
-
-  toggles.append(new ParamControl("OnroadScreenOff",
-                                  tr("Driving Screen Off"),
-                                  tr("Turn off the device screen to protect the OLED panel after driving starts. It automatically brightens or turns on when a touch or event occurs."),
-                                  "../assets/icons/friday_screen.svg",
-                                  this));
-
-  toggles.append(new ParamControl("dp_atl",
-                                  tr("Lateral Controls Always On"),
-                                  tr("Lateral control will always be on and will not be interrupted by braking."),
-                                  "../assets/icons/friday_lateral.svg",
-                                  this));
-
-  ParamControl *nnff_toggle = new ParamControl("NNFF",
-                                  tr("NNFF Torque Control"),
-                                  tr("Use Twilsonco's Neural Network Feedforward torque system for more precise lateral control.") +
-                                  tr(" Changing this setting will restart openpilot if the car is powered on."),
-                                  "../assets/icons/friday_nnff.svg",
-                                  this);
-  // what was learned with one controller doesn't fit the other one
-  QObject::connect(nnff_toggle, &ParamControl::toggleFlipped, [=](bool state) {
-    Params params;
-    params.remove("LiveTorqueParameters");
-    params.remove("LiveDelay");
-    params.putBool("OnroadCycleRequested", true);
-  });
-  QObject::connect(uiState(), &UIState::engagedChanged, [nnff_toggle](bool engaged) {
-    nnff_toggle->setEnabled(!engaged);
-  });
-  toggles.append(nnff_toggle);
-
-  toggles.append(new ParamControl("Dynamic_Follow",
-                                  tr("Dynamic Distance Adjustment"),
-                                  tr("The distance to the lead car will no longer be a fixed reaction time, but will be dynamically adjusted based on the speed of the vehicle."),
-                                  "../assets/icons/friday_dynamic_follow.svg",
-                                  this));
-
-  toggles.append(new ParamControl("SmoothStops",
-                                  tr("Smooth Stops"),
-                                  tr("Eases off the brake in the final moments of a stop for a gentle landing. Planned braking is never softened. Requires openpilot longitudinal control."),
-                                  "../assets/icons/friday_brake_hold.svg",
-                                  this));
-
-  toggles.append(new ParamControl("NudgelessLaneChange",
-                                  tr("Blinker Lane Change"),
-                                  tr("Change lanes without the need to nudge the steering wheel first.\nDisabled: Need to nudge the steering wheel to change lanes.\nEnabled: Nudgeless.\nSpeed limit: Normal mode: above 20mph, Enabled Lateral Controls Always On: above 35mph."),
-                                  "../assets/icons/friday_lane_change.svg",
-                                  this));
-
-  toggles.append(new ParamControl("road_edge_detection",
-                                  tr("Edge Detection During Lane Changes"),
-                                  tr("When the system detects obstacles at the vehicle's edge, lane change assist functionality will be temporarily suspended.\nNOTE: This will show 'Car Detected in Blindspot' warning."),
-                                  "../assets/icons/friday_edge.svg",
-                                  this));
-
-  toggles.append(new ParamControl("SmartCruiseControlVision",
-                                  tr("Vision Based Turn Control"),
-                                  tr("Use vision path predictions to estimate the appropriate speed to drive through turns ahead."),
-                                  "../assets/icons/friday_vision_turn.svg",
-                                  this));
-
-  toggles.append(new ParamControl("FridayLongitudinalBrakeAssist",
-                                  tr("Longitudinal Brake Assist"),
-                                  tr("Use model stop intent and mapped maneuver distance to reduce openpilot longitudinal targets before intersections. Requires openpilot longitudinal control; map distance alone will not command a stop."),
-                                  "../assets/icons/friday_brake_hold.svg",
-                                  this));
-
-  toggles.append(new ParamControl("fleetmanager",
-                                  tr("Enable Local File Server"),
-                                  tr("This will allow you to play or download openpilot driving record files through your browser.\nUse web interface to control it: *http://&lt;device_ip&gt;:8082*.\nInternet access from mobile phone (tethering) is required."),
-                                  "../assets/icons/friday_file_server.svg",
-                                  this));
-
-  toggles.append(new ParamControl("toyota_stock_long",
-                                  tr("Use Toyota Stock Longitudinal Control"),
-                                  tr("Enable to use Toyota's stock longitudinal control."),
-                                  "../assets/icons/friday_toyota_stock.svg",
-                                  this));
-
-  toggles.append(new ParamControl("ToyotaDriveMode",
-                                  tr("Enable Toyota Drive Mode Button"),
-                                  tr("FRIDAY will link the Acceleration Personality to the car's physical drive mode selector.\nReboot Required."),
-                                  "../assets/icons/friday_drive_mode.svg",
-                                  this));
-
-  toggles.append(new ParamControl("FridayToyotaScenePresets",
-                                  tr("Toyota Scene Presets"),
-                                  tr("FRIDAY will link the car's physical drive mode selector (Power/Normal/Eco) to custom scene presets (Mountain/City/Highway). Requires enabling ToyotaDriveMode and rebooting/re-onroading.\n\nMountain: Muted automatic throttle, allowing manual accelerator overrides.\nCity: More active start-stop and following distance.\nHighway: Smoother acceleration with active following distance."),
-                                  "../assets/icons/friday_drive_mode.svg",
-                                  this));
-
-  toggles.append(new ParamControl("AleSato_AutomaticBrakeHold",
-                                  tr("Automatic Brake Hold"),
-                                  tr("Keeps the car stopped after you release the brake. By itself it comes on after 1 second stopped with your foot on the brake, but not while parking: after reverse or park it waits until you have gone faster than 15 km/h. Press the brake again or the gas to let go. (Only support on Toyota TSS2 Hybrid vehicles)"),
-                                  "../assets/icons/friday_brake_hold.svg",
-                                  this));
-
-  toggles.append(new ParamControl("BrakeHoldOnPress",
-                                  tr("Brake Hold: Press Harder to Activate"),
-                                  tr("Disabled: the brake hold comes on by itself after a stop.\nEnabled: it only comes on when you press the brake harder once the car has stopped. No sound means the car isn't held.\nTakes effect the next time you start the car."),
-                                  "../assets/icons/friday_brake_hold.svg",
-                                  this));
-
-  toggles.append(new ParamControl("ReverseAccChange",
-                                  tr("ACC +/-: Long Press Reverse"),
-                                  tr("Change the ACC +/- buttons behavior with cruise speed change in openpilot.\nDisabled (Stock): Short = 1, Long = 5.\nEnabled: Short = 2, Long = 5."),
-                                  "../assets/icons/friday_acc_reverse.svg",
-                                  this));
-
-  for (ParamControl *toggle : toggles) {
-    if (main_layout->count() != 0) {
-      toggle_layout->addWidget(horizontal_line());
-    }
-    toggle_layout->addWidget(toggle);
-  }
+  )"));
 }

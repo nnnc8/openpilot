@@ -1465,17 +1465,7 @@ Speed limit: Normal mode: above 20mph, Enabled Lateral Controls Always On: above
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Keeps the car stopped after you release the brake. By itself it comes on after 1 second stopped with your foot on the brake, but not while parking: after reverse or park it waits until you have gone faster than 15 km/h. Press the brake again or the gas to let go. (Only support on Toyota TSS2 Hybrid vehicles)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Brake Hold: Press Harder to Activate</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Disabled: the brake hold comes on by itself after a stop.
-Enabled: it only comes on when you press the brake harder once the car has stopped. No sound means the car isn&apos;t held.
-Takes effect the next time you start the car.</source>
+        <source>Activates the car&apos;s brakes after 1 seconds stopped. (Only support on Toyota TSS2 Hybrid vehicles)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1504,15 +1494,6 @@ Enabled: Short and Long = 5.</source>
         <source>This will allow you to play or download openpilot driving record files through your browser.
 Use web interface to control it: *http://&amp;lt;device_ip&amp;gt;:8082*.
 Internet access from mobile phone (tethering) is required.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Enable Toyota Drive Mode Button</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>TOP will link the Acceleration Personality to the car&apos;s physical drive mode selector.
-Reboot Required.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -1,7 +1,7 @@
 from openpilot.common.params import Params
 
-OFF = "off"      # openpilot is offroad: everything is allowed
-PARK = "park"    # the car is on and in park: playing and copying is allowed, encoding isn't
+OFF = "off"      # openpilot is offroad
+PARK = "park"    # the car is on and in park
 DRIVE = "drive"  # anything else, including when we don't know
 
 

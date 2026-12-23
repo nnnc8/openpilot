@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keeps the web server running, and indexes the recordings while the car is off."""
+"""Keeps the web server and the indexer running."""
 import ctypes
 import importlib.util
 import os
@@ -10,11 +10,12 @@ from multiprocessing import Process
 from openpilot.common.params import Params
 from openpilot.common.realtime import set_core_affinity
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.fleetmanager.vehicle import OFF, get_vehicle_state
+from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, get_vehicle_state
 from openpilot.system.manager.process import launcher
 
 RESTART_DELAY = 10.
 POLL_INTERVAL = 1.
+DRIVING_SYNC_INTERVAL = 5.
 
 
 def run_child(name: str) -> None:
@@ -66,6 +67,22 @@ class Child:
     self.proc = None
 
 
+class Syncer:
+  """The device can lose power as soon as the car is turned off, or in an accident, and new data stays in memory for up to
+  half a minute. This makes sure that only the last few seconds of a recording can be missing."""
+  def __init__(self) -> None:
+    self.synced_at = 0.
+    self.state = OFF
+
+  def update(self, state: str) -> None:
+    interval = DRIVING_SYNC_INTERVAL if state == DRIVE else POLL_INTERVAL
+    # once more after the recording has stopped
+    if (state != OFF or self.state != OFF) and time.monotonic() - self.synced_at >= interval:
+      os.sync()
+      self.synced_at = time.monotonic()
+    self.state = state
+
+
 def main() -> None:
   # everything here is optional, so it always gives way to driving
   try:
@@ -77,12 +94,14 @@ def main() -> None:
   signal.signal(signal.SIGTERM, lambda *_: exit(0))
   params = Params()
   installed = importlib.util.find_spec("flask") is not None
-  server, indexer = Child("fleet_manager"), Child("indexer")
+  server, indexer, syncer = Child("fleet_manager"), Child("indexer"), Syncer()
   try:
     while True:
       enabled = installed and params.get_bool("fleetmanager")
       server.update(enabled)
-      indexer.update(enabled and get_vehicle_state(params) == OFF)
+      indexer.update(enabled)
+      if enabled:
+        syncer.update(get_vehicle_state(params))
       time.sleep(POLL_INTERVAL)
   finally:
     server.stop()

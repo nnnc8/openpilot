@@ -1,25 +1,34 @@
+import errno
 import hashlib
 import io
+import json
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from openpilot.common.params import Params
 from openpilot.tools.model_selector import (
   CACHE_ACTIVE_NAME,
   CACHE_BUNDLES_DIR,
   CACHE_OLD_ACTIVE_NAME,
+  CACHE_TMP_DIR,
+  InstallError,
+  SHOWN_ERROR_LINES,
+  TINYGRAD_CACHE_NAME,
   activate_bundle,
   active_bundle_target,
   cached_benchmark_ms,
   install_model,
+  installing,
   download_file,
   load_cached_manifest,
+  CACHE_MANIFEST_NAME,
   DOWNLOAD_ATTEMPTS,
   SELECTOR_VERSION,
+  main,
   rebuild_artifacts,
   list_installable_models,
   model_file_plan,
@@ -27,6 +36,7 @@ from openpilot.tools.model_selector import (
   print_benchmark,
   prune_cache,
   restore_model_params,
+  run_checked,
   set_current_model_param,
   sync_manifest,
   verify_manifest_signature,
@@ -141,11 +151,11 @@ class TestModelSelector(unittest.TestCase):
     self.assertEqual(run(20), 40)
 
   def test_speed_is_shown(self):
-    for benchmark_ms, expected in ((31.5, "MODEL_NOTE Speed on this device: 31.5 ms"), (62.1, "MODEL_NOTE TOO SLOW for this device: 62.1 ms")):
-      output = io.StringIO()
-      with redirect_stdout(output):
-        print_benchmark(benchmark_ms)
-      self.assertIn(expected, output.getvalue())
+    output = io.StringIO()
+    with redirect_stdout(output):
+      print_benchmark(31.5)
+      print_benchmark(None)
+    self.assertEqual(output.getvalue(), "MODEL_SPEED 31.5 40\n")
 
   def test_verify_manifest_signature_accepts_valid_manifest(self):
     manifest, public_key = signed_manifest()
@@ -197,6 +207,43 @@ class TestModelSelector(unittest.TestCase):
     installable_ids = [entry["id"] for entry in list_installable_models(manifest)]
 
     self.assertEqual(installable_ids, ["opv7", "policy-alias"])
+
+  def test_list_is_sorted_from_new_to_old(self):
+    dates = {
+      "SSH": "2026-11-03", "SSHv10": "2026-11-03", "SSHv9": "2026-11-03",
+      "Smoked Cheddar": "2026-11-25T10:13:35+09:00", "CD210": "2026-02-01", "no date": None, "bad date": "last week",
+    }
+    models = []
+    for name, added_at in dates.items():
+      models.append(model(name, {"driving_supercombo.onnx": file_spec()}) | {"added_at": added_at})
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+      (Path(temp_dir) / CACHE_MANIFEST_NAME).write_text(json.dumps({"models": models}))
+      output = io.StringIO()
+      with patch("sys.argv", ["model_selector.py", "--cache-root", temp_dir, "list", "--format", "json", "--offline"]), \
+           patch("openpilot.tools.model_selector.verify_manifest_signature"), redirect_stdout(output):
+        self.assertEqual(main(), 0)
+
+    names = [entry["name"] for entry in json.loads(output.getvalue())]
+    self.assertEqual(names, ["Smoked Cheddar", "SSHv10", "SSHv9", "SSH", "CD210", "no date", "bad date"])
+
+  def test_going_back_to_the_built_in_model(self):
+    with tempfile.TemporaryDirectory() as temp_dir:
+      cache_root = Path(temp_dir)
+      bundle_dir = cache_root / CACHE_BUNDLES_DIR / "cheddar"
+      bundle_dir.mkdir(parents=True)
+      activate_bundle(cache_root, bundle_dir)
+      set_current_model_param("cheddar", "Cheddar")
+
+      with patch("sys.argv", ["model_selector.py", "--cache-root", temp_dir, "stock"]), redirect_stdout(io.StringIO()):
+        self.assertEqual(main(), 0)
+        self.assertIsNone(active_bundle_target(cache_root))
+        self.assertIsNone(Params().get("DrivingModelNameV5"))
+        # it can be selected again without a download
+        prune_cache(cache_root, force=True)
+        self.assertTrue(bundle_dir.is_dir())
+
+        self.assertEqual(main(), 0)  # when it's already in use
 
   def test_model_file_plan_maps_on_policy_alias_to_driving_policy_artifact(self):
     plan = model_file_plan(model("policy-alias", {
@@ -380,6 +427,89 @@ class TestModelSelector(unittest.TestCase):
 
     self.assertEqual(download.call_count, 1)
     self.assertEqual(compile_model.call_count, 2)
+
+  def install(self, cache_root: Path, **mocks) -> tuple[int, list[str]]:
+    """Runs what the settings run. Returns the exit code and the lines that the settings show."""
+    content = b"onnx"
+    spec = file_spec(len(content), hashlib.sha256(content).hexdigest())
+
+    def stage_files(_model, staging_dir: Path):
+      (staging_dir / "driving_supercombo.onnx").write_bytes(content)
+
+    def rebuild(_repo_root, models_dir: Path, *_args, **_kwargs):
+      for suffix in ("metadata", "tinygrad"):
+        (models_dir / f"driving_supercombo_{suffix}.pkl").write_bytes(b"compiled")
+      return 30.0
+
+    steps = {
+      "MIN_MODEL_BYTES": 0, "CACHE_MIN_FREE_BYTES": 0,
+      "manifest_for_install": Mock(return_value={"models": [model("cheddar", {"driving_supercombo.onnx": spec})]}),
+      "stage_model_files": Mock(side_effect=stage_files), "inspect_staged_bundle": Mock(return_value="stateful-supercombo"),
+      "rebuild_artifacts": Mock(side_effect=rebuild), **mocks,
+    }
+    output = io.StringIO()
+    with patch.multiple("openpilot.tools.model_selector", **steps), redirect_stdout(output), redirect_stderr(io.StringIO()), \
+         patch("sys.argv", ["model_selector.py", "--cache-root", str(cache_root), "install", "cheddar", "--no-param"]):
+      exit_code = main()
+    self.assertEqual(list((cache_root / CACHE_TMP_DIR).glob("bundle-*")), [])
+    return exit_code, [line for line in output.getvalue().splitlines() if line.startswith(("MODEL_SPEED", "MODEL_ERROR"))]
+
+  def test_reason_of_a_failure_is_shown(self):
+    compile_error = "Traceback (most recent call last):\n" + "  File\n" * 30 + "    ~~~~^^^^\nCompileError: OpenCL Compile Error\n\nPass"
+    steps = {
+      "download": {"stage_model_files": RuntimeError("download of driving_supercombo.onnx failed: timed out")},
+      "unsupported": {"inspect_staged_bundle": RuntimeError("the units are different")},
+      "compile": {"rebuild_artifacts": RuntimeError(compile_error)},
+      "memory": {"rebuild_artifacts": RuntimeError("MemoryError: Allocation of 1.00 MB failed")},
+      "space": {"stage_model_files": OSError(errno.ENOSPC, "No space left on device")},
+      "other": {"activate_bundle": PermissionError("not allowed")},
+    }
+    for reason, mocks in steps.items():
+      with tempfile.TemporaryDirectory() as temp_dir:
+        exit_code, lines = self.install(Path(temp_dir), **{name: Mock(side_effect=error) for name, error in mocks.items()})
+      self.assertEqual((exit_code, lines[0 if reason != "other" else 1]), (1, f"MODEL_ERROR {reason}"))
+      self.assertLessEqual(len(lines), SHOWN_ERROR_LINES + 2)
+      if reason == "compile":
+        self.assertEqual(lines[-3:], ["MODEL_ERROR_LINE File", "MODEL_ERROR_LINE CompileError: OpenCL Compile Error", "MODEL_ERROR_LINE Pass"])
+
+  def test_killed_compiler_is_out_of_memory(self):
+    with self.assertRaises(InstallError) as error:
+      run_checked(["sh", "-c", "kill -9 $$"], Path("/"))
+    self.assertEqual(error.exception.reason, "memory")
+
+  def test_interrupted_installation_is_continued(self):
+    with tempfile.TemporaryDirectory() as temp_dir:
+      cache_root = Path(temp_dir)
+      # what is left after a power loss while downloading
+      (cache_root / CACHE_TMP_DIR / "bundle-abc").mkdir(parents=True)
+      (cache_root / CACHE_TMP_DIR / "bundle-abc" / "driving_supercombo.onnx").write_bytes(b"on")
+      self.assertEqual(self.install(cache_root, rebuild_artifacts=Mock(side_effect=RuntimeError("failed")))[0], 1)
+      self.assertIsNone(active_bundle_target(cache_root))
+
+      # the model is there already, it only has to be compiled
+      download = Mock(side_effect=RuntimeError("no internet"))
+      self.assertEqual(self.install(cache_root, stage_model_files=download), (0, ["MODEL_SPEED 30.0 40"]))
+      download.assert_not_called()
+      self.assertIsNotNone(active_bundle_target(cache_root))
+
+  def test_only_one_installation_at_a_time(self):
+    with tempfile.TemporaryDirectory() as temp_dir:
+      with installing(Path(temp_dir)):
+        exit_code, lines = self.install(Path(temp_dir))
+      self.assertEqual((exit_code, lines[0]), (1, "MODEL_ERROR busy"))
+      self.assertEqual(self.install(Path(temp_dir))[0], 0)
+
+  def test_damaged_compiler_cache_is_deleted(self):
+    with tempfile.TemporaryDirectory() as temp_dir:
+      repo_root, tmp = Path(temp_dir), Path(temp_dir) / "tmp"
+      for path in ("tinygrad_repo/examples/openpilot/compile3.py", "selfdrive/modeld/get_model_metadata.py", "a.onnx", f"tmp/{TINYGRAD_CACHE_NAME}"):
+        (repo_root / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo_root / path).touch()
+      for error, kept in (("CompileError: Pass", True), ("sqlite3.DatabaseError: database disk image is malformed", False)):
+        with patch("openpilot.tools.model_selector.run_checked", side_effect=[None, RuntimeError(error)]), redirect_stdout(io.StringIO()):
+          with self.assertRaises(RuntimeError):
+            rebuild_artifacts(repo_root, repo_root, "python3", ("a",), temp_dir=tmp)
+        self.assertEqual((tmp / TINYGRAD_CACHE_NAME).exists(), kept)
 
 
 if __name__ == "__main__":

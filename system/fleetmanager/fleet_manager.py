@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import datetime as dt
 import math
 import os
 import signal
@@ -8,29 +7,28 @@ import time
 import traceback
 from urllib.parse import quote
 
-from flask import Flask, Response, jsonify, redirect, render_template, request, send_file, session
+from flask import Flask, Response, jsonify, redirect, render_template, request, send_file
 
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.fleetmanager import auth, library, media
+from openpilot.system.fleetmanager import auth, library, media, settings_backup, signals, storage
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
 PORT = 8082
+COOKIE = "fleetmanager"
+COOKIE_MAX_AGE = 365 * 24 * 3600
+NEVER = "Tue, 01 Jan 2036 00:00:00 GMT"
 
 app = Flask(__name__)
-app.config.update(
-  SESSION_COOKIE_NAME="fleetmanager",
-  SESSION_COOKIE_SAMESITE="Lax",
-  PERMANENT_SESSION_LIFETIME=dt.timedelta(days=365),
-)
+app.json.ensure_ascii = False  # type: ignore[attr-defined]
 
 
 def vehicle_state() -> str:
   return get_vehicle_state(Params())
 
 
-merges = media.MergeQueue(lambda: vehicle_state() == OFF)
+merges = media.MergeQueue(lambda: vehicle_state() != DRIVE)
 
 
 class ApiError(Exception):
@@ -41,7 +39,7 @@ class ApiError(Exception):
 
 def require(*states: str) -> None:
   if vehicle_state() not in states:
-    raise ApiError("熄火後才能使用" if states == (OFF,) else "打到 P 檔就能使用", 423)
+    raise ApiError("打到 P 檔就能使用", 423)
 
 
 def get_trip(route_id: str):
@@ -68,6 +66,11 @@ def parse_clip(values) -> tuple[float, float]:
   return start, end
 
 
+def stream_download(chunks, mimetype: str, name: str) -> Response:
+  # headers can only be ASCII
+  return Response(chunks, mimetype=mimetype, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
 def json_body() -> dict:
   # a form on another website can't send this content type
   body = request.get_json(silent=True)
@@ -76,9 +79,13 @@ def json_body() -> dict:
   return body
 
 
+def is_logged_in() -> bool:
+  return auth.check_token(request.cookies.get(COOKIE, ""))
+
+
 @app.before_request
 def require_login():
-  if session.get("ok") or request.endpoint in ("login", "static"):
+  if request.endpoint in ("login", "static") or is_logged_in():
     return None
   if request.path.startswith(("/api/", "/video/")):
     return jsonify({"error": "請重新登入"}), 401
@@ -90,12 +97,13 @@ def login():
   key = request.form.get("key") if request.method == "POST" else request.args.get("key")
   if key is not None:
     if auth.check_password(key):
-      session.permanent = True
-      session["ok"] = True
-      return redirect("/")
+      response = redirect("/")
+      # expires would be a year after the time of the device, which can be wrong, see auth.py
+      response.set_cookie(COOKIE, auth.get_token(), max_age=COOKIE_MAX_AGE, expires=NEVER, httponly=True, samesite="Lax")
+      return response
     error = "試太多次了，請一分鐘後再試" if auth.is_blocked() else "密碼不對"
     return render_template("login.html", error=error), 403
-  return redirect("/") if session.get("ok") else render_template("login.html", error=None)
+  return redirect("/") if is_logged_in() else render_template("login.html", error=None)
 
 
 @app.errorhandler(ApiError)
@@ -131,7 +139,23 @@ def api_state():
 
 @app.route("/api/trips")
 def api_trips():
-  return jsonify({"trips": library.get_trips()})
+  segments = fleet.get_segments()
+  return jsonify({"trips": [library.compress(trip) for trip in library.get_trips(segments)], "storage": storage.get_storage(segments)})
+
+
+@app.route("/api/trips/delete", methods=["POST"])
+def api_delete():
+  route_ids = json_body().get("trips")
+  if not isinstance(route_ids, list) or not all(isinstance(route_id, str) for route_id in route_ids):
+    raise ApiError("invalid request", 400)
+  require(OFF, PARK)
+  recording_id = fleet.get_recording_id()
+  if recording_id is not None and recording_id.rpartition("--")[0] in route_ids:
+    raise ApiError("正在錄影的行程不能刪除", 409)
+  for route_id in route_ids:
+    fleet.delete_route(route_id)
+    merges.forget(route_id)
+  return jsonify({"ok": True})
 
 
 @app.route("/api/trips/<route_id>/name")
@@ -148,7 +172,7 @@ def api_save(route_id):
     library.set_saved(get_trip(route_id), start, end, bool(body.get("saved")))
   except FileNotFoundError:
     raise ApiError("這段影片已經不在裝置上", 404) from None
-  return jsonify({"trip": get_trip(route_id)})
+  return jsonify({"ok": True})
 
 
 @app.route("/api/mark", methods=["POST"])
@@ -165,8 +189,8 @@ def api_mark():
 
 @app.route("/video/<segment_id>/<camera>.mp4")
 def video(segment_id, camera):
+  require(OFF, PARK)
   compatible = request.args.get("compatible") == "1"
-  require(*((OFF,) if compatible else (OFF, PARK)))
   version = request.args.get("r", "")
   if version and not (version.isascii() and version.isdigit() and len(version) < 20):
     raise ApiError("invalid request", 400)
@@ -202,10 +226,7 @@ def api_full(route_id, camera):
     command = media.build_trip_command(trip, camera)
   except (FileNotFoundError, KeyError):
     raise ApiError("這趟行程裡，這顆鏡頭沒有完整的錄影", 404) from None
-  # headers can only be ASCII
-  name = quote(f"{library.file_stem(trip)}_{fleet.CAMERA_LABELS[camera]}.mp4")
-  return Response(fleet.stream_ffmpeg(command), mimetype="video/mp4",
-                  headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"})
+  return stream_download(fleet.stream_ffmpeg(command), "video/mp4", f"{library.file_stem(trip)}_{fleet.CAMERA_LABELS[camera]}.mp4")
 
 
 @app.route("/api/trips/<route_id>/merge", methods=["POST"])
@@ -216,7 +237,7 @@ def api_merge(route_id):
   try:
     job = merges.add(get_trip(route_id), start, end)
   except FileNotFoundError:
-    raise ApiError("這段時間只有一顆鏡頭有完整的錄影，不需要合成", 404) from None
+    raise ApiError("這段時間沒有兩顆以上鏡頭的原始影片，無法合成", 404) from None
   return jsonify({"job": job})
 
 
@@ -234,6 +255,73 @@ def api_evidence(route_id):
   trip = get_trip(route_id)
   path = fleet.build_evidence_pack(route_id, trip)
   return send_file(path, mimetype="application/zip", as_attachment=True, download_name=f"{library.file_stem(trip)}_診斷封包.zip")
+
+
+def send_logs(route_id: str, export: signals.Export, label: str) -> Response:
+  require(OFF, PARK)
+  start, end = parse_range(request.args)
+  if end - start > signals.MAX_SEC:
+    raise ApiError("一次最長 30 分鐘", 400)
+  trip = get_trip(route_id)
+  try:
+    segments = [s for s in library.segments_between(trip, start, end) if os.path.exists(export.get_log_path(s["id"]))]
+  except FileNotFoundError:
+    raise ApiError("找不到這趟行程，可能已經自動刪除", 404) from None
+  if not segments:
+    raise ApiError("這段時間沒有紀錄", 404)
+  # without the place, since these are for sharing
+  return stream_download(signals.pack(segments, export, lambda: vehicle_state() != DRIVE), "application/zip",
+                         f"{library.time_stem(trip, segments[0]['t'])}_{label}.zip")
+
+
+@app.route("/api/trips/<route_id>/signals.zip")
+def api_signals(route_id):
+  return send_logs(route_id, signals.CAN, "車輛訊號")
+
+
+@app.route("/api/trips/<route_id>/load.zip")
+def api_load(route_id):
+  return send_logs(route_id, signals.LOAD, "裝置負載")
+
+
+def read_backup() -> tuple[dict, int]:
+  if (request.content_length or 0) > settings_backup.MAX_BYTES:
+    raise ApiError("這不是 DSF 的設定檔", 400)
+  try:
+    return settings_backup.parse(json_body().get("backup"))
+  except settings_backup.InvalidBackup as e:
+    raise ApiError(str(e), 400) from None
+
+
+@app.route("/settings")
+def settings_page():
+  return render_template("settings.html", count=len(settings_backup.TOGGLES) + len(settings_backup.CHOICES))
+
+
+@app.route("/api/settings")
+def api_settings():
+  require(OFF, PARK)
+  return jsonify(settings_backup.export(Params()))
+
+
+@app.route("/api/settings/preview", methods=["POST"])
+def api_settings_preview():
+  require(OFF, PARK)
+  settings, unknown = read_backup()
+  return jsonify({"changes": settings_backup.get_changes(Params(), settings), "unknown": unknown})
+
+
+@app.route("/api/settings/restore", methods=["POST"])
+def api_settings_restore():
+  require(OFF, PARK)
+  settings, _ = read_backup()
+  params = Params()
+  changes = settings_backup.restore(params, settings)
+  # most settings are only read at the start, so restart openpilot like the toggles on the device do
+  restarting = bool(changes) and vehicle_state() == PARK
+  if restarting:
+    params.put_bool("OnroadCycleRequested", True)
+  return jsonify({"changes": changes, "restarting": restarting})
 
 
 @app.route("/about")
@@ -256,27 +344,11 @@ def open_error_log(file_name):
   return render_template("error_log.html", file_name=file_name, file_content=content)
 
 
-@app.route("/health")
-def health_page():
-  return render_template("health.html", health=fleet.get_health_state())
-
-
-@app.route("/api/health")
-def api_health():
-  return jsonify(fleet.get_health_state())
-
-
-def enforce_vehicle_state(state: str) -> None:
-  """Starting the car always wins from what is still running."""
-  if state == DRIVE:
-    fleet.stop_ffmpeg()
-  elif state != OFF:
-    fleet.stop_ffmpeg(only_encoding=True)
-
-
 def monitor() -> None:
+  """Driving always wins from what is still running."""
   while True:
-    enforce_vehicle_state(vehicle_state())
+    if vehicle_state() == DRIVE:
+      fleet.stop_ffmpeg()
     time.sleep(0.5)
 
 
@@ -288,11 +360,9 @@ def stop(*_) -> None:
 def main():
   signal.signal(signal.SIGTERM, stop)
   try:
-    fleet.remove_partial_files()
-    fleet.prune_cache()
+    fleet.clear_cache()
   except OSError:
-    cloudlog.exception("fleetmanager: failed to prune the cache")
-  app.secret_key = auth.get_session_key()
+    cloudlog.exception("fleetmanager: failed to clear the cache")
   threading.Thread(target=monitor, daemon=True).start()
   threading.Thread(target=merges.run, daemon=True).start()
   app.run(host="0.0.0.0", port=PORT)

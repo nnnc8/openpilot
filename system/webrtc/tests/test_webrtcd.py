@@ -29,6 +29,9 @@ class TestWebrtcdProc:
       pytest.fail("Timeout while waiting for awaitable to complete")
 
   async def test_webrtcd(self, mocker):
+    # both ends run on this machine, don't depend on a public STUN server answering in time
+    mocker.patch("aiortc.rtcicetransport.RTCIceGatherer.getDefaultIceServers", return_value=[])
+
     mock_request = mocker.MagicMock()
     async def connect(offer):
       body = {'sdp': offer.sdp, 'cameras': offer.video, 'bridge_services_in': self.in_services, 'bridge_services_out': self.out_services}

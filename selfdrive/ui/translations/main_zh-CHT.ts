@@ -9,7 +9,7 @@
     </message>
     <message>
         <source>Reboot and Update</source>
-        <translation>重啟並更新</translation>
+        <translation>重新啟動並更新</translation>
     </message>
 </context>
 <context>
@@ -47,8 +47,8 @@
         <translation>重設</translation>
     </message>
     <message>
-        <source>FRIDAY Festival Playlist</source>
-        <translation>FRIDAY 駕駛嘉年華</translation>
+        <source>DSF Festival Playlist</source>
+        <translation>DSF 駕駛嘉年華</translation>
     </message>
     <message>
         <source>Journey Board</source>
@@ -155,8 +155,8 @@
         <translation>未解鎖</translation>
     </message>
     <message>
-        <source>Reset FRIDAY Journey Board?</source>
-        <translation>要重設 FRIDAY 旅程看板嗎？</translation>
+        <source>Reset DSF Journey Board?</source>
+        <translation>要重設 DSF 旅程看板嗎？</translation>
     </message>
     <message>
         <source>%1 h %2 min</source>
@@ -175,11 +175,11 @@
     <name>AdvancedNetworking</name>
     <message>
         <source>Back</source>
-        <translation>回上頁</translation>
+        <translation>返回</translation>
     </message>
     <message>
         <source>Enable Tethering</source>
-        <translation>啟用網路分享</translation>
+        <translation>網路分享</translation>
     </message>
     <message>
         <source>Tethering Password</source>
@@ -195,15 +195,15 @@
     </message>
     <message>
         <source>IP Address</source>
-        <translation>IP 地址</translation>
+        <translation>IP 位址</translation>
     </message>
     <message>
         <source>Enable Roaming</source>
-        <translation>啟用漫遊</translation>
+        <translation>漫遊</translation>
     </message>
     <message>
         <source>APN Setting</source>
-        <translation>APN 設置</translation>
+        <translation>APN 設定</translation>
     </message>
     <message>
         <source>Enter APN</source>
@@ -211,11 +211,11 @@
     </message>
     <message>
         <source>leave blank for automatic configuration</source>
-        <translation>留空白將自動配置</translation>
+        <translation>留空會自動設定</translation>
     </message>
     <message>
         <source>Cellular Metered</source>
-        <translation>計費的行動網路</translation>
+        <translation>行動網路計量</translation>
     </message>
     <message>
         <source>Hidden Network</source>
@@ -235,11 +235,11 @@
     </message>
     <message>
         <source>for &quot;%1&quot;</source>
-        <translation>給 &quot;%1&quot;</translation>
+        <translation>「%1」</translation>
     </message>
     <message>
         <source>Prevent large data uploads when on a metered cellular connection</source>
-        <translation>在使用計費行動網路時，防止上傳大量數據</translation>
+        <translation>使用計量的行動網路時，不上傳大量資料。</translation>
     </message>
     <message>
         <source>default</source>
@@ -247,19 +247,19 @@
     </message>
     <message>
         <source>metered</source>
-        <translation>計費</translation>
+        <translation>計量</translation>
     </message>
     <message>
         <source>unmetered</source>
-        <translation>非計費</translation>
+        <translation>不計量</translation>
     </message>
     <message>
         <source>Wi-Fi Network Metered</source>
-        <translation>計費 Wi-Fi 網路</translation>
+        <translation>Wi-Fi 計量</translation>
     </message>
     <message>
         <source>Prevent large data uploads when on a metered Wi-Fi connection</source>
-        <translation>在使用計費 Wi-Fi 網路時，防止上傳大量數據</translation>
+        <translation>使用計量的 Wi-Fi 時，不上傳大量資料。</translation>
     </message>
 </context>
 <context>
@@ -292,11 +292,11 @@
     <name>DeveloperPanel</name>
     <message>
         <source>Joystick Debug Mode</source>
-        <translation>搖桿調試模式</translation>
+        <translation>搖桿測試模式</translation>
     </message>
     <message>
         <source>Longitudinal Maneuver Mode</source>
-        <translation>縱向操控測試模式</translation>
+        <translation>加減速測試模式</translation>
     </message>
     <message>
         <source>openpilot Longitudinal Control (Alpha)</source>
@@ -312,18 +312,18 @@
     </message>
     <message>
         <source>Enable ADB</source>
-        <translation>啟用 ADB</translation>
+        <translation>ADB</translation>
     </message>
     <message>
         <source>ADB (Android Debug Bridge) allows connecting to your device over USB or over the network. See https://docs.comma.ai/how-to/connect-to-comma for more info.</source>
-        <translation>ADB（Android 調試橋接）允許通過 USB 或網絡連接到您的設備。更多信息請參見 [https://docs.comma.ai/how-to/connect-to-comma](https://docs.comma.ai/how-to/connect-to-comma)。</translation>
+        <translation>可以透過 USB 或網路連線到裝置，供開發使用。說明：https://docs.comma.ai/how-to/connect-to-comma</translation>
     </message>
 </context>
 <context>
     <name>DevicePanel</name>
     <message>
         <source>Dongle ID</source>
-        <translation>Dongle ID</translation>
+        <translation>裝置編號</translation>
     </message>
     <message>
         <source>N/A</source>
@@ -335,7 +335,7 @@
     </message>
     <message>
         <source>Driver Camera</source>
-        <translation>駕駛員監控鏡頭</translation>
+        <translation>車內鏡頭</translation>
     </message>
     <message>
         <source>PREVIEW</source>
@@ -343,11 +343,11 @@
     </message>
     <message>
         <source>Preview the driver facing camera to ensure that driver monitoring has good visibility. (vehicle must be off)</source>
-        <translation>預覽駕駛員監控鏡頭畫面，以確保其具有良好視野。（僅在熄火時可用）</translation>
+        <translation>確認車內鏡頭看得清楚駕駛。只能在熄火時使用。</translation>
     </message>
     <message>
         <source>Reset Calibration</source>
-        <translation>重設校準</translation>
+        <translation>重設鏡頭校準</translation>
     </message>
     <message>
         <source>RESET</source>
@@ -355,35 +355,35 @@
     </message>
     <message>
         <source>Are you sure you want to reset calibration?</source>
-        <translation>您確定要重設校準嗎？</translation>
+        <translation>確定要重設鏡頭校準嗎？</translation>
     </message>
     <message>
         <source>Review Training Guide</source>
-        <translation>觀看使用教學</translation>
+        <translation>使用教學</translation>
     </message>
     <message>
         <source>REVIEW</source>
-        <translation>觀看</translation>
+        <translation>查看</translation>
     </message>
     <message>
         <source>Review the rules, features, and limitations of openpilot</source>
-        <translation>觀看 openpilot 的使用規則、功能和限制</translation>
+        <translation>openpilot 的使用規則、功能和限制。</translation>
     </message>
     <message>
         <source>Are you sure you want to review the training guide?</source>
-        <translation>您確定要觀看使用教學嗎？</translation>
+        <translation>要開啟使用教學嗎？</translation>
     </message>
     <message>
         <source>Regulatory</source>
-        <translation>法規/監管</translation>
+        <translation>法規資訊</translation>
     </message>
     <message>
         <source>VIEW</source>
-        <translation>觀看</translation>
+        <translation>查看</translation>
     </message>
     <message>
         <source>Change Language</source>
-        <translation>更改語言</translation>
+        <translation>語言</translation>
     </message>
     <message>
         <source>CHANGE</source>
@@ -423,19 +423,19 @@
     </message>
     <message>
         <source>Are you sure you want to reboot?</source>
-        <translation>您確定要重新啟動嗎？</translation>
+        <translation>確定要重新啟動嗎？</translation>
     </message>
     <message>
         <source>Disengage to Reboot</source>
-        <translation>請先取消控車才能重新啟動</translation>
+        <translation>請先解除控制，再重新啟動</translation>
     </message>
     <message>
         <source>Are you sure you want to power off?</source>
-        <translation>您確定您要關機嗎？</translation>
+        <translation>確定要關機嗎？</translation>
     </message>
     <message>
         <source>Disengage to Power Off</source>
-        <translation>請先取消控車才能關機</translation>
+        <translation>請先解除控制，再關機</translation>
     </message>
     <message>
         <source>Reset</source>
@@ -443,7 +443,7 @@
     </message>
     <message>
         <source>Review</source>
-        <translation>回顧</translation>
+        <translation>查看</translation>
     </message>
     <message>
         <source>Pair your device with comma connect (connect.comma.ai) and claim your comma prime offer.</source>
@@ -459,15 +459,15 @@
     </message>
     <message>
         <source>DashCam footage</source>
-        <translation>行車記錄影像</translation>
+        <translation>行車紀錄</translation>
     </message>
     <message>
         <source>Watch and/or download recordings from comma device cameras</source>
-        <translation>觀看或下載comma設備的行車記錄影像</translation>
+        <translation>用手機觀看或下載行車紀錄。</translation>
     </message>
     <message>
         <source>Disengage to Reset Calibration</source>
-        <translation>解除以重設校準</translation>
+        <translation>請先解除控制，再重設校準</translation>
     </message>
     <message>
         <source>openpilot requires the device to be mounted within 4° left or right and within 5° up or 9° down.</source>
@@ -503,47 +503,47 @@ Steering lag calibration is complete.</source>
     </message>
     <message>
         <source>Flash Panda</source>
-        <translation>刷新 Panda</translation>
+        <translation>重新安裝 Panda 韌體</translation>
     </message>
     <message>
         <source>FLASH</source>
-        <translation>刷新</translation>
+        <translation>安裝</translation>
     </message>
     <message>
         <source>&lt;b&gt;Reinstall the Panda firmware&lt;/b&gt; to fix connection or reliability issues.</source>
-        <translation>&lt;b&gt;刷新 Panda 韌體&lt;/b&gt; 用以修復連線或可靠性問題。</translation>
+        <translation>裝置和車輛連線不穩時使用。</translation>
     </message>
     <message>
         <source>Are you sure you want to flash the Panda firmware?</source>
-        <translation>是否確認要刷新 Panda 韌體？</translation>
+        <translation>確定要重新安裝 Panda 韌體嗎？</translation>
     </message>
     <message>
         <source>Flash</source>
-        <translation>刷新</translation>
+        <translation>安裝</translation>
     </message>
     <message>
         <source>Flashing...</source>
-        <translation>刷新中</translation>
+        <translation>安裝中</translation>
     </message>
     <message>
         <source>Flashed!</source>
-        <translation>已刷新！</translation>
+        <translation>已完成</translation>
     </message>
     <message>
         <source>Rebooting...</source>
-        <translation>重新開機中…</translation>
+        <translation>重新啟動中</translation>
     </message>
     <message>
         <source>Failed!</source>
-        <translation>失敗！</translation>
+        <translation>失敗</translation>
     </message>
     <message>
         <source>Disengage to Flash Panda</source>
-        <translation>解除控制狀態以刷新 Panda</translation>
+        <translation>請先解除控制，再安裝韌體</translation>
     </message>
     <message>
         <source>QR-Code</source>
-        <translation>QR 碼</translation>
+        <translation>開啟</translation>
     </message>
 </context>
 <context>
@@ -554,6 +554,211 @@ Steering lag calibration is complete.</source>
     </message>
 </context>
 <context>
+    <name>DrivingModelSelectorControl</name>
+    <message>
+        <source>Driving Model</source>
+        <translation>駕駛模型</translation>
+    </message>
+    <message>
+        <source>SELECT</source>
+        <translation>選擇</translation>
+    </message>
+    <message>
+        <source>Download, verify, compile, and install a signed driving model from happymaj11r. Install only while offroad.</source>
+        <translation>從 happymaj11r 下載、編譯並安裝駕駛模型。只能在 ACC（未發動）時安裝。</translation>
+    </message>
+    <message>
+        <source>Stock</source>
+        <translation>內建模型 (Stock)</translation>
+    </message>
+    <message>
+        <source>Source: happymaj11r/openpilot-models
+Manifest and cache status are checked offroad.</source>
+        <translation>來源：happymaj11r/openpilot-models
+只能在 ACC（未發動）時安裝。</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>載入中</translation>
+    </message>
+    <message>
+        <source>Syncing...</source>
+        <translation>更新清單中</translation>
+    </message>
+    <message>
+        <source>Disengage and go offroad before installing a driving model.</source>
+        <translation>車輛發動時不能安裝駕駛模型。請切到 ACC（未發動）再安裝。</translation>
+    </message>
+    <message>
+        <source>Model selector is unavailable.</source>
+        <translation>目前無法選擇模型。</translation>
+    </message>
+    <message>
+        <source>Preparing...</source>
+        <translation>準備中</translation>
+    </message>
+    <message>
+        <source>Downloading %1%</source>
+        <translation>下載中 %1%</translation>
+    </message>
+    <message>
+        <source>Downloading %1...</source>
+        <translation>下載中 %1</translation>
+    </message>
+    <message>
+        <source>Retrying...</source>
+        <translation>重試中</translation>
+    </message>
+    <message>
+        <source>Verified %1</source>
+        <translation>已核對 %1</translation>
+    </message>
+    <message>
+        <source>Validating model...</source>
+        <translation>檢查模型中</translation>
+    </message>
+    <message>
+        <source>Validated %1</source>
+        <translation>已檢查 %1</translation>
+    </message>
+    <message>
+        <source>Compiling %1...</source>
+        <translation>編譯中 %1</translation>
+    </message>
+    <message>
+        <source>Compiled %1</source>
+        <translation>已編譯 %1</translation>
+    </message>
+    <message>
+        <source>Activating model...</source>
+        <translation>啟用模型中</translation>
+    </message>
+    <message>
+        <source>Using cached model...</source>
+        <translation>使用已下載的模型</translation>
+    </message>
+    <message>
+        <source>One frame takes %1 ms on this device, the limit is %2 ms.</source>
+        <translation>這台裝置處理一個畫面需要 %1 毫秒，上限是 %2 毫秒。</translation>
+    </message>
+    <message>
+        <source>Too slow, don&apos;t drive with this model.</source>
+        <translation>速度太慢，請不要用這個模型上路。</translation>
+    </message>
+    <message>
+        <source>The download failed. Check the internet connection and try again.</source>
+        <translation>模型下載失敗，請確認網路連線後再試一次。</translation>
+    </message>
+    <message>
+        <source>There is not enough free storage.</source>
+        <translation>儲存空間不足。</translation>
+    </message>
+    <message>
+        <source>The device ran out of memory while preparing the model. Restart it and try again.</source>
+        <translation>準備模型時記憶體不足，請重新啟動裝置後再試一次。</translation>
+    </message>
+    <message>
+        <source>This model doesn&apos;t work with this version of openpilot.</source>
+        <translation>這個模型和目前的 openpilot 版本不相容。</translation>
+    </message>
+    <message>
+        <source>The model could not be compiled for this device.</source>
+        <translation>這個模型無法在這台裝置上編譯。</translation>
+    </message>
+    <message>
+        <source>Another model is still being installed.</source>
+        <translation>另一個模型還在安裝中，請稍候再試。</translation>
+    </message>
+    <message>
+        <source>Something unexpected went wrong.</source>
+        <translation>發生未預期的錯誤。</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>無法使用</translation>
+    </message>
+    <message>
+        <source>Unable to sync model list. Log: %1</source>
+        <translation>無法更新模型清單。紀錄檔：%1</translation>
+    </message>
+    <message>
+        <source>Model list response was invalid. Log: %1</source>
+        <translation>模型清單的內容有誤。紀錄檔：%1</translation>
+    </message>
+    <message>
+        <source>No models</source>
+        <translation>沒有模型</translation>
+    </message>
+    <message>
+        <source>No installable driving models were found.</source>
+        <translation>找不到可以安裝的駕駛模型。</translation>
+    </message>
+    <message>
+        <source>Source: %1
+Manifest: %2</source>
+        <translation>來源：%1
+清單：%2</translation>
+    </message>
+    <message>
+        <source>
+Last sync error: %1</source>
+        <translation>
+上次更新清單的錯誤：%1</translation>
+    </message>
+    <message>
+        <source>offline ready</source>
+        <translation>可離線使用</translation>
+    </message>
+    <message>
+        <source>downloaded</source>
+        <translation>已下載</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>需下載</translation>
+    </message>
+    <message>
+        <source>Select Driving Model</source>
+        <translation>選擇駕駛模型</translation>
+    </message>
+    <message>
+        <source>Go back to the built-in model? openpilot will restart.</source>
+        <translation>要換回內建模型嗎？openpilot 會重新啟動。</translation>
+    </message>
+    <message>
+        <source>Install %1? openpilot will restart after installation.</source>
+        <translation>要安裝 %1 嗎？安裝後 openpilot 會重新啟動。</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>選擇</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>安裝</translation>
+    </message>
+    <message>
+        <source>Installed %1</source>
+        <translation>已安裝 %1</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失敗</translation>
+    </message>
+    <message>
+        <source>%1 could not be installed</source>
+        <translation>%1 安裝失敗</translation>
+    </message>
+    <message>
+        <source>The model that you were using is still selected.</source>
+        <translation>目前仍使用原本的模型。</translation>
+    </message>
+    <message>
+        <source>Unable to start model selector: %1</source>
+        <translation>無法開啟模型選擇：%1</translation>
+    </message>
+</context>
+<context>
     <name>ExperimentalModeButton</name>
     <message>
         <source>EXPERIMENTAL MODE ON</source>
@@ -561,7 +766,7 @@ Steering lag calibration is complete.</source>
     </message>
     <message>
         <source>CHILL MODE ON</source>
-        <translation>輕鬆模式 ON</translation>
+        <translation>一般模式</translation>
     </message>
 </context>
 <context>
@@ -594,7 +799,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>&lt;span stylesheet=&apos;font-size: 60px; font-weight: bold; color: #e74c3c;&apos;&gt;INACTIVE&lt;/span&gt;: connect to an unmetered network</source>
-        <translation>&lt;span stylesheet=&apos;font-size: 60px; font-weight: bold; color: #e74c3c;&apos;&gt;閒置中&lt;/span&gt;：請連接到不按流量計費的網絡</translation>
+        <translation>&lt;span stylesheet=&apos;font-size: 60px; font-weight: bold; color: #e74c3c;&apos;&gt;閒置中&lt;/span&gt;：請連接到不計量的網路</translation>
     </message>
     <message>
         <source>Firehose Mode</source>
@@ -636,7 +841,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     <message numerus="yes">
         <source>Need at least %n character(s)!</source>
         <translation>
-            <numerusform>需要至少 %n 個字元！</numerusform>
+            <numerusform>至少需要 %n 個字元</numerusform>
         </translation>
     </message>
 </context>
@@ -655,15 +860,23 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     <name>MyFootagePopup</name>
     <message>
         <source>Watch and/or download recordings from comma device cameras</source>
-        <translation>觀看或下載comma設備的行車記錄影像</translation>
+        <translation>用手機看行車紀錄</translation>
     </message>
     <message>
         <source>Connect your smartphone and comma device to the same Wi-Fi network</source>
-        <translation>請先將您的手機和 comma 裝置連接到同一個 Wi-Fi 網路</translation>
+        <translation>手機和裝置連上同一個 Wi-Fi</translation>
     </message>
     <message>
         <source>Scan the QR code on the right to log in. The password is %1</source>
-        <translation>掃描右側的 QR 碼就會自動登入，密碼是 %1</translation>
+        <translation>掃描右側的 QR 碼，會自動登入。密碼是 %1</translation>
+    </message>
+    <message>
+        <source>Scan the QR code on the right to log in</source>
+        <translation>掃描右側的 QR 碼，會自動登入</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>密碼</translation>
     </message>
 </context>
 <context>
@@ -678,7 +891,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>for &quot;%1&quot;</source>
-        <translation>給 &quot;%1&quot;</translation>
+        <translation>「%1」</translation>
     </message>
     <message>
         <source>Wrong password</source>
@@ -730,20 +943,20 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>&lt;b&gt;偵測到無法支援的版本&lt;/b&gt; - 目前的版本 &lt;b&gt;&lt;u&gt;%1&lt;/u&gt;&lt;/b&gt; 此版本目前不再支援 C3. 請點選 &lt;b&gt;[裝置 &gt; 軟體]&lt;/b&gt; 安裝可支援的版本其名稱具備 &lt;b&gt;&lt;u&gt;-c3&lt;/u&gt;&lt;/b&gt; 或 &lt;b&gt;&lt;u&gt;-C3&lt;/u&gt;&lt;/b&gt; 此版本名稱適用於C3。</translation>
     </message>
     <message>
-        <source>Immediately connect to the internet to check for updates. If you do not connect to the internet, FRIDAY won&apos;t engage in %1</source>
-        <translation>請立即連上網路檢查更新；若未連網，FRIDAY 將在 %1 後無法啟用。</translation>
+        <source>Immediately connect to the internet to check for updates. If you do not connect to the internet, DSF won&apos;t engage in %1</source>
+        <translation>請立即連上網路檢查更新；若未連網，DSF 將在 %1 後無法啟用。</translation>
     </message>
     <message>
-        <source>Connect to internet to check for updates. FRIDAY won&apos;t automatically start until it connects to internet to check for updates.</source>
-        <translation>請連上網路檢查更新；在完成更新檢查前，FRIDAY 不會自動啟動。</translation>
+        <source>Connect to internet to check for updates. DSF won&apos;t automatically start until it connects to internet to check for updates.</source>
+        <translation>請連上網路檢查更新；在完成更新檢查前，DSF 不會自動啟動。</translation>
     </message>
     <message>
-        <source>FRIDAY was unable to identify your car. Your car is either unsupported or its ECUs are not recognized. Please submit a pull request to add the firmware versions to the proper vehicle. Need help? Join discord.comma.ai.</source>
-        <translation>FRIDAY 無法識別您的車輛。您的車型可能尚未支援，或其 ECU 韌體未被辨識。請提交 Pull Request 補上正確的韌體版本；若需要協助，請加入 discord.comma.ai。</translation>
+        <source>DSF was unable to identify your car. Your car is either unsupported or its ECUs are not recognized. Please submit a pull request to add the firmware versions to the proper vehicle. Need help? Join discord.comma.ai.</source>
+        <translation>DSF 無法識別您的車輛。您的車型可能尚未支援，或其 ECU 韌體未被辨識。請提交 Pull Request 補上正確的韌體版本；若需要協助，請加入 discord.comma.ai。</translation>
     </message>
     <message>
-        <source>FRIDAY detected a change in the device&apos;s mounting position. Ensure the device is fully seated in the mount and the mount is firmly secured to the windshield.</source>
-        <translation>FRIDAY 偵測到裝置安裝位置發生變化。請確認裝置已完全卡入支架，且支架已牢固固定在擋風玻璃上。</translation>
+        <source>DSF detected a change in the device&apos;s mounting position. Ensure the device is fully seated in the mount and the mount is firmly secured to the windshield.</source>
+        <translation>DSF 偵測到裝置安裝位置發生變化。請確認裝置已完全卡入支架，且支架已牢固固定在擋風玻璃上。</translation>
     </message>
 </context>
 <context>
@@ -896,8 +1109,8 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>現在</translation>
     </message>
     <message>
-        <source>FRIDAY</source>
-        <translation>FRIDAY</translation>
+        <source>DSF</source>
+        <translation>DSF</translation>
     </message>
 </context>
 <context>
@@ -916,7 +1129,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>Toggles</source>
-        <translation>設定</translation>
+        <translation>一般</translation>
     </message>
     <message>
         <source>Software</source>
@@ -927,23 +1140,19 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>開發人員</translation>
     </message>
     <message>
-        <source>FRIDAY</source>
-        <translation>FRIDAY</translation>
+        <source>DSF</source>
+        <translation>DSF</translation>
     </message>
     <message>
         <source>Journey Board</source>
         <translation>旅程看板</translation>
-    </message>
-    <message>
-        <source>Health Center</source>
-        <translation>健康中心</translation>
     </message>
 </context>
 <context>
     <name>SetupWidget</name>
     <message>
         <source>Finish Setup</source>
-        <translation>完成設置</translation>
+        <translation>完成設定</translation>
     </message>
     <message>
         <source>Pair your device with comma connect (connect.comma.ai) and claim your comma prime offer.</source>
@@ -962,7 +1171,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>OFFLINE</source>
-        <translation>已離線</translation>
+        <translation>未連線</translation>
     </message>
     <message>
         <source>ONLINE</source>
@@ -970,7 +1179,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>ERROR</source>
-        <translation>錯誤</translation>
+        <translation>連線異常</translation>
     </message>
     <message>
         <source>TEMP</source>
@@ -1021,11 +1230,11 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     <name>SoftwarePanel</name>
     <message>
         <source>Updates are only downloaded while the car is off.</source>
-        <translation>系統更新只會在熄火時下載。</translation>
+        <translation>熄火後才能下載更新。</translation>
     </message>
     <message>
         <source>Download</source>
-        <translation>下載</translation>
+        <translation>系統更新</translation>
     </message>
     <message>
         <source>Install Update</source>
@@ -1037,15 +1246,15 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>Target Branch</source>
-        <translation>目標分支</translation>
+        <translation>使用的版本</translation>
     </message>
     <message>
         <source>SELECT</source>
-        <translation>選取</translation>
+        <translation>選擇</translation>
     </message>
     <message>
         <source>Select a branch</source>
-        <translation>選取一個分支</translation>
+        <translation>選擇版本</translation>
     </message>
     <message>
         <source>UNINSTALL</source>
@@ -1057,7 +1266,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>Are you sure you want to uninstall?</source>
-        <translation>您確定您要解除安裝嗎？</translation>
+        <translation>確定要解除安裝嗎？</translation>
     </message>
     <message>
         <source>CHECK</source>
@@ -1069,11 +1278,11 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>failed to check for update</source>
-        <translation>檢查更新失敗</translation>
+        <translation>無法檢查更新</translation>
     </message>
     <message>
         <source>up to date, last checked %1</source>
-        <translation>已經是最新版本，上次檢查時間為 %1</translation>
+        <translation>已是最新，上次檢查：%1</translation>
     </message>
     <message>
         <source>DOWNLOAD</source>
@@ -1081,31 +1290,31 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>update available</source>
-        <translation>有可用的更新</translation>
+        <translation>有新版本</translation>
     </message>
     <message>
         <source>never</source>
-        <translation>從未更新</translation>
+        <translation>尚未檢查</translation>
     </message>
     <message>
         <source>Error Log</source>
-        <translation>錯誤日誌</translation>
+        <translation>錯誤紀錄</translation>
     </message>
     <message>
         <source>VIEW</source>
-        <translation>觀看</translation>
+        <translation>查看</translation>
     </message>
     <message>
         <source>Onroad/Offroad Mode</source>
-        <translation>切換 連線/離線 模式</translation>
+        <translation>裝置待命</translation>
     </message>
     <message>
         <source>Go Offroad</source>
-        <translation>離線模式</translation>
+        <translation>進入待命</translation>
     </message>
     <message>
         <source>Are you sure you want to switch driving mode?</source>
-        <translation>確認您要切換裝置與車輛的連接模式？</translation>
+        <translation>要切換裝置的待命狀態嗎？</translation>
     </message>
     <message>
         <source>CONFIRM</source>
@@ -1113,7 +1322,27 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>Go Onroad</source>
-        <translation>連線模式</translation>
+        <translation>結束待命</translation>
+    </message>
+    <message>
+        <source>View the error log for debugging purposes when openpilot crashes.</source>
+        <translation>openpilot 發生錯誤時，可以在這裡查看內容。</translation>
+    </message>
+    <message>
+        <source>not checked yet</source>
+        <translation>尚未檢查</translation>
+    </message>
+    <message>
+        <source>checking...</source>
+        <translation>檢查中</translation>
+    </message>
+    <message>
+        <source>downloading...</source>
+        <translation>下載中</translation>
+    </message>
+    <message>
+        <source>finalizing update...</source>
+        <translation>整理更新中</translation>
     </message>
 </context>
 <context>
@@ -1144,7 +1373,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>Username &apos;%1&apos; has no keys on GitHub</source>
-        <translation>GitHub 用戶 &apos;%1&apos; 沒有設定任何金鑰</translation>
+        <translation>GitHub 使用者「%1」沒有設定金鑰</translation>
     </message>
     <message>
         <source>Request timed out</source>
@@ -1152,7 +1381,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>Username &apos;%1&apos; doesn&apos;t exist on GitHub</source>
-        <translation>GitHub 用戶 &apos;%1&apos; 不存在</translation>
+        <translation>找不到 GitHub 使用者「%1」</translation>
     </message>
 </context>
 <context>
@@ -1177,189 +1406,175 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>歡迎使用 openpilot</translation>
     </message>
     <message>
-        <source>You must accept the Terms and Conditions to use openpilot. Read the latest terms at &lt;span style=&apos;color: #465BEA;&apos;&gt;https://comma.ai/terms&lt;/span&gt; before continuing.</source>
-        <translation>您必須接受《條款與條件》才能使用 openpilot。在繼續之前，請先閱讀最新條款：&lt;span style=&apos;color: #465BEA;&apos;&gt;https://comma.ai/terms&lt;/span&gt;。</translation>
+        <source>You must accept the Terms and Conditions to use openpilot. Read the latest terms at &lt;span style=&apos;color: #7AAECE;&apos;&gt;https://comma.ai/terms&lt;/span&gt; before continuing.</source>
+        <translation>您必須接受《條款與條件》才能使用 openpilot。在繼續之前，請先閱讀最新條款：&lt;span style=&apos;color: #7AAECE;&apos;&gt;https://comma.ai/terms&lt;/span&gt;。</translation>
     </message>
 </context>
 <context>
     <name>TimpilotPanel</name>
-    <message>
-        <source>Select Car</source>
-        <translation>選擇車款</translation>
-    </message>
-    <message>
-        <source>Select your car</source>
-        <translation>選擇您的車款</translation>
-    </message>
     <message>
         <source>Quiet Drive</source>
         <translation>安靜模式</translation>
     </message>
     <message>
         <source>Driving Screen Off</source>
-        <translation>上路關閉螢幕</translation>
-    </message>
-    <message>
-        <source>Turn off the device screen to protect the OLED panel after driving starts. It automatically brightens or turns on when a touch or event occurs.</source>
-        <translation>設備連線後將會關閉螢幕，用以延長 OLED 螢幕的壽命，當觸碰螢幕或有警告提示時，會重新開啟螢幕以進行操作設定及警示駕駛。可以在汽車啟動時切換此功能。</translation>
+        <translation>行車時關閉螢幕</translation>
     </message>
     <message>
         <source>Lateral Controls Always On</source>
-        <translation>全時車道維持</translation>
-    </message>
-    <message>
-        <source>Lateral control will always be on and will not be interrupted by braking.</source>
-        <translation>開啟此功能將會讓車道維持一直開啟，並不會被煞車給中斷。</translation>
+        <translation>橫向控制常開</translation>
     </message>
     <message>
         <source>NNFF Torque Control</source>
-        <translation>開啟 NNFF 控制器</translation>
-    </message>
-    <message>
-        <source>Use Twilsonco&apos;s Neural Network Feedforward torque system for more precise lateral control.</source>
-        <translation>使用 Twilsonco 的神經網絡前饋扭矩系統可實現更精確的橫向控制。</translation>
-    </message>
-    <message>
-        <source> Changing this setting will restart openpilot if the car is powered on.</source>
-        <translation> 若車輛電源為開啟狀態，變更此設定將會重新啟動 openpilot。</translation>
+        <translation>NNFF 轉向控制器</translation>
     </message>
     <message>
         <source>Dynamic Distance Adjustment</source>
-        <translation>動態距離調整</translation>
-    </message>
-    <message>
-        <source>The distance to the lead car will no longer be a fixed reaction time, but will be dynamically adjusted based on the speed of the vehicle.</source>
-        <translation>開啟此功能後，與前車的距離調整將不再是固定的反應時間，而是會依據車速作動態的距離調整。</translation>
+        <translation>動態跟車距離</translation>
     </message>
     <message>
         <source>Smooth Stops</source>
         <translation>平順停車</translation>
     </message>
     <message>
-        <source>Eases off the brake in the final moments of a stop for a gentle landing. Planned braking is never softened. Requires openpilot longitudinal control.</source>
-        <translation>停車前的最後一刻會逐漸放鬆煞車，讓車子平穩停下。系統規劃的煞車力道不會因此減弱。需搭配 openpilot 縱向控制。</translation>
-    </message>
-    <message>
         <source>Blinker Lane Change</source>
-        <translation>開啟方向燈自動變換車道</translation>
-    </message>
-    <message>
-        <source>Change lanes without the need to nudge the steering wheel first.
-Disabled: Need to nudge the steering wheel to change lanes.
-Enabled: Nudgeless.
-Speed limit: Normal mode: above 20mph, Enabled Lateral Controls Always On: above 35mph.</source>
-        <translation>打方向燈即自動變換車道，變換車道不再需要先輕推方向盤。
-關閉選項:  需輕推方向盤啟動換道。
-開啟選項:  不需輕推方向盤即可換道。
-換道速度限制: 一般模式：時速32公里以上, 開啟全時置中功能：時速65公里以上。</translation>
+        <translation>打燈自動變換車道</translation>
     </message>
     <message>
         <source>Vision Based Turn Control</source>
-        <translation>視覺彎道減速</translation>
-    </message>
-    <message>
-        <source>Use vision path predictions to estimate the appropriate speed to drive through turns ahead.</source>
-        <translation>使用視覺路徑預測來估算適當的速度，可自動降速以順利通過前方的轉彎。</translation>
+        <translation>彎道自動減速</translation>
     </message>
     <message>
         <source>Automatic Brake Hold</source>
-        <translation>自動煞停維持</translation>
+        <translation>煞停維持</translation>
     </message>
     <message>
-        <source>Keeps the car stopped after you release the brake. By itself it comes on after 1 second stopped with your foot on the brake, but not while parking: after reverse or park it waits until you have gone faster than 15 km/h. Press the brake again or the gas to let go. (Only support on Toyota TSS2 Hybrid vehicles)</source>
-        <translation>放開煞車後讓車子保持停住。踩著煞車停住 1 秒後會自動啟動；停車挪車時不會：打過 R 或 P 檔後，要等車速超過 15 km/h 才恢復。再踩一次煞車或踩油門就會解除。(僅適用於 Toyota TSS2 油電車款)</translation>
+        <source>ACC +/-: Long Press Reverse</source>
+        <translation>定速 +/- 大級距</translation>
+    </message>
+    <message>
+        <source>Enable Local File Server</source>
+        <translation>行車紀錄網頁</translation>
+    </message>
+    <message>
+        <source>Use Toyota Stock Longitudinal Control</source>
+        <translation>使用原廠跟車</translation>
+    </message>
+    <message>
+        <source>Edge Detection During Lane Changes</source>
+        <translation>路緣偵測</translation>
+    </message>
+    <message>
+        <source>From the next start</source>
+        <translation>重新發動後生效</translation>
+    </message>
+    <message>
+        <source>No effect while the factory cruise control is used</source>
+        <translation>使用原廠跟車時沒有作用</translation>
+    </message>
+    <message>
+        <source>Keeps steering while cruise control is ready, also after you brake. It pauses at a standstill and in reverse.</source>
+        <translation>定速待命時就持續輔助方向盤，踩煞車也不會中斷。車子停住或倒車時會暫停。</translation>
+    </message>
+    <message>
+        <source>Steers with Twilsonco&apos;s neural network instead of the new steering controller. Changing this clears what was learned about the steering and restarts openpilot if the car is on.</source>
+        <translation>改用 Twilsonco 的神經網路控制方向盤，取代新的轉向控制器。切換時會清除已學習的轉向參數，車輛通電時系統會重新啟動。</translation>
+    </message>
+    <message>
+        <source>Restarts openpilot</source>
+        <translation>會重新啟動系統</translation>
+    </message>
+    <message>
+        <source>The new steering controller is not used while this is on</source>
+        <translation>開啟時不會使用新的轉向控制器</translation>
+    </message>
+    <message>
+        <source>On: changes lanes half a second after you signal. Off: you also need to nudge the steering wheel.&lt;br&gt;Works above 32 km/h, or above 64 km/h with Lateral Controls Always On. Check the lane yourself first.</source>
+        <translation>開啟：打方向燈約半秒後自動變換車道。關閉：還要輕推方向盤才會變換。&lt;br&gt;時速 32 公里以上可用；開啟「橫向控制常開」時，要 64 公里以上。變換前請自行確認車道安全。</translation>
+    </message>
+    <message>
+        <source>Holds the lane change when the camera sees a road edge on that side. The screen then shows the blind spot warning.</source>
+        <translation>鏡頭看到該側是道路邊緣時，暫停變換車道。畫面會顯示盲點警示。</translation>
+    </message>
+    <message>
+        <source>Toyota&apos;s own cruise control does the accelerating and braking, and openpilot only steers. Experimental mode and the driving and acceleration personalities have no effect then.</source>
+        <translation>加速和煞車交給 Toyota 原廠系統，openpilot 只控制方向盤。實驗模式、駕駛風格和加速風格都會失去作用。</translation>
+    </message>
+    <message>
+        <source>The following time changes with your speed:&lt;br&gt;Aggressive: 0.95 to 1.1 seconds&lt;br&gt;Standard: 1.2 to 1.35 seconds&lt;br&gt;Relaxed: 1.55 to 1.9 seconds</source>
+        <translation>車速越快，與前車保持的秒數越長：&lt;br&gt;積極：0.95 到 1.1 秒&lt;br&gt;標準：1.2 到 1.35 秒&lt;br&gt;輕鬆：1.55 到 1.9 秒</translation>
+    </message>
+    <message>
+        <source>Eases off the brake in the final moments of a stop for a gentle landing. Planned braking is never softened.</source>
+        <translation>停住前的最後一刻逐漸放鬆煞車，減少點頭。系統規劃的煞車力道不會減弱。</translation>
+    </message>
+    <message>
+        <source>Slows down for the turns that the camera sees ahead.</source>
+        <translation>依鏡頭看到的前方彎道，提前降低車速。</translation>
+    </message>
+    <message>
+        <source>Holds the brakes after you have stopped for about a second, so you can release the pedal. Press the accelerator to drive off, or the brake again to let go. Doesn&apos;t work while openpilot is engaged, on steep downhills, or after reverse or park until you have gone faster than 15 km/h.</source>
+        <translation>停住約 1 秒後自動維持煞車，可以放開踏板。踩油門就會起步，再踩一次煞車就會取消。系統控制車速時、在較陡的下坡，或打過 R、P 檔後車速還沒超過 15 km/h 時，不會啟動。</translation>
     </message>
     <message>
         <source>Brake Hold: Press Harder to Activate</source>
         <translation>煞停維持：踩深才啟動</translation>
     </message>
     <message>
-        <source>Disabled: the brake hold comes on by itself after a stop.
-Enabled: it only comes on when you press the brake harder once the car has stopped. No sound means the car isn&apos;t held.
-Takes effect the next time you start the car.</source>
-        <translation>關閉：停住後自動啟動煞停維持。
-開啟：停住後再把煞車踩深一點才會啟動。沒聽到提示音就代表沒有維持。
-下次發動車子時生效。</translation>
+        <source>Only holds the brakes when you press the pedal harder once you have stopped. If you don&apos;t hear the sound, the car isn&apos;t held and rolls when you release the pedal.</source>
+        <translation>停住後要再把煞車踩深一點，才會維持煞車。沒聽到提示音就代表沒有維持，放開踏板車子會滑動。</translation>
     </message>
     <message>
-        <source>ACC +/-: Long Press Reverse</source>
-        <translation>ACC +/-: 反轉長按數值</translation>
+        <source>No effect while Automatic Brake Hold is off</source>
+        <translation>「煞停維持」關閉時沒有作用</translation>
     </message>
     <message>
-        <source>Change the ACC +/- buttons behavior with cruise speed change in openpilot.
-Disabled (Stock): Short = 1, Long = 5.
-Enabled: Short = 2, Long = 5.</source>
-        <translation>在openpilot中更改ACC +/- 按鈕的行為與巡航速度變化。
-關閉選項 (原廠設定): 短按 = 1, 長按 = 5。
-開啟選項: 短按 = 2, 長按 = 5。</translation>
+        <source>On: the +/- buttons change the set speed in larger steps.&lt;br&gt;Off: 1 for a short press, 5 for a long press.</source>
+        <translation>開啟：+/- 鍵改用較大的級距調整定速。&lt;br&gt;關閉：短按 1、長按 5。</translation>
     </message>
     <message>
-        <source>Enable Local File Server</source>
-        <translation>開啟檔案服務器</translation>
+        <source>Mutes the sounds for engaging and disengaging. All warnings still sound.</source>
+        <translation>關閉啟用和解除時的提示音，其他警示音照常發出。</translation>
     </message>
     <message>
-        <source>This will allow you to play or download openpilot driving record files through your browser.
-Use web interface to control it: *http://&amp;lt;device_ip&amp;gt;:8082*.
-Internet access from mobile phone (tethering) is required.</source>
-        <translation>這將允許您透過瀏覽器播放或下載 openpilot 駕駛記錄檔案。
-使用瀏覽器的Web界面連結下面網址以操作導航服務： *http://&lt;device_ip&gt;:8082*.
-開啟此服務需要讓機器連接到網際網路才可運作。</translation>
+        <source>Turns the screen off while driving. It turns back on when you touch it or when there is a warning.</source>
+        <translation>行駛中關閉螢幕，觸碰螢幕或出現警示時會亮起。</translation>
     </message>
     <message>
-        <source>Enable Toyota Drive Mode Button</source>
-        <translation>開啟Toyota 駕駛模式按鍵連動</translation>
+        <source>Watch and download your recordings, and export your settings, in the browser of your phone. Scan the QR code in Device to open it.&lt;br&gt;If this was off when the device started, reboot the device after turning it on.</source>
+        <translation>用手機瀏覽器觀看和下載行車紀錄、匯出設定。到「裝置」頁掃描 QR 碼即可開啟。&lt;br&gt;如果裝置開機時這一項是關閉的，打開後需要重新開機。</translation>
     </message>
     <message>
-        <source>Use Toyota Stock Longitudinal Control</source>
-        <translation>使用Toyota原廠蹤向控制</translation>
+        <source>Automatic</source>
+        <translation>自動辨識</translation>
     </message>
     <message>
-        <source>Enable to use Toyota&apos;s stock longitudinal control.</source>
-        <translation>開啟後將以Toyota原廠的蹤向控制加減速，而openpilot只進行方向盤的橫向車道維持。</translation>
+        <source>Car</source>
+        <translation>車款</translation>
     </message>
     <message>
-        <source>Edge Detection During Lane Changes</source>
-        <translation>變換車道時進行邊緣偵測</translation>
+        <source>Change</source>
+        <translation>變更</translation>
     </message>
     <message>
-        <source>When the system detects obstacles at the vehicle&apos;s edge, lane change assist functionality will be temporarily suspended.
-NOTE: This will show &apos;Car Detected in Blindspot&apos; warning.</source>
-        <translation>當系統偵測到車輛邊緣有障礙物存在時，將暫緩變換車道輔助功能進行。
-注意：這將顯示「盲點偵測到車輛」警告。</translation>
+        <source>Leave this on automatic unless the car isn&apos;t recognized.</source>
+        <translation>除非系統認不出車款，否則請保持自動辨識。</translation>
     </message>
     <message>
-        <source>FRIDAY will display alerts but only play the most important warning sounds. This feature can be toggled while the car is on.</source>
-        <translation>FRIDAY 會顯示警示，但只播放最重要的警告聲。此功能可在車輛通電時切換。</translation>
+        <source>Steering</source>
+        <translation>轉向</translation>
     </message>
     <message>
-        <source>Quiet Cabin</source>
-        <translation>安靜座艙</translation>
+        <source>Following and braking</source>
+        <translation>跟車與煞車</translation>
     </message>
     <message>
-        <source>Suppress Toyota's overlapping double beep chimes while maintaining essential safety and openpilot alerts.</source>
-        <translation>壓掉 Toyota 取消時產生的雙嗶聲（TWO_BEEPS）以避免與 openpilot 提示音重疊，同時完整保留其他安全警示與提示。</translation>
+        <source>The driving and acceleration personalities are in Toggles.</source>
+        <translation>駕駛風格和加速風格在「一般」頁。</translation>
     </message>
     <message>
-        <source>FRIDAY will link the Acceleration Personality to the car&apos;s physical drive mode selector.
-Reboot Required.</source>
-        <translation>FRIDAY 會將加速模式與車輛實體駕駛模式選擇器連動。
-需要重新開機。</translation>
-    </message>
-    <message>
-        <source>Toyota Scene Presets</source>
-        <translation>Toyota 場景模式</translation>
-    </message>
-    <message>
-        <source>FRIDAY will link the car&apos;s physical drive mode selector (Power/Normal/Eco) to custom scene presets (Mountain/City/Highway). Requires enabling ToyotaDriveMode and rebooting/re-onroading.
-
-Mountain: Muted automatic throttle, allowing manual accelerator overrides.
-City: More active start-stop and following distance.
-Highway: Smoother acceleration with active following distance.</source>
-        <translation>需要先開 ToyotaDriveMode 並重啟/重新 onroad，之後實體 Power/Normal/Eco 才會驅動場景 preset。
-
-山路：降低自動催油，保留手動油門覆蓋。
-市區：起停與跟車反應較積極。
-高速：加速較平順，但跟車反應維持積極。</translation>
+        <source>Alerts and other</source>
+        <translation>提示與其他</translation>
     </message>
 </context>
 <context>
@@ -1370,7 +1585,7 @@ Highway: Smoother acceleration with active following distance.</source>
     </message>
     <message>
         <source>Enable Lane Departure Warnings</source>
-        <translation>啟用車道偏離警告</translation>
+        <translation>車道偏離警告</translation>
     </message>
     <message>
         <source>Receive alerts to steer back into the lane when your vehicle drifts over a detected lane line without a turn signal activated while driving over 31 mph (50 km/h).</source>
@@ -1382,23 +1597,23 @@ Highway: Smoother acceleration with active following distance.</source>
     </message>
     <message>
         <source>Display speed in km/h instead of mph.</source>
-        <translation>啟用後，速度單位顯示將從 mp/h 改為 km/h。</translation>
+        <translation>以 km/h 顯示車速。</translation>
     </message>
     <message>
         <source>Record and Upload Driver Camera</source>
-        <translation>記錄並上傳駕駛監控影像</translation>
+        <translation>錄下並上傳車內影像</translation>
     </message>
     <message>
         <source>Upload data from the driver facing camera and help improve the driver monitoring algorithm.</source>
-        <translation>上傳駕駛監控的錄影來協助我們提升駕駛監控的準確率。</translation>
+        <translation>錄下並上傳車內鏡頭的影像，協助改善駕駛監控。</translation>
     </message>
     <message>
         <source>Disengage on Accelerator Pedal</source>
-        <translation>油門取消控車</translation>
+        <translation>踩油門時解除控制</translation>
     </message>
     <message>
         <source>When enabled, pressing the accelerator pedal will disengage openpilot.</source>
-        <translation>啟用後，踩踏油門將會取消 openpilot 控制。</translation>
+        <translation>開啟後，踩油門會解除 openpilot。</translation>
     </message>
     <message>
         <source>Experimental Mode</source>
@@ -1406,23 +1621,23 @@ Highway: Smoother acceleration with active following distance.</source>
     </message>
     <message>
         <source>openpilot defaults to driving in &lt;b&gt;chill mode&lt;/b&gt;. Experimental mode enables &lt;b&gt;alpha-level features&lt;/b&gt; that aren&apos;t ready for chill mode. Experimental features are listed below:</source>
-        <translation>openpilot 預設以 &lt;b&gt;輕鬆模式&lt;/b&gt; 駕駛。    實驗模式啟用了尚未準備好進入輕鬆模式的 &lt;b&gt;alpha 級功能&lt;/b&gt;。實驗功能如下：</translation>
+        <translation>平常使用 &lt;b&gt;一般模式&lt;/b&gt;。實驗模式包含還在 &lt;b&gt;測試階段&lt;/b&gt; 的功能：</translation>
     </message>
     <message>
         <source>Let the driving model control the gas and brakes. openpilot will drive as it thinks a human would, including stopping for red lights and stop signs. Since the driving model decides the speed to drive, the set speed will only act as an upper bound. This is an alpha quality feature; mistakes should be expected.</source>
-        <translation>讓駕駛模型來控制油門及煞車。openpilot將會模擬人類的駕駛行為，包含在看見紅燈及停止標示時停車。由於車速將由駕駛模型決定，因此您設定的時速將成為速度上限。本功能仍在早期實驗階段，請預期模型有犯錯的可能性。</translation>
+        <translation>由駕駛模型決定油門和煞車，會嘗試在紅燈和停止標誌前停車。車速由模型決定，設定的速度只是上限。這項功能仍在測試，可能會判斷錯誤。</translation>
     </message>
     <message>
         <source>New Driving Visualization</source>
-        <translation>新的駕駛視覺介面</translation>
+        <translation>行車畫面</translation>
     </message>
     <message>
         <source>Experimental mode is currently unavailable on this car since the car&apos;s stock ACC is used for longitudinal control.</source>
-        <translation>因車輛使用內建ACC系統，無法在本車輛上啟動實驗模式。</translation>
+        <translation>這輛車使用原廠 ACC 控制車速，無法使用實驗模式。</translation>
     </message>
     <message>
         <source>openpilot longitudinal control may come in a future update.</source>
-        <translation>openpilot 縱向控制可能會在未來的更新中提供。</translation>
+        <translation>未來的更新可能會支援 openpilot 控制車速。</translation>
     </message>
     <message>
         <source>Aggressive</source>
@@ -1434,7 +1649,7 @@ Highway: Smoother acceleration with active following distance.</source>
     </message>
     <message>
         <source>Relaxed</source>
-        <translation>舒適</translation>
+        <translation>輕鬆</translation>
     </message>
     <message>
         <source>Driving Personality</source>
@@ -1442,23 +1657,23 @@ Highway: Smoother acceleration with active following distance.</source>
     </message>
     <message>
         <source>An alpha version of openpilot longitudinal control can be tested, along with Experimental mode, on non-release branches.</source>
-        <translation>在正式 (release) 版以外的分支上可以測試 openpilot 縱向控制的 Alpha 版本以及實驗模式。</translation>
+        <translation>可以在測試分支試用 openpilot 控制車速和實驗模式。</translation>
     </message>
     <message>
         <source>Enable the openpilot longitudinal control (alpha) toggle to allow Experimental mode.</source>
-        <translation>啟用 openpilot 縱向控制（alpha）切換以允許實驗模式。</translation>
+        <translation>請先開啟 openpilot 控制車速（測試版），才能使用實驗模式。</translation>
     </message>
     <message>
         <source>End-to-End Longitudinal Control</source>
-        <translation>端到端縱向控制</translation>
+        <translation>由模型控制車速</translation>
     </message>
     <message>
         <source>Standard is recommended. In aggressive mode, openpilot will follow lead cars closer and be more aggressive with the gas and brake. In relaxed mode openpilot will stay further away from lead cars. On supported cars, you can cycle through these personalities with your steering wheel distance button.</source>
-        <translation>建議使用標準模式。在積極模式下，openpilot 會更接近前車並更積極地使用油門和剎車。在輕鬆模式下，openpilot 會與前車保持較遠距離。對於支援的汽車，您可以使用方向盤上的距離按鈕來切換這些駕駛風格。</translation>
+        <translation>建議使用標準。積極會跟得比較近，油門和煞車也比較重；輕鬆會離前車比較遠。支援的車款可以用方向盤上的車距按鍵切換。</translation>
     </message>
     <message>
         <source>The driving visualization will transition to the road-facing wide-angle camera at low speeds to better show some turns. The Experimental mode logo will also be shown in the top right corner.</source>
-        <translation>在低速時，駕駛可視化將切換至道路朝向的廣角攝影機，以更好地顯示某些彎道。在右上角還會顯示「實驗模式」的標誌。</translation>
+        <translation>低速時會切換成廣角畫面，方便看到彎道。右上角也會顯示實驗模式的圖示。</translation>
     </message>
     <message>
         <source>Always-On Driver Monitoring</source>
@@ -1466,7 +1681,7 @@ Highway: Smoother acceleration with active following distance.</source>
     </message>
     <message>
         <source>Enable driver monitoring even when openpilot is not engaged.</source>
-        <translation>即使在openpilot未激活時也啟用駕駛監控。</translation>
+        <translation>沒有啟用 openpilot 時也監控駕駛。</translation>
     </message>
     <message>
         <source>Sport</source>
@@ -1482,11 +1697,11 @@ Highway: Smoother acceleration with active following distance.</source>
     </message>
     <message>
         <source>Stock</source>
-        <translation>預設</translation>
+        <translation>原廠</translation>
     </message>
     <message>
         <source>Acceleration Personality</source>
-        <translation>個性化加速模式</translation>
+        <translation>加速風格</translation>
     </message>
     <message>
         <source>Use the openpilot system for adaptive cruise control and lane keep driver assistance. Your attention is required at all times to use this feature.</source>
@@ -1498,15 +1713,15 @@ Highway: Smoother acceleration with active following distance.</source>
     </message>
     <message>
         <source>Record and Upload Microphone Audio</source>
-        <translation>錄製並上傳麥克風音訊</translation>
+        <translation>錄下並上傳車內聲音</translation>
     </message>
     <message>
         <source>Record and store microphone audio while driving. The audio will be included in the dashcam video in comma connect.</source>
-        <translation>在駕駛時錄製並儲存麥克風音訊。此音訊將會收錄在 comma connect 的行車記錄器影片中。</translation>
+        <translation>行車時錄音，聲音會收錄在行車紀錄影片裡。</translation>
     </message>
     <message>
-        <source>Normal is recommended. In sport mode, FRIDAY will provide aggressive acceleration for a dynamic driving experience. In eco mode, FRIDAY will apply smoother and more relaxed acceleration. On supported cars, you can cycle through these acceleration personality within Onroad Settings on the driving screen.</source>
-        <translation>建議使用普通模式。在運動模式下，FRIDAY 會提供較積極的加速，帶來更靈敏的駕駛感；在節能模式下，FRIDAY 會採用更平順、更柔和的加速。支援的車型可在行車畫面的 Onroad Settings 中切換這些加速模式。</translation>
+        <source>Normal is recommended. In sport mode, DSF will provide aggressive acceleration for a dynamic driving experience. In eco mode, DSF will apply smoother and more relaxed acceleration. On supported cars, you can cycle through these acceleration personality within Onroad Settings on the driving screen.</source>
+        <translation>建議使用普通模式。在運動模式下，DSF 會提供較積極的加速，帶來更靈敏的駕駛感；在節能模式下，DSF 會採用更平順、更柔和的加速。支援的車型可在行車畫面的 Onroad Settings 中切換這些加速模式。</translation>
     </message>
 </context>
 <context>
@@ -1528,23 +1743,23 @@ Highway: Smoother acceleration with active following distance.</source>
     <name>WifiUI</name>
     <message>
         <source>Scanning for networks...</source>
-        <translation>掃描無線網路中...</translation>
+        <translation>正在搜尋 Wi-Fi</translation>
     </message>
     <message>
         <source>CONNECTING...</source>
-        <translation>連線中...</translation>
+        <translation>連線中</translation>
     </message>
     <message>
         <source>FORGET</source>
-        <translation>清除</translation>
+        <translation>移除</translation>
     </message>
     <message>
         <source>Forget Wi-Fi Network &quot;%1&quot;?</source>
-        <translation>清除 Wi-Fi 網路 &quot;%1&quot;?</translation>
+        <translation>要移除 Wi-Fi「%1」嗎？</translation>
     </message>
     <message>
         <source>Forget</source>
-        <translation>清除</translation>
+        <translation>移除</translation>
     </message>
 </context>
 </TS>

@@ -101,7 +101,6 @@ private:
   bool is_onroad = false;
 
   QLabel *onroadLbl;
-  LabelControl *modelLbl;
   DrivingModelSelectorControl *modelSelector;
   ButtonControl *errorLogBtn;
   ButtonControl *installBtn;
@@ -111,18 +110,4 @@ private:
 
   Params params;
   ParamWatcher *fs_watch;
-};
-
-class TimpilotPanel : public QWidget {
-  Q_OBJECT
-
-private:
-  QStackedLayout* main_layout = nullptr;
-  QWidget* home = nullptr;
-  ForceCarRecognition* setCar = nullptr;
-
-  QWidget* home_widget;
-
-public:
-  explicit TimpilotPanel(QWidget *parent = nullptr);
 };

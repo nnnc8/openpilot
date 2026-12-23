@@ -3,12 +3,15 @@ import os
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
+from openpilot.common.params import Params
 from openpilot.system.fleetmanager import helpers as fleet
-from openpilot.system.fleetmanager import library, media
+from openpilot.system.fleetmanager import indexer, library, media
 from openpilot.system.fleetmanager.tests.conftest import make_video
+from openpilot.system.loggerd.config import get_archive_root
 
 SLOW = ["ffmpeg", "-loglevel", "error", "-re", "-f", "lavfi", "-i", "color=s=64x64:r=20:d=600"]  # real time, so ten minutes
 
@@ -41,7 +44,8 @@ def test_playable_is_a_copy(video_route, camera, codec, tag):
 
 
 def test_recording_segment_keeps_one_version(video_route, log_root):
-  (log_root / f"{video_route}--2" / "rlog.lock").touch()
+  Params().put("CurrentRoute", video_route)
+  Params().put_bool("IsOnroad", True)
   first = media.get_playable(f"{video_route}--2", "qcamera", "1")
   size = os.path.getsize(first)
   os.utime(log_root / f"{video_route}--2" / "qcamera.ts", (time.time() + 60,) * 2)  # noqa: TID251
@@ -58,6 +62,53 @@ def test_clip(video_route, camera):
   assert 20 <= colors.count("red") <= 60
   assert colors.count("green") == 120
   assert 18 <= colors.count("blue") <= 22
+
+
+def test_archived_segment(video_route, log_root):
+  # the deleter moves a segment without large files out of the way
+  archive = Path(get_archive_root())
+  archive.mkdir()
+  segment = log_root / f"{video_route}--0"
+  for camera in ("fcamera", "ecamera", "dcamera"):
+    (segment / fleet.CAMERA_FILES[camera]).unlink()
+  segment.rename(archive / segment.name)
+
+  trip = library.get_trip(video_route)
+  assert [s["cameras"] for s in trip["segments"]] == [["qcamera"], ["qcamera", "fcamera", "ecamera"], ["qcamera", "fcamera", "ecamera", "dcamera"]]
+  assert set(frames(media.get_playable(segment.name, "qcamera"))) == {"red"}
+  assert set(frames(media.get_clip(trip, "qcamera", 4, 8)[0])) == {"red", "green"}
+  assert set(frames(media.get_clip(trip, "fcamera", 7, 9)[0])) == {"green"}
+  with pytest.raises(FileNotFoundError):
+    media.get_clip(trip, "fcamera", 4, 8)
+  library.set_saved(trip, 0, 2, True)
+  assert library.get_trip(video_route)["segments"][0]["saved"]
+
+
+@pytest.mark.parametrize("damage", ["truncated", "zeros"])
+def test_power_loss(video_route, log_root, damage, tmp_path):
+  """The last segment ends at any byte, and not at the same time for all cameras."""
+  directory = log_root / f"{video_route}--2"
+  for camera, part in {"qcamera": 0.5, "fcamera": 0.9, "ecamera": 0.8, "dcamera": 0.8}.items():
+    path = directory / fleet.CAMERA_FILES[camera]
+    data = path.read_bytes()
+    path.write_bytes(data[:int(part * len(data))] + (bytes(3000) if damage == "zeros" else b""))
+  indexer.index_segment(directory.name)
+  trip = library.get_trip(video_route)
+  assert 14 <= trip["duration"] <= 15
+
+  recorded = {camera: frames(media.get_playable(directory.name, camera)) for camera in ("qcamera", "fcamera", "ecamera")}
+  assert all(set(colors) == {"blue"} for colors in recorded.values())
+  assert len(recorded["fcamera"]) / 20 > trip["duration"] - 12 + 0.5
+  # everything there is, also what comes after the end of the trip
+  assert frames(media.get_clip(trip, "fcamera", 10, trip["duration"])[0]).count("blue") == len(recorded["fcamera"])
+  output = tmp_path / "trip.mp4"
+  output.write_bytes(b"".join(fleet.stream_ffmpeg(media.build_trip_command(trip, "fcamera"))))
+  assert frames(output).count("blue") == len(recorded["fcamera"])
+  queue = media.MergeQueue(lambda: True)
+  job = queue.add(trip, 0, trip["duration"])
+  assert queue.run_next() and queue.list()[0]["status"] == "done"
+  colors = frames(queue.output_path(job["id"]))
+  assert colors[:240] == ["red"] * 120 + ["green"] * 120 and colors.count("blue") == len(recorded["fcamera"])
 
 
 def test_clip_needs_all_segments(video_route):
@@ -211,29 +262,25 @@ def test_failed_render_is_not_cached(video_route, monkeypatch):
   assert os.listdir(os.path.join(fleet.get_cache_root(), "playable")) == []
 
 
-def test_encoding_and_copying_stop_separately(monkeypatch):
+def test_shutting_down(monkeypatch):
   monkeypatch.setattr(fleet, "_shutting_down", threading.Event())
-  results = {}
+  errors = []
 
-  def run(name, command):
+  def run():
     try:
-      fleet.run_ffmpeg(command)
+      fleet.run_ffmpeg([*SLOW, "-f", "null", "-"])
     except RuntimeError as exc:
-      results[name] = exc
+      errors.append(exc)
 
-  threads = {name: threading.Thread(target=run, args=(name, [*SLOW, "-c:v", codec, "-f", "null", "-"]))
-             for name, codec in {"encode": "libx264", "copy": "rawvideo"}.items()}
-  for thread in threads.values():
+  threads = [threading.Thread(target=run) for _ in range(2)]
+  for thread in threads:
     thread.start()
   while len(fleet._ffmpeg_processes) < 2:
     time.sleep(0.01)
-
-  fleet.stop_ffmpeg(only_encoding=True)
-  threads["encode"].join(10)
-  assert not threads["encode"].is_alive() and threads["copy"].is_alive()
   fleet.shut_down()
-  threads["copy"].join(10)
-  assert not threads["copy"].is_alive() and len(results) == 2
+  for thread in threads:
+    thread.join(10)
+  assert len(errors) == 2 and not fleet._ffmpeg_processes
   # a request that was waiting for its turn must not start a new one
   with pytest.raises(RuntimeError):
     fleet.run_ffmpeg([*SLOW, "-f", "null", "-"])
@@ -249,5 +296,14 @@ def test_cache_is_limited(log_root, monkeypatch):
     os.utime(path, (1000 - age, 1000 - age))
   fleet.prune_cache()
   assert sorted(os.listdir(root)) == ["middle", "new", "older.part"]
-  fleet.remove_partial_files()
-  assert sorted(os.listdir(root)) == ["middle", "new"]
+
+
+def test_clearing_the_cache(log_root):
+  root = fleet.get_cache_root()
+  names = ("playable/a.mp4", "clips/a.mp4.1.part", "merging/job/0.mp4", "merging/job/1.mp4.1.part", "merged/job.mp4")
+  for name in names:
+    os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
+    with open(os.path.join(root, name), "w"):
+      pass
+  fleet.clear_cache()
+  assert sorted(os.path.relpath(path, root) for path, _ in fleet.list_cache()) == ["merged/job.mp4", "merging/job/0.mp4"]

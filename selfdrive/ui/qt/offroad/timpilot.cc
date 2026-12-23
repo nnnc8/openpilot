@@ -18,6 +18,7 @@
 
 #include "selfdrive/ui/ui.h"
 #include "selfdrive/ui/qt/widgets/input.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 
 DrivingModelSelectorControl::DrivingModelSelectorControl(QWidget *parent) : ButtonControl(
     tr("Driving Model"),
@@ -120,6 +121,16 @@ void DrivingModelSelectorControl::selectModel() {
   startList();
 }
 
+// The dialog scrolls, so nothing of a long error gets cut off
+static QString resultText(const QString &title, const QStringList &text, const QStringList &details = {}) {
+  auto paragraph = [](const QStringList &lines) { return lines.join('\n').toHtmlEscaped().replace('\n', "<br>"); };
+  QString html = QString("<p style='font-size: 60px;'>%1</p><p style='font-size: 48px;'>%2</p>").arg(paragraph({title}), paragraph(text));
+  if (!details.isEmpty()) {
+    html += tesla_theme::css("<p style='font-size: 36px; color: @muted;'>%1</p>").arg(paragraph(details));
+  }
+  return html;
+}
+
 void DrivingModelSelectorControl::startInstall(const QString &model_id, const QString &model_name) {
   if (uiState()->scene.started || uiState()->engaged()) {
     ConfirmationDialog::alert(tr("Disengage and go offroad before installing a driving model."), this);
@@ -127,19 +138,22 @@ void DrivingModelSelectorControl::startInstall(const QString &model_id, const QS
   }
 
   pending_model_name = model_name;
-  install_note.clear();
+  install_speed.clear();
+  error_reason.clear();
+  error_lines.clear();
   operation = Operation::Install;
   operation_output.clear();
   pending_output.clear();
   setEnabled(false);
   setValue(tr("Preparing..."));
+  QStringList args = {"tools/model_selector.py", "--cache-root", cacheRoot()};
+  if (model_id.isEmpty()) {
+    args << "stock";
+  } else {
+    args << "install" << model_id << "--repo-root" << root << "--python-bin" << "python3";
+  }
   process->setWorkingDirectory(root);
-  process->start("python3", QStringList()
-    << "tools/model_selector.py"
-    << "--cache-root" << cacheRoot()
-    << "install" << model_id
-    << "--repo-root" << root
-    << "--python-bin" << "python3");
+  process->start("python3", args);
 }
 
 void DrivingModelSelectorControl::writeLog(const QByteArray &output) {
@@ -193,12 +207,15 @@ void DrivingModelSelectorControl::handleProgressLine(const QByteArray &line) {
 
   if (operation == Operation::Install) {
     // shown in the result dialog, so a failure explains itself without reading the log
-    const QString note_prefix = "MODEL_NOTE ";
-    const QString error_prefix = "model_selector: ";
-    if (text.startsWith(note_prefix)) {
-      install_note = text.mid(note_prefix.size()).left(300);
+    const QString speed_prefix = "MODEL_SPEED ";
+    const QString reason_prefix = "MODEL_ERROR ";
+    const QString error_prefix = "MODEL_ERROR_LINE ";
+    if (text.startsWith(speed_prefix)) {
+      install_speed = text.mid(speed_prefix.size()).split(' ');
+    } else if (text.startsWith(reason_prefix)) {
+      error_reason = text.mid(reason_prefix.size());
     } else if (text.startsWith(error_prefix)) {
-      install_note = text.mid(error_prefix.size()).left(300);
+      error_lines << text.mid(error_prefix.size()).left(300);
     }
   }
 
@@ -227,6 +244,30 @@ void DrivingModelSelectorControl::handleProgressLine(const QByteArray &line) {
   } else if (status.startsWith("using_cached")) {
     setValue(tr("Using cached model..."));
   }
+}
+
+QStringList DrivingModelSelectorControl::speedText() const {
+  QStringList text;
+  if (install_speed.size() == 2) {
+    if (install_speed[0].toDouble() > install_speed[1].toDouble()) {
+      text << tr("Too slow, don't drive with this model.");
+    }
+    text << tr("One frame takes %1 ms on this device, the limit is %2 ms.").arg(install_speed[0], install_speed[1]);
+  }
+  return text;
+}
+
+QString DrivingModelSelectorControl::errorText() const {
+  // the reasons are from tools/model_selector.py
+  const QMap<QString, QString> texts = {
+    {"download", tr("The download failed. Check the internet connection and try again.")},
+    {"space", tr("There is not enough free storage.")},
+    {"memory", tr("The device ran out of memory while preparing the model. Restart it and try again.")},
+    {"unsupported", tr("This model doesn't work with this version of openpilot.")},
+    {"compile", tr("The model could not be compiled for this device.")},
+    {"busy", tr("Another model is still being installed.")},
+  };
+  return texts.value(error_reason, tr("Something unexpected went wrong."));
 }
 
 void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitStatus exit_status) {
@@ -285,10 +326,12 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
     }
     setDescription(status_description);
 
-    QStringList labels;
-    QMap<QString, QString> ids_by_label;
-    QMap<QString, QString> names_by_label;
-    QString current_label;
+    // the built-in model stays on top, the others are sorted by their date
+    const QString stock_label = tr("Stock");
+    QStringList labels = {stock_label};
+    QMap<QString, QString> ids_by_label = {{stock_label, ""}};
+    QMap<QString, QString> names_by_label = {{stock_label, stock_label}};
+    QString current_label = stock_label;
     const QString current_id = QString::fromStdString(params.get("DrivingModelV5"));
     for (const QJsonValue &value : models) {
       const QJsonObject model = value.toObject();
@@ -299,7 +342,10 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
       const bool compiled = model["compiled"].toBool();
       const bool cached = model["cached"].toBool();
       const QString state = compiled ? tr("offline ready") : cached ? tr("downloaded") : tr("online");
-      const QString label = QString("%1 [%2] (%3 MB, %4, %5)").arg(name, id, size_mb, added_at, state);
+      QString label = QString("%1 (%2, %3 MB, %4)").arg(name, added_at, size_mb, state);
+      if (ids_by_label.contains(label)) {
+        label += QString(" [%1]").arg(id);
+      }
       labels.append(label);
       ids_by_label[label] = id;
       names_by_label[label] = name;
@@ -317,7 +363,9 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
 
     const QString model_id = ids_by_label.value(selection);
     const QString model_name = names_by_label.value(selection);
-    if (!ConfirmationDialog::confirm(tr("Install %1? openpilot will restart after installation.").arg(model_name), tr("Install"), this)) {
+    const QString prompt = model_id.isEmpty() ? tr("Go back to the built-in model? openpilot will restart.")
+                                              : tr("Install %1? openpilot will restart after installation.").arg(model_name);
+    if (!ConfirmationDialog::confirm(prompt, model_id.isEmpty() ? tr("Select") : tr("Install"), this)) {
       refresh();
       return;
     }
@@ -330,12 +378,13 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
     if (exit_status == QProcess::NormalExit && exit_code == 0) {
       params.putBool("OnroadCycleRequested", true);
       refresh();
-      const QString message = tr("Installed %1. Log: %2").arg(pending_model_name, log_file);
-      ConfirmationDialog::alert(install_note.isEmpty() ? message : message + "\n\n" + install_note, this);
+      ConfirmationDialog::rich(resultText(tr("Installed %1").arg(pending_model_name), speedText()), this);
     } else {
       setValue(tr("Failed"));
-      const QString message = tr("Model installation failed. Log: %1").arg(log_file);
-      ConfirmationDialog::alert(install_note.isEmpty() ? message : message + "\n\n" + install_note, this);
+      const QString version = QString::fromStdString(params.get("GitBranch") + " " + params.get("GitCommit").substr(0, 7));
+      ConfirmationDialog::rich(resultText(tr("%1 could not be installed").arg(pending_model_name),
+                                          {errorText(), tr("The model that you were using is still selected.")},
+                                          QStringList{version} + error_lines), this);
     }
   }
 }
@@ -426,7 +475,7 @@ ForceCarRecognition::ForceCarRecognition(QWidget* parent): QWidget(parent) {
   main_layout->addWidget(back, 0, Qt::AlignLeft);
 
   QListWidget* list = new QListWidget(this);
-  list->setStyleSheet("QListView {padding: 40px; background-color: #0D111B; border: 1px solid rgba(122, 174, 206, 72); border-radius: 15px; height: 140px; color: #F4F6FA;} QListView::item{height: 100px}");
+  list->setStyleSheet(tesla_theme::css("QListView {padding: 40px; background-color: @card; border: none; border-radius: 20px; height: 140px; color: @text;} QListView::item{height: 100px}"));
   QScroller::grabGesture(list->viewport(), QScroller::LeftMouseButtonGesture);
   list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 

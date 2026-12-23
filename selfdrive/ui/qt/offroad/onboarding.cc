@@ -11,6 +11,7 @@
 #include "common/params.h"
 #include "selfdrive/ui/qt/util.h"
 #include "selfdrive/ui/qt/widgets/input.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 
 TrainingGuide::TrainingGuide(QWidget *parent) : QFrame(parent) {
   setAttribute(Qt::WA_OpaquePaintEvent);
@@ -78,7 +79,7 @@ void TrainingGuide::paintEvent(QPaintEvent *event) {
   if (currentIndex > 0 && currentIndex < (boundingRect.size() - 2)) {
     const int h = 20;
     const int w = (currentIndex / (float)(boundingRect.size() - 2)) * width();
-    painter.fillRect(QRect(0, height() - h, w, h), QColor("#7AAECE"));
+    painter.fillRect(QRect(0, height() - h, w, h), tesla_theme::accent());
   }
 }
 
@@ -92,13 +93,13 @@ void TermsPage::showEvent(QShowEvent *event) {
   main_layout->addLayout(vlayout);
 
   QLabel *title = new QLabel(tr("Welcome to openpilot"));
-  title->setStyleSheet("font-size: 90px; font-weight: 500;");
+  title->setStyleSheet("font-size: 84px;");
   vlayout->addWidget(title, 0, Qt::AlignTop | Qt::AlignLeft);
 
   vlayout->addSpacing(90);
   QLabel *desc = new QLabel(tr("You must accept the Terms and Conditions to use openpilot. Read the latest terms at <span style='color: #7AAECE;'>https://comma.ai/terms</span> before continuing."));
   desc->setWordWrap(true);
-  desc->setStyleSheet("font-size: 80px; font-weight: 300;");
+  desc->setStyleSheet("font-size: 84px;");
   vlayout->addWidget(desc, 0);
 
   vlayout->addStretch();
@@ -113,15 +114,15 @@ void TermsPage::showEvent(QShowEvent *event) {
   QObject::connect(decline_btn, &QPushButton::clicked, this, &TermsPage::declinedTerms);
 
   accept_btn = new QPushButton(tr("Agree"));
-  accept_btn->setStyleSheet(R"(
+  accept_btn->setStyleSheet(tesla_theme::css(R"(
     QPushButton {
-      color: #07101A;
-      background-color: #7AAECE;
+      color: @on_accent;
+      background-color: @accent;
     }
     QPushButton:pressed {
-      background-color: #497C9C;
+      background-color: @accent_pressed;
     }
-  )");
+  )"));
   buttons->addWidget(accept_btn);
   QObject::connect(accept_btn, &QPushButton::clicked, this, &TermsPage::acceptedTerms);
 }
@@ -137,7 +138,7 @@ void DeclinePage::showEvent(QShowEvent *event) {
 
   QLabel *text = new QLabel(this);
   text->setText(tr("You must accept the Terms and Conditions in order to use openpilot."));
-  text->setStyleSheet(R"(font-size: 80px; font-weight: 300; margin: 200px;)");
+  text->setStyleSheet(R"(font-size: 84px; margin: 200px;)");
   text->setWordWrap(true);
   main_layout->addWidget(text, 0, Qt::AlignCenter);
 
@@ -151,7 +152,7 @@ void DeclinePage::showEvent(QShowEvent *event) {
   QObject::connect(back_btn, &QPushButton::clicked, this, &DeclinePage::getBack);
 
   QPushButton *uninstall_btn = new QPushButton(tr("Decline, uninstall %1").arg(getBrand()));
-  uninstall_btn->setStyleSheet("background-color: #B73D3D");
+  uninstall_btn->setStyleSheet(tesla_theme::css("background-color: @danger_fill"));
   buttons->addWidget(uninstall_btn);
   QObject::connect(uninstall_btn, &QPushButton::clicked, [=]() {
     Params().putBool("DoUninstall", true);
@@ -195,19 +196,18 @@ OnboardingWindow::OnboardingWindow(QWidget *parent) : QStackedWidget(parent) {
   addWidget(declinePage);
   connect(declinePage, &DeclinePage::getBack, [=]() { updateActiveScreen(); });
 
-  setStyleSheet(R"(
+  setStyleSheet(tesla_theme::css(R"(
     * {
-      color: #F4F6FA;
-      background-color: #03060E;
+      color: @text;
+      background-color: @background;
     }
     QPushButton {
       height: 160px;
-      font-size: 55px;
-      font-weight: 650;
-      border-radius: 12px;
-      background-color: #161D2C;
-      border: 1px solid rgba(122, 174, 206, 52);
+      font-size: 60px;
+      border-radius: 16px;
+      background-color: @button;
+      border: none;
     }
-  )");
+  )"));
   updateActiveScreen();
 }

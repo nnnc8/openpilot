@@ -125,9 +125,6 @@ class Car:
       if self.params.get_bool("ExperimentalMode"):
         top_params |= structs.TopFlags.ToyotaExperimentalMode
 
-      if self.params.get_bool("ToyotaDriveMode"):
-        top_params |= structs.TopFlags.ToyotaDriveMode
-
       self.CI = get_car(*self.can_callbacks, obd_callback(self.params), alpha_long_allowed, is_release, num_pandas, top_params, cached_params)
       self.RI = interfaces[self.CI.CP.carFingerprint].RadarInterface(self.CI.CP)
       self.CP = self.CI.CP

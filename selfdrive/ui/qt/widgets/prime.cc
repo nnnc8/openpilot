@@ -5,7 +5,6 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QPushButton>
-#include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -14,7 +13,6 @@
 #include "selfdrive/ui/qt/request_repeater.h"
 #include "selfdrive/ui/qt/util.h"
 #include "selfdrive/ui/qt/qt_window.h"
-#include "selfdrive/ui/qt/widgets/wifi.h"
 
 using qrcodegen::QrCode;
 
@@ -122,147 +120,4 @@ int PairingPopup::exec() {
     return QDialog::Rejected;
   }
   return DialogBase::exec();
-}
-
-
-PrimeUserWidget::PrimeUserWidget(QWidget *parent) : QFrame(parent) {
-  setObjectName("primeWidget");
-  QVBoxLayout *mainLayout = new QVBoxLayout(this);
-  mainLayout->setContentsMargins(56, 40, 56, 40);
-  mainLayout->setSpacing(20);
-
-  QLabel *subscribed = new QLabel(tr("✓ SUBSCRIBED"));
-  subscribed->setStyleSheet("font-size: 41px; font-weight: bold; color: #86FF4E;");
-  mainLayout->addWidget(subscribed);
-
-  QLabel *commaPrime = new QLabel(tr("comma prime"));
-  commaPrime->setStyleSheet("font-size: 75px; font-weight: bold;");
-  mainLayout->addWidget(commaPrime);
-}
-
-
-PrimeAdWidget::PrimeAdWidget(QWidget* parent) : QFrame(parent) {
-  QVBoxLayout *main_layout = new QVBoxLayout(this);
-  main_layout->setContentsMargins(80, 90, 80, 60);
-  main_layout->setSpacing(0);
-
-  QLabel *upgrade = new QLabel(tr("Upgrade Now"));
-  upgrade->setStyleSheet("font-size: 75px; font-weight: bold;");
-  main_layout->addWidget(upgrade, 0, Qt::AlignTop);
-  main_layout->addSpacing(50);
-
-  QLabel *description = new QLabel(tr("Become a comma prime member at connect.comma.ai"));
-  description->setStyleSheet("font-size: 56px; font-weight: light; color: white;");
-  description->setWordWrap(true);
-  main_layout->addWidget(description, 0, Qt::AlignTop);
-
-  main_layout->addStretch();
-
-  QLabel *features = new QLabel(tr("PRIME FEATURES:"));
-  features->setStyleSheet("font-size: 41px; font-weight: bold; color: #E5E5E5;");
-  main_layout->addWidget(features, 0, Qt::AlignBottom);
-  main_layout->addSpacing(30);
-
-  QVector<QString> bullets = {tr("Remote access"), tr("24/7 LTE connectivity"), tr("1 year of drive storage"), tr("Remote snapshots")};
-  for (auto &b : bullets) {
-    const QString check = "<b><font color='#7AAECE'>✓</font></b> ";
-    QLabel *l = new QLabel(check + b);
-    l->setAlignment(Qt::AlignLeft);
-    l->setStyleSheet("font-size: 50px; margin-bottom: 15px;");
-    main_layout->addWidget(l, 0, Qt::AlignBottom);
-  }
-
-  setStyleSheet(R"(
-    PrimeAdWidget {
-      border-radius: 14px;
-      background-color: #0D111B;
-      border: 1px solid rgba(122, 174, 206, 72);
-    }
-  )");
-}
-
-
-SetupWidget::SetupWidget(QWidget* parent) : QFrame(parent) {
-  mainLayout = new QStackedWidget;
-
-  // Unpaired, registration prompt layout
-
-  QFrame* finishRegistration = new QFrame;
-  finishRegistration->setObjectName("primeWidget");
-  QVBoxLayout* finishRegistrationLayout = new QVBoxLayout(finishRegistration);
-  finishRegistrationLayout->setSpacing(38);
-  finishRegistrationLayout->setContentsMargins(64, 48, 64, 48);
-
-  QLabel* registrationTitle = new QLabel(tr("Finish Setup"));
-  registrationTitle->setStyleSheet("font-size: 75px; font-weight: bold;");
-  finishRegistrationLayout->addWidget(registrationTitle);
-
-  QLabel* registrationDescription = new QLabel(tr("Pair your device with comma connect (connect.comma.ai) and claim your comma prime offer."));
-  registrationDescription->setWordWrap(true);
-  registrationDescription->setStyleSheet("font-size: 50px; font-weight: light;");
-  finishRegistrationLayout->addWidget(registrationDescription);
-
-  finishRegistrationLayout->addStretch();
-
-  QPushButton* pair = new QPushButton(tr("Pair device"));
-  pair->setStyleSheet(R"(
-    QPushButton {
-      font-size: 55px;
-      font-weight: 650;
-      border-radius: 12px;
-      color: #07101A;
-      background-color: #7AAECE;
-      padding: 64px;
-    }
-    QPushButton:pressed {
-      background-color: #497C9C;
-    }
-  )");
-  finishRegistrationLayout->addWidget(pair);
-
-  popup = new PairingPopup(this);
-  QObject::connect(pair, &QPushButton::clicked, popup, &PairingPopup::exec);
-
-  mainLayout->addWidget(finishRegistration);
-
-  // build stacked layout
-  QVBoxLayout *outer_layout = new QVBoxLayout(this);
-  outer_layout->setContentsMargins(0, 0, 0, 0);
-  outer_layout->addWidget(mainLayout);
-
-  QWidget *content = new QWidget;
-  QVBoxLayout *content_layout = new QVBoxLayout(content);
-  content_layout->setContentsMargins(0, 0, 0, 0);
-  content_layout->setSpacing(30);
-
-  WiFiPromptWidget *wifi_prompt = new WiFiPromptWidget;
-  QObject::connect(wifi_prompt, &WiFiPromptWidget::openSettings, this, &SetupWidget::openSettings);
-  content_layout->addWidget(wifi_prompt);
-  content_layout->addStretch();
-
-  mainLayout->addWidget(content);
-
-  mainLayout->setCurrentIndex(1);
-
-  setStyleSheet(R"(
-    #primeWidget {
-      border-radius: 14px;
-      background-color: #0D111B;
-      border: 1px solid rgba(122, 174, 206, 72);
-    }
-  )");
-
-  // Retain size while hidden
-  QSizePolicy sp_retain = sizePolicy();
-  sp_retain.setRetainSizeWhenHidden(true);
-  setSizePolicy(sp_retain);
-
-  QObject::connect(uiState()->prime_state, &PrimeState::changed, [this](PrimeState::Type type) {
-    if (type == PrimeState::PRIME_TYPE_UNPAIRED) {
-      mainLayout->setCurrentIndex(0);  // Display "Pair your device" widget
-    } else {
-      popup->reject();
-      mainLayout->setCurrentIndex(1);  // Display Wi-Fi prompt widget
-    }
-  });
 }

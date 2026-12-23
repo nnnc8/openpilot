@@ -63,7 +63,12 @@ def _sources(trip: dict[str, Any], camera: str, start: float, end: float) -> tup
     raise FileNotFoundError(camera)
   if any(b["t"] - a["t"] != fleet.SEGMENT_SEC for a, b in zip(segments, segments[1:], strict=False)):
     raise FileNotFoundError("part of this has been deleted")
-  return [os.path.join(fleet.get_log_root(), s["id"], fleet.CAMERA_FILES[camera]) for s in segments], segments[0]["t"]
+  return [os.path.join(fleet.find_segment(s["id"]), fleet.CAMERA_FILES[camera]) for s in segments], segments[0]["t"]
+
+
+def _is_end(trip: dict[str, Any], end: float) -> bool:
+  """When the device lost power, some files are a little longer than others. The last second can be the most important one."""
+  return bool(end >= trip["duration"])
 
 
 def get_clip(trip: dict[str, Any], camera: str, start: float, end: float) -> tuple[str, str]:
@@ -71,9 +76,10 @@ def get_clip(trip: dict[str, Any], camera: str, start: float, end: float) -> tup
   paths, first = _sources(trip, camera, start, end)
   # rather a second too much than the start missing
   seek = max(0., start - first - KEYFRAME_SEC)
+  length = [] if _is_end(trip, end) else ["-t", f"{end - first - seek:.3f}"]
   path = os.path.join(fleet.get_cache_root(), "clips", f"{trip['id']}-{camera}-{round(start * 10)}-{round(end * 10)}.mp4")
-  fleet.render_cached(path, paths, lambda output: [
-    *FFMPEG, *fleet.video_input(paths), "-ss", f"{seek:.3f}", "-t", f"{end - first - seek:.3f}", *_copy_args(paths), *MP4, output])
+  path = fleet.render_cached(path, paths, lambda output: [
+    *FFMPEG, *fleet.video_input(paths), "-ss", f"{seek:.3f}", *length, *_copy_args(paths), *MP4, output])
   return path, f"{library.file_stem(trip, start, end)}_{fleet.CAMERA_LABELS[camera]}.mp4"
 
 
@@ -105,7 +111,8 @@ def build_merge_command(trip: dict[str, Any], cameras: list[str], start: float, 
     paths, first = _sources(trip, camera, start, end)
     width, height = (1280, 800) if n == 0 else (1280 // (len(cameras) - 1), 400)
     command += fleet.video_input(paths)
-    filters.append(f"[{n}:v]trim={start - first:.3f}:{end - first:.3f},setpts=PTS-STARTPTS,"
+    until = "" if _is_end(trip, end) else f":end={end - first:.3f}"
+    filters.append(f"[{n}:v]trim=start={start - first:.3f}{until},setpts=PTS-STARTPTS,"
                    + f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1[v{n}]")
     layout.append("0_0" if n == 0 else f"{(n - 1) * width}_800")
   inputs = "".join(f"[v{n}]" for n in range(len(layout)))
@@ -116,9 +123,10 @@ def build_merge_command(trip: dict[str, Any], cameras: list[str], start: float, 
 
 
 class MergeQueue:
-  """Merging encodes video, so it waits until the car is off.
+  """Merging encodes video, so it waits until the car is in park or off.
 
-  That can take longer than the car stays off, so every segment is a part of its own, and it continues with the next one."""
+  That can take longer than the car stays there, and the device can lose power when it's turned off. So every segment is a part of
+  its own, and it continues with the next one."""
   KEEP = 20
 
   def __init__(self, may_encode: Callable[[], bool]):
@@ -128,16 +136,14 @@ class MergeQueue:
     try:
       with open(self.path, encoding="utf-8") as f:
         self.jobs: list[dict[str, Any]] = json.load(f)
-    except (OSError, json.JSONDecodeError):
+    except (FileNotFoundError, ValueError):
       self.jobs = []
     for job in self.jobs:
       if job["status"] == "working":
         job["status"] = "queued"
 
   def _save(self) -> None:
-    with open(self.path + ".part", "w", encoding="utf-8") as f:
-      json.dump(self.jobs, f, ensure_ascii=False)
-    os.replace(self.path + ".part", self.path)
+    fleet.write_json(self.path, self.jobs)
 
   def output_path(self, job_id: str) -> str:
     return os.path.join(fleet.get_cache_root(), "merged", f"{job_id}.mp4")
@@ -163,6 +169,11 @@ class MergeQueue:
       self._save()
       return job
 
+  def forget(self, route_id: str) -> None:
+    with self.lock:
+      self.jobs = [job for job in self.jobs if job["route"] != route_id]
+      self._save()
+
   def _update(self, job: dict[str, Any], **changes) -> None:
     with self.lock:
       job.update(changes)
@@ -178,10 +189,10 @@ class MergeQueue:
       part_start, part_end = max(start, segment["t"]), min(end, segment["t"] + fleet.SEGMENT_SEC)
       if part_end - part_start < 0.1:  # less than two frames
         continue
-      fleet.render_cached(part, [], partial(build_merge_command, trip, cameras, part_start, part_end))
+      fleet.render_cached(part, [], partial(build_merge_command, trip, cameras, part_start, part_end), keep=True)
       parts.append(part)
       self._update(job, progress=round((n + 1) / len(segments), 3))
-    fleet.render_cached(self.output_path(job["id"]), [], lambda output: [*FFMPEG, *fleet.video_input(parts), "-c", "copy", *MP4, output])
+    fleet.render_cached(self.output_path(job["id"]), [], lambda output: [*FFMPEG, *fleet.video_input(parts), "-c", "copy", *MP4, output], keep=True)
 
   def _parts_directory(self, job: dict[str, Any]) -> str:
     return os.path.join(fleet.get_cache_root(), "merging", job["id"])
@@ -206,7 +217,7 @@ class MergeQueue:
       self._update(job, status="done")
       self._prune()
     except Exception:
-      if not self.may_encode():  # the car was started
+      if not self.may_encode():  # the car started driving
         self._update(job, status="queued")
         return True
       cloudlog.exception("fleetmanager: failed to merge")

@@ -3,6 +3,7 @@
 #include <optional>
 #include <vector>
 
+#include <QAbstractButton>
 #include <QDateTime>
 #include <QFileSystemWatcher>
 #include <QPainter>
@@ -25,6 +26,8 @@ QString uiFontFamily();
 void swagLogMessageHandler(QtMsgType type, const QMessageLogContext &context, const QString &msg);
 void initApp(int argc, char *argv[], bool disable_hidpi = true);
 QWidget* topWidget(QWidget* widget);
+// Icon followed by a gap, since Qt style sheets cannot set the space between a button's icon and its text
+void setButtonIcon(QAbstractButton *button, const QString &fileName, int size, int gap = 20);
 QPixmap loadPixmap(const QString &fileName, const QSize &size = {}, Qt::AspectRatioMode aspectRatioMode = Qt::KeepAspectRatio);
 QPixmap bootstrapPixmap(const QString &id);
 QPixmap recolorBluePixels(const QPixmap &source, const QColor &target);

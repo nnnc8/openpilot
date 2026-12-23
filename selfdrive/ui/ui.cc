@@ -59,6 +59,10 @@ static void update_state(UIState *s) {
     }
   }
   if (sm.updated("carState")) {
+    auto car_state = sm["carState"].getCarState();
+    // at full brightness the dimmed cluster matches about half of the screen's brightness
+    const bool dimmed = scene.meter_brightness && car_state.getCanValid() && car_state.getMeterDimmed();
+    scene.meter_dimmed_brightness = dimmed ? 10 + car_state.getMeterBrightness() * 2 / 5 : -1;
     if (scene.experimental_mode_via_wheel) {
       scene.steering_wheel_car = sm["carState"].getCarState().getSteeringWheelCar();
     }
@@ -91,6 +95,7 @@ void ui_update_params(UIState *s) {
   s->scene.is_metric = params.getBool("IsMetric");
   s->scene.lite = getenv("LITE");
   UIScene &scene = s->scene;
+  scene.meter_brightness = params.getBool("MeterBrightness");
   scene.onroadScreenOff = params.getBool("OnroadScreenOff");
   scene.driving_personalities_ui_wheel = params.getBool("DrivingPersonalitiesUIWheel");
   scene.tim_signals = params.getBool("TimSignals");
@@ -229,6 +234,14 @@ void Device::updateBrightness(const UIState &s) {
 
     // Scale back to 10% to 100%
     clipped_brightness = std::clamp(100.0f * clipped_brightness, 10.0f, 100.0f);
+  }
+
+  // The camera takes a while to adapt in a tunnel, the instrument cluster dims with the headlights right away
+  if (s.scene.started && s.scene.meter_dimmed_brightness >= 0) {
+    clipped_brightness = std::min<float>(clipped_brightness, s.scene.meter_dimmed_brightness);
+    if (brightness_filter.x() > s.scene.meter_dimmed_brightness) {
+      brightness_filter.reset(s.scene.meter_dimmed_brightness);
+    }
   }
 
   int brightness = brightness_filter.update(clipped_brightness);

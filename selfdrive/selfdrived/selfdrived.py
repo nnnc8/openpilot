@@ -17,10 +17,13 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.common.gps import get_gps_location_service
 
 from openpilot.selfdrive.car.car_specific import CarSpecificEvents
+from openpilot.selfdrive.controls.lib.blinker_pause import BlinkerPause
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.events import Events, ET
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
+from openpilot.selfdrive.selfdrived.lead_departure import LeadDeparture
 from openpilot.selfdrive.selfdrived.state import StateMachine
+from openpilot.selfdrive.selfdrived.steering_pause import SteeringPause
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
 
 from openpilot.system.hardware import HARDWARE
@@ -129,6 +132,9 @@ class SelfdriveD(CruiseHelper):
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
     self.nn_alert_shown = False
+    self.lead_departure = LeadDeparture(self.params)
+    self.blinker_pause = BlinkerPause(self.params)
+    self.steering_pause = SteeringPause(self.params)
 
     # some comma three with NVMe experience NVMe dropouts mid-drive that
     # cause loggerd to crash on write, so ignore it only on that platform
@@ -214,6 +220,22 @@ class SelfdriveD(CruiseHelper):
         (CS.brakePressed and (not self.CS_prev.brakePressed or not CS.standstill)) or \
         (CS.regenBraking and (not self.CS_prev.regenBraking or not CS.standstill)):
         self.events.add(EventName.pedalPressed)
+
+    # Tell the driver that the car ahead has driven off
+    long_engaged = self.enabled and self.CP.openpilotLongitudinalControl
+    if self.lead_departure.update(CS, self.sm['radarState'].leadOne, self.sm.all_checks(['radarState']), long_engaged):
+      self.events.add(EventName.leadDeparture)
+
+    # controlsd releases the steering for as long as steeringPaused is present
+    if self.steering_pause.update(CS):
+      self.events.add(EventName.steeringPausedByButton if self.steering_pause.paused else EventName.steeringResumedByButton)
+    if self.steering_pause.paused:
+      self.events.add(EventName.steeringPaused)
+
+    # controlsd pauses the steering with the same logic. Only say so if it would be steering otherwise
+    steering_available = self.active or (self.alka and CS.cruiseState.available and CS.gearShifter != car.CarState.GearShifter.reverse)
+    if self.blinker_pause.update(CS) and steering_available and not CS.standstill and not self.steering_pause.paused:
+      self.events.add(EventName.blinkerSteeringPaused)
 
     # Create events for temperature, disk space, and memory
     if self.sm['deviceState'].thermalStatus >= ThermalStatus.red:

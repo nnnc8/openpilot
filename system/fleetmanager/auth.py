@@ -4,6 +4,7 @@ import secrets
 import threading
 import time
 from collections import deque
+from functools import cache
 
 from openpilot.common.params import Params
 
@@ -24,10 +25,21 @@ def get_password() -> str:
   return password
 
 
-def get_session_key() -> bytes:
-  """Derived from the password, so that sessions survive a restart and end when the password changes."""
-  # the session cookie is signed with this, so it has to be slow to try all passwords against one
-  return hashlib.pbkdf2_hmac("sha256", get_password().encode(), b"fleetmanager session", 300_000)
+def get_token() -> str:
+  """What the browser keeps after a login. It stays the same until the password changes.
+
+  It has no time in it, because the clock of the device is wrong after every start, until it has a connection or a GPS position."""
+  return _derive_token(get_password())
+
+
+@cache
+def _derive_token(password: str) -> str:
+  # slow, so that somebody with a token can't find the password by trying all of them
+  return hashlib.pbkdf2_hmac("sha256", password.encode(), b"fleetmanager session", 300_000).hex()
+
+
+def check_token(token: str) -> bool:
+  return secrets.compare_digest(token.encode(), get_token().encode())
 
 
 def is_blocked() -> bool:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import struct
 import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -16,6 +15,7 @@ import cereal.messaging as messaging
 from cereal import log
 from openpilot.common.params import Params
 from openpilot.system.fleetmanager import helpers as fleet
+from openpilot.system.fleetmanager.logs import read_events
 
 MAX_SEC = 30 * 60
 COMPRESSION_LEVEL = 10  # like loggerd
@@ -28,7 +28,7 @@ class Export:
   services: set[str]
 
   def get_log_path(self, segment_id: str) -> str:
-    return os.path.join(fleet.get_log_root(), segment_id, self.log_name)
+    return os.path.join(fleet.find_segment(segment_id), self.log_name)
 
 
 # only the full log has all of the CAN messages
@@ -67,34 +67,8 @@ class _Output:
     return data
 
 
-def _read_events(path: str) -> Iterator[bytes]:
-  """One at a time, because a whole log needs a lot of memory. Ends at the last complete event: the log can still be
-  growing, or it was cut off when the device lost power."""
-  with open(path, "rb") as f, zstd.ZstdDecompressor().stream_reader(f) as reader:
-    try:
-      # https://capnproto.org/encoding.html#serialization-over-a-stream
-      while len(header := reader.read(8)) == 8:
-        count = int.from_bytes(header[:4], "little") + 1
-        header += reader.read(count // 2 * 8)
-        if len(header) < 4 + 4 * count:
-          return
-        size = 8 * sum(struct.unpack_from(f"<{count}I", header, 4))
-        body = reader.read(size)
-        if len(body) < size:
-          return
-        yield header + body
-    except zstd.ZstdError:
-      return
-
-
-def _select(event: bytes, services: set[str]) -> bytes:
+def _reduce(which: str, event: bytes) -> bytes:
   with log.Event.from_bytes(event) as msg:
-    which = msg.which()
-    if which not in services:
-      return b""
-    if which not in FIELDS:
-      return event
-
     old = getattr(msg, which)
     selected = messaging.new_message(which, valid=msg.valid, logMonoTime=msg.logMonoTime)
     new = getattr(selected, which)
@@ -125,8 +99,9 @@ def pack(segments: list[dict[str, Any]], export: Export, allowed: Callable[[], b
     for segment in segments:
       with archive.open(f"{segment['id']}/{export.log_name}", "w") as entry, \
            zstd.ZstdCompressor(level=COMPRESSION_LEVEL).stream_writer(entry, closefd=False) as writer:
-        for i, event in enumerate(_read_events(export.get_log_path(segment["id"]))):
-          writer.write(_select(event, export.services))
+        for i, (which, event) in enumerate(read_events(export.get_log_path(segment["id"]))):
+          if which in export.services:
+            writer.write(_reduce(which, event) if which in FIELDS else event)
           if i % CHECK_INTERVAL == 0:
             if not allowed():
               # this closes the connection, otherwise the browser takes a part of the file for a finished download

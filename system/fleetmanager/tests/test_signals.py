@@ -8,6 +8,7 @@ import zstandard as zstd
 from cereal import log
 from openpilot.common.params import Params
 from openpilot.system.fleetmanager import signals
+from openpilot.system.fleetmanager.logs import read_events
 from openpilot.system.fleetmanager.tests.conftest import ROUTE, write_log
 from openpilot.tools.lib.logreader import LogReader
 
@@ -99,12 +100,12 @@ def test_incomplete_log(add_log, log_root, part):
   path = log_root / segment_id / "rlog.zst"
   data = path.read_bytes()
   path.write_bytes(data[:int(part * len(data))])
-  found = list(signals._read_events(signals.CAN.get_log_path(segment_id)))
-  assert found == events[:len(found)]
+  found = list(read_events(signals.CAN.get_log_path(segment_id)))
+  assert [event for _, event in found] == events[:len(found)]
   assert (len(found) > 0) == (part >= 0.9)
   with make_pack(segment_id) as pack:
     messages = list(LogReader.from_bytes(pack.read(f"{segment_id}/rlog.zst")))
-  assert len(messages) == sum(which(event) in signals.CAN.services for event in found)
+  assert len(messages) == sum(which in signals.CAN.services for which, _ in found)
 
 
 def test_broken_log(add_log, log_root):

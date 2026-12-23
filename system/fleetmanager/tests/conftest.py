@@ -5,8 +5,9 @@ import pytest
 import zstandard as zstd
 
 import cereal.messaging as messaging
+from openpilot.common.params import Params
 from openpilot.system.fleetmanager import helpers as fleet
-from openpilot.system.fleetmanager import library
+from openpilot.system.fleetmanager import indexer, library
 
 ROUTE = "0000012a--c20ba54385"
 START = 1782000000  # 2026-06-21 08:00:00 in Taiwan
@@ -102,7 +103,15 @@ def log_root(tmp_path, monkeypatch) -> Path:
   monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(root))
   monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(tmp_path / "cache"))
   monkeypatch.setattr(library, "_index_cache", {})
+  monkeypatch.setattr(indexer, "SETTLE_TIME", 0)
   return root
+
+
+def index_all() -> int:
+  count = 0
+  while indexer.index_next():
+    count += 1
+  return count
 
 
 @pytest.fixture
@@ -112,10 +121,11 @@ def add_segment(log_root):
     directory.mkdir()
     for camera in cameras:
       (directory / fleet.CAMERA_FILES[camera]).write_bytes(b"video")
+    write_qlog(directory / "qlog.zst", START + num * 60, **qlog)
     if recording:
       (directory / "rlog.lock").touch()
-    else:
-      write_qlog(directory / "qlog.zst", START + num * 60, **qlog)
+      Params().put("CurrentRoute", route)
+      Params().put_bool("IsOnroad", True)
     return directory
   return add
 

@@ -831,6 +831,50 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <source>MAX</source>
         <translation>最高</translation>
     </message>
+    <message>
+        <source>Standby</source>
+        <translation>未啟用</translation>
+    </message>
+    <message>
+        <source>You drive</source>
+        <translation>駕駛操作中</translation>
+    </message>
+    <message>
+        <source>Curve</source>
+        <translation>彎道減速中</translation>
+    </message>
+    <message>
+        <source>Experimental</source>
+        <translation>實驗模式</translation>
+    </message>
+    <message>
+        <source>Full assist</source>
+        <translation>全輔助</translation>
+    </message>
+    <message>
+        <source>Steering only</source>
+        <translation>只輔助轉向</translation>
+    </message>
+    <message>
+        <source>Set speed</source>
+        <translation>設定車速</translation>
+    </message>
+    <message>
+        <source>Following</source>
+        <translation>跟車距離</translation>
+    </message>
+    <message>
+        <source>Aggressive</source>
+        <translation>積極</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>標準</translation>
+    </message>
+    <message>
+        <source>Relaxed</source>
+        <translation>輕鬆</translation>
+    </message>
 </context>
 <context>
     <name>InputDialog</name>

@@ -591,6 +591,172 @@ Steering lag calibration is complete.</source>
         <source>Install</source>
         <translation>安裝</translation>
     </message>
+    <message>
+        <source>Driving Model</source>
+        <translation>駕駛模型</translation>
+    </message>
+    <message>
+        <source>SELECT</source>
+        <translation>選擇</translation>
+    </message>
+    <message>
+        <source>Loading...</source>
+        <translation>載入中...</translation>
+    </message>
+    <message>
+        <source>Syncing...</source>
+        <translation>更新清單中...</translation>
+    </message>
+    <message>
+        <source>Disengage and go offroad before installing a driving model.</source>
+        <translation>行駛中不能安裝駕駛模型。請把車切到 ACC，回到首頁畫面後再安裝。</translation>
+    </message>
+    <message>
+        <source>Model selector is unavailable.</source>
+        <translation>找不到模型選擇程式。</translation>
+    </message>
+    <message>
+        <source>Preparing...</source>
+        <translation>準備中...</translation>
+    </message>
+    <message>
+        <source>Downloading %1%</source>
+        <translation>下載中 %1%</translation>
+    </message>
+    <message>
+        <source>Downloading %1...</source>
+        <translation>下載 %1 中...</translation>
+    </message>
+    <message>
+        <source>Retrying...</source>
+        <translation>連線中斷，重試中...</translation>
+    </message>
+    <message>
+        <source>Verified %1</source>
+        <translation>%1 檢查完成</translation>
+    </message>
+    <message>
+        <source>Validating model...</source>
+        <translation>檢查模型中...</translation>
+    </message>
+    <message>
+        <source>Validated %1</source>
+        <translation>模型檢查完成 %1</translation>
+    </message>
+    <message>
+        <source>Compiling %1...</source>
+        <translation>編譯 %1 中，需要幾分鐘...</translation>
+    </message>
+    <message>
+        <source>Compiled %1</source>
+        <translation>%1 編譯完成</translation>
+    </message>
+    <message>
+        <source>Activating model...</source>
+        <translation>啟用模型中...</translation>
+    </message>
+    <message>
+        <source>Using cached model...</source>
+        <translation>使用已下載的模型...</translation>
+    </message>
+    <message>
+        <source>One frame takes %1 ms on this device, the limit is %2 ms.</source>
+        <translation>這台裝置處理一個畫面需要 %1 毫秒，上限是 %2 毫秒。</translation>
+    </message>
+    <message>
+        <source>Too slow, don&apos;t drive with this model.</source>
+        <translation>速度太慢，請不要用這個模型上路。</translation>
+    </message>
+    <message>
+        <source>The download failed. Check the internet connection and try again.</source>
+        <translation>模型下載失敗，請確認網路連線後再試一次。</translation>
+    </message>
+    <message>
+        <source>There is not enough free storage.</source>
+        <translation>儲存空間不足。</translation>
+    </message>
+    <message>
+        <source>The device ran out of memory while preparing the model. Restart it and try again.</source>
+        <translation>準備模型時記憶體不足，請重新啟動裝置後再試一次。</translation>
+    </message>
+    <message>
+        <source>This model doesn&apos;t work with this version of openpilot.</source>
+        <translation>這個模型和目前的 openpilot 版本不相容。</translation>
+    </message>
+    <message>
+        <source>The model could not be compiled for this device.</source>
+        <translation>這個模型無法在這台裝置上編譯。</translation>
+    </message>
+    <message>
+        <source>Another model is still being installed.</source>
+        <translation>另一個模型還在安裝中，請稍候再試。</translation>
+    </message>
+    <message>
+        <source>Something unexpected went wrong.</source>
+        <translation>發生未預期的錯誤。</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>無法使用</translation>
+    </message>
+    <message>
+        <source>Unable to sync model list. Log: %1</source>
+        <translation>無法更新模型清單，請確認網路連線。紀錄檔：%1</translation>
+    </message>
+    <message>
+        <source>Model list response was invalid. Log: %1</source>
+        <translation>模型清單的內容有誤。紀錄檔：%1</translation>
+    </message>
+    <message>
+        <source>No models</source>
+        <translation>沒有模型</translation>
+    </message>
+    <message>
+        <source>No installable driving models were found.</source>
+        <translation>找不到可以安裝的駕駛模型。</translation>
+    </message>
+    <message>
+        <source>Source: %1
+Manifest: %2</source>
+        <translation>來源：%1
+清單日期：%2</translation>
+    </message>
+    <message>
+        <source>
+Last sync error: %1</source>
+        <translation>
+上次更新清單的錯誤：%1</translation>
+    </message>
+    <message>
+        <source>Installed %1</source>
+        <translation>已安裝 %1</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失敗</translation>
+    </message>
+    <message>
+        <source>%1 could not be installed</source>
+        <translation>%1 安裝失敗</translation>
+    </message>
+    <message>
+        <source>The model that you were using is still selected.</source>
+        <translation>目前仍使用原本的模型。</translation>
+    </message>
+    <message>
+        <source>Unable to start model selector: %1</source>
+        <translation>無法啟動模型選擇程式：%1</translation>
+    </message>
+    <message>
+        <source>Download, verify, compile, and install a signed driving model from happymaj11r. Install only while offroad.</source>
+        <translation>從 happymaj11r 下載、檢查、編譯並安裝有簽章的駕駛模型。只能在沒有行駛時安裝。</translation>
+    </message>
+    <message>
+        <source>Source: happymaj11r/openpilot-models
+Manifest and cache status are checked offroad.</source>
+        <translation>來源：happymaj11r/openpilot-models
+只在沒有行駛時更新清單。</translation>
+    </message>
 </context>
 <context>
     <name>ExperimentalModeButton</name>

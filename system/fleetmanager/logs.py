@@ -3,15 +3,24 @@ from __future__ import annotations
 
 import struct
 from collections.abc import Iterator
+from typing import NamedTuple
 
 import capnp
 import zstandard as zstd
 
 from cereal import log
 
+FRAME_NS = 50_000_000  # the cameras run at 20 Hz
 
-def read_events(path: str) -> Iterator[tuple[str, bytes]]:
-  """The type and the data of every event. One at a time, because a whole log needs a lot of memory.
+
+class LogEvent(NamedTuple):
+  which: str
+  time: int  # logMonoTime
+  data: bytes
+
+
+def read_events(path: str) -> Iterator[LogEvent]:
+  """One at a time, because a whole log needs a lot of memory.
 
   Ends at the last complete event: the log can still be growing, and it's cut off when the device loses power."""
   with open(path, "rb") as f, zstd.ZstdDecompressor().stream_reader(f) as reader:
@@ -26,12 +35,22 @@ def read_events(path: str) -> Iterator[tuple[str, bytes]]:
         body = reader.read(size)
         if len(body) < size:
           return
-        event = header + body
+        data = header + body
         try:
-          with log.Event.from_bytes(event) as msg:
-            which = msg.which()
+          with log.Event.from_bytes(data) as msg:
+            event = LogEvent(msg.which(), msg.logMonoTime, data)
         except capnp.KjException:  # only another version of openpilot knows this type
           continue
-        yield which, event
+        yield event
     except zstd.ZstdError:
       return
+
+
+def get_first_frame_time(frame) -> int | None:
+  """When the video of a segment starts, from the roadEncodeIdx of any of its frames.
+
+  At the start of a trip, the cameras are a few seconds later than the log."""
+  if frame.timestampEof == 0:
+    return None
+  start: int = frame.timestampEof - frame.segmentId * FRAME_NS
+  return start

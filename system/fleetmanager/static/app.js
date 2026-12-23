@@ -12,8 +12,6 @@ const CAMERAS = [
   {id: "ecamera", label: "廣角", megabytes: 75},
   {id: "dcamera", label: "車內", megabytes: 75},
 ];
-const EVENTS = {hard_brake: "重煞車", takeover: "接管", mark: "手動標記"};
-const WEEKDAYS = "日一二三四五六";
 
 const video = $("video");
 
@@ -43,44 +41,10 @@ const phone = matchMedia("(max-width: 860px)");
 
 // ---- helpers ----
 
-const pad = (n) => String(n).padStart(2, "0");
-
-// always in Taiwan time, like the file names, whatever the phone is set to
-function taiwan(seconds) {
-  const d = new Date((seconds + 8 * 3600) * 1000);
-  return {
-    year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), weekday: WEEKDAYS[d.getUTCDay()],
-    time: `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`, seconds: pad(d.getUTCSeconds()), dayNumber: Math.floor(seconds / 86400 + 1 / 3),
-  };
-}
-
-function dayName(seconds) {
-  if (seconds === null) return "日期不明";
-  const d = taiwan(seconds);
-  const ago = taiwan(Date.now() / 1000).dayNumber - d.dayNumber;
-  const prefix = ago === 0 ? "今天　" : ago === 1 ? "昨天　" : "";
-  const year = d.year === taiwan(Date.now() / 1000).year ? "" : `${d.year}/`;
-  return `${prefix}${year}${d.month}/${d.day} 週${d.weekday}`;
-}
-
-// the start of a trip isn't known when the device had no connection and no GPS position
-const timeAt = (t, offset) => t.start === null ? null : t.start + offset;
-
-function clockAt(t, offset) {
-  if (t.start === null) return `${pad(Math.floor(offset / 60))}:${pad(Math.floor(offset % 60))}`;
-  const d = taiwan(t.start + offset);
-  return `${d.time}:${d.seconds}`;
-}
-
-function gigabytes(bytes) {
-  return bytes < 1e9 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB`;
-}
-
 function hours(value) {
   return value < 1 ? `${Math.max(1, Math.round(value * 60))} 分鐘` : `${value.toFixed(value < 10 ? 1 : 0)} 小時`;
 }
 
-const townName = (place) => place ? place.town : "";
 const isRecording = (t) => t.segments.at(-1).recording;
 
 function tripTitle(t) {
@@ -713,6 +677,9 @@ $("download").addEventListener("click", () => {
 $("full").addEventListener("click", () => {
   setMessage("開始下載。離開 P 檔會中斷。");
   startDownload(`/api/trips/${trip.id}/full/${camera}`);
+});
+$("report").addEventListener("click", () => {
+  location.href = `/report?${new URLSearchParams({trip: trip.id, t: Math.round(position)})}`;
 });
 $("evidence").addEventListener("click", () => startDownload(`/api/trips/${trip.id}/evidence.zip`));
 

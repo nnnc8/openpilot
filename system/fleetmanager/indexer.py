@@ -11,7 +11,7 @@ from cereal import log
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.system.fleetmanager import helpers as fleet
-from openpilot.system.fleetmanager.logs import read_events
+from openpilot.system.fleetmanager.logs import get_first_frame_time, read_events
 from openpilot.system.fleetmanager.places import find_town
 from openpilot.system.fleetmanager.vehicle import DRIVE, get_vehicle_state
 from openpilot.system.loggerd.deleter import PRESERVE_ATTR_NAME, PRESERVE_ATTR_VALUE
@@ -22,7 +22,6 @@ HARD_BRAKE_MIN_TIME = 0.4   # s
 TAKEOVER_MIN_SPEED = 3.     # m/s
 TAKEOVER_ACCEL = -2.        # m/s^2, most of the time it's just an ordinary stop
 TAKEOVER_TIME = 3.          # s
-FRAME_NS = 50_000_000       # the cameras run at 20 Hz
 MAX_POSITION_ERROR = 50.    # m
 STOPPED_SPEED = 0.5         # m/s
 SCAN_INTERVAL = 10.
@@ -33,12 +32,9 @@ SERVICES = {"carState", "selfdriveState", "userBookmark", "gpsLocation", "gpsLoc
 
 
 def get_video_start(messages) -> int:
-  """At the start of a trip, the cameras are a few seconds later than the log."""
-  first_frame = next((msg.roadEncodeIdx for msg in messages if msg.which() == "roadEncodeIdx"), None)
   start: int = messages[0].logMonoTime
-  if first_frame is not None and first_frame.timestampEof > 0:
-    start = first_frame.timestampEof - first_frame.segmentId * FRAME_NS
-  return start
+  first_frame = next((msg.roadEncodeIdx for msg in messages if msg.which() == "roadEncodeIdx"), None)
+  return start if first_frame is None else get_first_frame_time(first_frame) or start
 
 
 def get_track(messages) -> list[tuple[float, float, float]]:
@@ -148,7 +144,7 @@ def index_messages(messages) -> dict:
 
 
 def read_messages(path: str) -> list:
-  data = b"".join(event for which, event in read_events(path) if which in SERVICES)
+  data = b"".join(event.data for event in read_events(path) if event.which in SERVICES)
   return sorted(log.Event.read_multiple_bytes(data), key=lambda msg: msg.logMonoTime)
 
 

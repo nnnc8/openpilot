@@ -28,9 +28,11 @@ X264 = ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p"]
 MP4 = ["-movflags", "+faststart", "-f", "mp4"]
 
 
-def _copy_args(paths: list[str]) -> list[str]:
+def _copy_args(paths: list[str], sound: bool = True) -> list[str]:
+  if paths[0].endswith(".hevc"):
+    return ["-c", "copy", "-tag:v", "hvc1"]
   # the low quality video can have sound, which mp4 stores in another way
-  return ["-c", "copy", *(["-tag:v", "hvc1"] if paths[0].endswith(".hevc") else ["-bsf:a", "aac_adtstoasc"])]
+  return ["-c", "copy", *(["-bsf:a", "aac_adtstoasc"] if sound else ["-an"])]
 
 
 def get_playable(segment_id: str, camera: str, version: str = "") -> str:
@@ -88,15 +90,16 @@ def _is_end(trip: dict[str, Any], end: float) -> bool:
   return bool(end >= trip["duration"])
 
 
-def get_clip(trip: dict[str, Any], camera: str, start: float, end: float) -> tuple[str, str]:
+def get_clip(trip: dict[str, Any], camera: str, start: float, end: float, sound: bool = True) -> tuple[str, str]:
   """Original quality, without encoding. Returns the path and a name for the download."""
   paths, first = _sources(trip, camera, start, end)
   # rather a second too much than the start missing
   seek = max(0., start - first - KEYFRAME_SEC)
   length = [] if _is_end(trip, end) else ["-t", f"{end - first - seek:.3f}"]
-  path = os.path.join(fleet.get_cache_root(), "clips", f"{trip['id']}-{camera}-{round(start * 10)}-{round(end * 10)}.mp4")
+  directory = "clips" if sound else "silent"
+  path = os.path.join(fleet.get_cache_root(), directory, f"{trip['id']}-{camera}-{round(start * 10)}-{round(end * 10)}.mp4")
   path = fleet.render_cached(path, paths, lambda output: [
-    *FFMPEG, *fleet.video_input(paths), "-ss", f"{seek:.3f}", *length, *_copy_args(paths), *MP4, output])
+    *FFMPEG, *fleet.video_input(paths), "-ss", f"{seek:.3f}", *length, *_copy_args(paths, sound), *MP4, output])
   return path, f"{library.file_stem(trip, start, end)}_{fleet.CAMERA_LABELS[camera]}.mp4"
 
 

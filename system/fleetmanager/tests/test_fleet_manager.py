@@ -284,6 +284,28 @@ def test_logs(user, vehicle, add_segment, path, log_name):
     assert json.loads(pack.read("info.json"))["segments"] == [{"id": f"{ROUTE}--1", "recording": False}, {"id": f"{ROUTE}--2", "recording": True}]
 
 
+def test_report(user, vehicle, add_segment):
+  path = f"/api/trips/{ROUTE}/report"
+  write_log(add_segment(0) / "rlog.zst", seconds=1)
+  add_segment(1)
+  index_all()
+  for state, status in ((OFF, 200), (PARK, 200), (DRIVE, 423)):
+    vehicle(state)
+    for name in (path, f"{path}.zip"):
+      assert user.get(f"{name}?t=30&before=60").status_code == status
+  vehicle(PARK)
+  assert user.get(f"{path}?t=30&before=60").json["bytes"]["log"] > 0
+  response = user.get(f"{path}.zip?t=30&before=60&video=1&note=%E7%85%9E%E8%BB%8A")
+  assert "2026-06-21_0800_%E5%9B%9E%E5%A0%B1.zip" in response.headers["Content-Disposition"]
+  with zipfile.ZipFile(io.BytesIO(response.data)) as pack:
+    info = json.loads(pack.read("info.json"))
+  assert info["note"] == "煞車" and not info["video"]  # the one in the test can't be read
+  for values in ("t=30", "t=x&before=60", "t=nan&before=60", "t=-1&before=60", "t=30&before=100000"):
+    assert user.get(f"{path}?{values}").status_code == 400, values
+  assert user.get(f"{path}?t=500&before=60").status_code == 404
+  assert user.get("/report").status_code == 200
+
+
 def test_driving_stops_everything(vehicle, monkeypatch):
   stopped = []
   monkeypatch.setattr(fleet, "stop_ffmpeg", lambda: stopped.append(state))

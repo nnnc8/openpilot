@@ -13,7 +13,7 @@ from werkzeug.serving import make_server
 
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.fleetmanager import auth, doors, library, mdns, media, settings_backup, signals, storage
+from openpilot.system.fleetmanager import auth, doors, library, mdns, media, reports, settings_backup, signals, storage
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
@@ -120,9 +120,9 @@ def login():
 def layout_values() -> dict:
   if not is_logged_in():
     return {}
-  pages = [("/", "紀錄"), ("/settings", "設定")]
+  pages = [("/", "紀錄"), ("/report", "回報"), ("/settings", "設定")]
   if doors.is_enabled(Params()):
-    pages.insert(1, ("/doors", "車門"))
+    pages.insert(2, ("/doors", "車門"))
   # the address of the device that this browser can reach
   connection = request.environ.get("werkzeug.socket")
   host = connection.getsockname()[0] if connection else "127.0.0.1"
@@ -365,6 +365,39 @@ def api_signals(route_id):
 @app.route("/api/trips/<route_id>/load.zip")
 def api_load(route_id):
   return send_logs(route_id, signals.LOAD, "裝置負載")
+
+
+def get_report(route_id: str) -> reports.Report:
+  require(OFF, PARK)
+  try:
+    moment, before = float(request.args["t"]), int(request.args["before"])
+  except (KeyError, ValueError):
+    raise ApiError("時間不正確", 400) from None
+  if not (math.isfinite(moment) and moment >= 0 and before in reports.BEFORE_SEC):
+    raise ApiError("時間不正確", 400)
+  report = reports.Report(get_trip(route_id), moment, before)
+  if not report.logs:
+    raise ApiError("這段時間的紀錄已經刪除", 404)
+  return report
+
+
+@app.route("/report")
+def report_page():
+  return render_template("report.html")
+
+
+@app.route("/api/trips/<route_id>/report")
+def api_report_size(route_id):
+  return jsonify({"bytes": get_report(route_id).estimate_bytes()})
+
+
+@app.route("/api/trips/<route_id>/report.zip")
+def api_report(route_id):
+  report = get_report(route_id)
+  video = report.get_video() if request.args.get("video") == "1" else None
+  chunks = report.pack(request.args.get("note", "")[:reports.MAX_NOTE], video, lambda: vehicle_state() != DRIVE)
+  # without the place, since it's for sharing
+  return stream_download(chunks, "application/zip", f"{library.time_stem(report.trip, report.moment)}_回報.zip")
 
 
 def read_backup() -> tuple[dict, int]:

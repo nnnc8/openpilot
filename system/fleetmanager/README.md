@@ -19,6 +19,15 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 
 `vehicle.py` decides this from the params `IsOnroad` and `InPark`. The UI writes `InPark`, because msgq only has room for 15 readers of `carState`. Everything that is still running gets stopped as soon as it isn't allowed anymore.
 
+## On the home screen of a phone
+
+「加到手機主畫面」 at the bottom of the list explains how to add it. It then opens like an app, without the address bar. This was made for iPhones, and has some limits there:
+
+- An app on the home screen doesn't share the login of Safari, so the address of the icon has a key. It stops working when the password changes.
+- A hotspot can give the device another address every time. `mdns.py` answers for `dsf.local`, so that the icon can use a name instead. `/app` tests whether the phone finds that name, and otherwise the icon remembers the current address.
+- The phone keeps a copy of `/app`, and shows it with some hints when it can't reach the device. It also looks for the device at the other addresses that the hotspot of an iPhone can give out.
+- iOS shows a downloaded file on top of the whole app, without a way back. That's why the app opens downloads from port 8083. It's the same website, but another address opens in a small browser that can be closed. The link has a ticket instead of the login, which is only good for reading.
+
 ## The map
 
 A trip shows the track of the car next to the video. Dragging the point along the track, or tapping the track, goes to the video of that place, and the point follows while the video plays.
@@ -50,7 +59,7 @@ Without a comma power, the device turns off together with the car. Nothing can w
 ## How it works
 
 - `manage_fleetmanager.py` is started by the manager as a daemon, like athenad. A daemon isn't part of `managerState`, so when something goes wrong here, it can't disengage openpilot. It runs everything at the lowest priority, and restarts what crashes.
-- `fleet_manager.py` is the web server, with the page in `templates/index.html`, `static/app.js` and `static/map.js`.
+- `fleet_manager.py` is the web server. The dashcam page is in `templates/index.html`, `static/app.js` and `static/map.js`.
 - `indexer.py` reads the qlog of every new segment once, for the time, the place, the track and the events: hard brakes, takeovers and marks. Segments with a hard brake are saved.
 - `library.py` turns that into trips, and names the downloads: `2026-12-23_0830_重煞車_中山區_前鏡頭.mp4`. The folders on the device keep their own names, because uploading, deleting and saving depend on those.
 - `media.py` makes the videos. Merging does one segment at a time, so it can continue the next time the car is in park.

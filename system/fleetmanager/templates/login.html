@@ -1,13 +1,8 @@
-<!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link href="{{ url_for('static', filename='favicon.ico') }}" rel="icon">
-  <link href="{{ url_for('static', filename='app.css') }}" rel="stylesheet">
-  <title>行車紀錄</title>
-</head>
-<body>
+{% extends "layout.html" %}
+
+{% block title %}登入{% endblock %}
+
+{% block body %}
   <form class="login" method="post" action="/login">
     <h1><i class="logo"></i>行車紀錄</h1>
     <label>密碼
@@ -17,5 +12,4 @@
     <button class="primary">登入</button>
     <p class="muted">在 C3 的設定畫面打開「裝置」頁，按「行車記錄影像」的「QR 碼」，就會看到密碼。掃描那個 QR 碼可以直接登入。</p>
   </form>
-</body>
-</html>
+{% endblock %}

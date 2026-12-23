@@ -56,9 +56,11 @@ def test_vehicle_state():
 
 
 def test_everything_needs_a_login(client):
-  open_rules = {"login", "static"}
+  # these only have what anybody can know
+  open_endpoints = {"login", "api_login", "app_page", "manifest", "ping", "static"}
+  assert fleet_manager.OPEN_ENDPOINTS == open_endpoints
   for rule in fleet_manager.app.url_map.iter_rules():
-    if rule.endpoint in open_rules:
+    if rule.endpoint in open_endpoints:
       continue
     path = rule.build(dict.fromkeys(rule.arguments, "x"))[1]
     response = client.open(path, method="POST" if "POST" in rule.methods else "GET")
@@ -95,8 +97,40 @@ def test_changing_the_password_ends_sessions(user):
   assert user.get("/api/state").status_code == 401
 
 
+def test_app_on_the_home_screen(client):
+  assert client.get("/ping").text == "DSF" and client.get("/ping").headers["Access-Control-Allow-Origin"] == "*"
+  page = client.get(f"/app?key={auth.get_token()}")
+  # the phone keeps it for when it can't reach the device, so it's the same for everybody
+  assert "max-age" in page.headers["Cache-Control"] and "Vary" not in page.headers and "Set-Cookie" not in page.headers
+  assert auth.get_token() not in page.text and auth.get_password() not in page.text
+
+  assert client.get(f"/app.webmanifest?key={auth.get_token()}").get_json()["start_url"] == f"/app?key={auth.get_token()}"
+  assert client.get("/app.webmanifest?key=wrong").get_json()["start_url"] == "/"
+
+  # an old icon keeps trying, which must not lock out the user
+  for _ in range(auth.MAX_FAILURES):
+    assert client.post("/api/login", json={"key": auth.get_password()}).status_code == 403
+  assert client.post("/api/login", data={"key": auth.get_token()}).status_code == 400
+  assert not auth.is_blocked()
+  assert client.get("/api/state").status_code == 401
+  assert client.post("/api/login", json={"key": auth.get_token()}).status_code == 200
+  assert client.get("/api/state").status_code == 200
+
+
+def test_download_ticket(client, vehicle, add_segment):
+  """For the browser on top of the app, which doesn't have the login"""
+  add_segment(0)
+  path = f"/api/trips/{ROUTE}/evidence.zip"
+  assert client.get(f"{path}?ticket=wrong").status_code == 401
+  response = client.get(f"{path}?ticket={auth.get_token()}")
+  assert response.status_code == 200 and "Set-Cookie" not in response.headers
+  assert "ticket" in client.get(f"/download?ticket={auth.get_token()}").text
+  # but not for changing something
+  assert client.post(f"/api/trips/delete?ticket={auth.get_token()}", json={"trips": [ROUTE]}).status_code == 401
+
+
 def test_pages(user):
-  for path in ("/", "/about", "/error_logs"):
+  for path in ("/", "/settings", "/about", "/error_logs"):
     assert user.get(path).status_code == 200, path
   assert user.get("/footage/some-route").location == "/"
 

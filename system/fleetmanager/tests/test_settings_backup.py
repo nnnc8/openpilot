@@ -26,7 +26,7 @@ def test_export_has_nothing_private(user, vehicle):  # noqa: F811
   password = params.get("FleetManagerPassword")
   for key, value in secrets.items():
     params.put(key, value)
-  text = user.get("/api/settings").text
+  text = user.get("/api/settings/backup.json").text
   assert not any(value in text for value in (*secrets.values(), password))
   assert set(json.loads(text)["settings"]) <= {*TOGGLES, *CHOICES}
 
@@ -37,7 +37,7 @@ def test_round_trip(user, vehicle):  # noqa: F811
     params.put_bool(key, True)
   params.put("LongitudinalPersonality", 0)
   params.put("AccelPersonality", 2)
-  exported = user.get("/api/settings").json
+  exported = user.get("/api/settings/backup.json").json
   for key in TOGGLES:
     params.put_bool(key, False)
   params.put("LongitudinalPersonality", 1)
@@ -86,7 +86,7 @@ def test_a_form_can_not_restore(user, vehicle):  # noqa: F811
 def test_vehicle_state(user, vehicle):  # noqa: F811
   for state, export, restore in ((OFF, 200, 200), (PARK, 200, 200), (DRIVE, 423, 423)):
     vehicle(state)
-    assert user.get("/api/settings").status_code == export
+    assert user.get("/api/settings/backup.json").status_code == export
     for path in ("/api/settings/preview", "/api/settings/restore"):
       assert user.post(path, json=backup(SmoothStops=True)).status_code == restore
   assert user.get("/settings").status_code == 200

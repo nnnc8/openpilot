@@ -3,9 +3,6 @@
 {% block title %}錯誤{% endblock %}
 
 {% block main %}
-  <section class="page-section prose-panel">
-    <p class="eyebrow">錯誤</p>
-    <h1>這個請求無法完成。</h1>
-    <pre class="log-panel">{{ error }}</pre>
-  </section>
+  <h1>這個請求無法完成</h1>
+  <pre class="log">{{ error }}</pre>
 {% endblock %}

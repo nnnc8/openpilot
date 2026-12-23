@@ -1,30 +1,24 @@
-<!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>車門鎖</title>
-  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
-</head>
-<body>
-  <div class="page backup">
-    <a class="back" href="/">‹ 回行車紀錄</a>
-    <h1>車門鎖</h1>
+{% extends "layout.html" %}
 
-    <section>
-      <h2 id="status">讀取中</h2>
-      <p id="hint" class="muted"></p>
-      <button id="lock" class="primary" disabled>上鎖</button>
-      <button id="unlock" class="outline" disabled>解鎖</button>
-    </section>
-    <p id="message" role="status"></p>
+{% block title %}車門鎖{% endblock %}
 
-    <section>
-      <h2>上鎖前</h2>
-      <p class="muted">把鑰匙帶在身上，並確認車上沒有小孩。手機離開車子太遠就會斷線，這時按不了解鎖，所以身上要有另一種開門的方法。</p>
-    </section>
-  </div>
+{% block main %}
+  <h1>車門鎖</h1>
+
+  <section>
+    <h2 id="status">讀取中</h2>
+    <p id="hint" class="muted"></p>
+    <button id="lock" class="primary" disabled>上鎖</button>
+    <button id="unlock" class="outline" disabled>解鎖</button>
+  </section>
+  <p id="message" role="status"></p>
+
+  <section>
+    <h2>上鎖前</h2>
+    <p class="muted">把鑰匙帶在身上，並確認車上沒有小孩。手機離開車子太遠就會斷線，這時按不了解鎖，所以身上要有另一種開門的方法。</p>
+  </section>
+{% endblock %}
+
+{% block scripts %}
   <script src="{{ url_for('static', filename='doors.js') }}"></script>
-</body>
-</html>
+{% endblock %}

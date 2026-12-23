@@ -3,9 +3,7 @@
 {% block title %}錯誤日誌{% endblock %}
 
 {% block main %}
-  <section class="page-section prose-panel">
-    <p class="eyebrow">錯誤日誌</p>
-    <h1>{{ file_name }}</h1>
-    <pre class="log-panel">{{ file_content }}</pre>
-  </section>
+  <a class="back" href="/error_logs">‹ 錯誤日誌</a>
+  <h1>{{ file_name }}</h1>
+  <pre class="log">{{ file_content }}</pre>
 {% endblock %}

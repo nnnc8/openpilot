@@ -41,7 +41,7 @@ def compile_model(run_onnx: OnnxRunner) -> TinyJit:
     state = {name: inputs.pop(name) for name in list(inputs) if name.startswith("state_")}
     new_img = img[:, -FRAME_CHANNELS:].cat(big_img[:, -FRAME_CHANNELS:], dim=0)
     outputs = run_onnx({"new_img": new_img, **{name: value.to(Device.DEFAULT) for name, value in inputs.items()}, **state})
-    ret = outputs["outputs"].cast("float32")
+    ret: Tensor = outputs["outputs"].cast("float32")
     Tensor.realize(ret, *(tensor.assign(outputs[f"next_{name}"].contiguous()) for name, tensor in state.items()))
     return ret
 

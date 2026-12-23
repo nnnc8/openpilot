@@ -31,6 +31,7 @@ private:
   bool alka_active = false;
   bool enabled = false;
   bool selfdrive_lost = false;
+  bool steering_paused = false;
   bool experimental_mode = false;
   bool curve_slowdown = false;
   bool has_alert = false;

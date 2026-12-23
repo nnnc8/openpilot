@@ -103,7 +103,7 @@ void ModelRenderer::drawLaneLines(QPainter &painter) {
 // Blue while the system steers, white while it only watches
 void ModelRenderer::drawPath(QPainter &painter, int height) {
   const auto *s = uiState();
-  const bool steering = !s->scene.selfdrive_lost &&
+  const bool steering = !s->scene.selfdrive_lost && !s->scene.steering_paused &&
                         ((*s->sm)["selfdriveState"].getSelfdriveState().getEnabled() || s->scene.alka_active);
   const QColor color = steering ? tesla_theme::blue() : QColor(255, 255, 255);
 

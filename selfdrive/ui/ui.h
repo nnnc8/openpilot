@@ -72,6 +72,7 @@ typedef struct UIScene {
   float light_sensor = -1;
   bool started, ignition, is_metric, recording_audio, longitudinal_control, alka_active;
   bool selfdrive_lost = false;  // selfdriveState stopped on this drive, so what it last said may not hold
+  bool steering_paused = false;  // engaged and moving, but not steering
   uint64_t started_frame;
   bool lite = false;
   bool onroadScreenOff;

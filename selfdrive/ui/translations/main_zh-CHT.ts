@@ -856,6 +856,10 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>系統無訊號</translation>
     </message>
     <message>
+        <source>Not steering</source>
+        <translation>轉向暫停中</translation>
+    </message>
+    <message>
         <source>Steering only</source>
         <translation>只輔助轉向</translation>
     </message>

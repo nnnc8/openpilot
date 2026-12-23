@@ -32,6 +32,7 @@ void HudRenderer::updateState(const UIState &s) {
   alka_active = s.scene.alka_active;
   enabled = selfdrive_state.getEnabled();
   selfdrive_lost = s.scene.selfdrive_lost;
+  steering_paused = s.scene.steering_paused;
   experimental_mode = selfdrive_state.getExperimentalMode();
   has_alert = sm.rcv_frame("selfdriveState") > s.scene.started_frame &&
               selfdrive_state.getAlertSize() != cereal::SelfdriveState::AlertSize::NONE;
@@ -127,6 +128,9 @@ void HudRenderer::drawStatusPanel(QPainter &p) {
   } else if (status == STATUS_OVERRIDE) {
     text = tr("You drive");
     color = tesla_theme::text();
+  } else if (steering_paused) {
+    text = tr("Not steering");
+    color = tesla_theme::caution();
   } else if (enabled) {
     text = curve_slowdown ? tr("Curve") : experimental_mode ? tr("Experimental") : tr("Full assist");
     color = tesla_theme::blue();

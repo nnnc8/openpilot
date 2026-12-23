@@ -84,7 +84,7 @@ def test_changing_the_password_ends_sessions(user, monkeypatch):
 
 
 def test_pages(user):
-  for path in ("/", "/about", "/health", "/error_logs"):
+  for path in ("/", "/about", "/error_logs"):
     assert user.get(path).status_code == 200, path
   assert user.get("/footage/some-route").location == "/"
 
@@ -164,6 +164,7 @@ def test_evidence(user, vehicle, add_segment):
   with zipfile.ZipFile(io.BytesIO(response.data)) as pack:
     assert json.loads(pack.read("git.json"))["branch"] == "my-branch"
     assert json.loads(pack.read("route.json"))["id"] == ROUTE
+    assert set(json.loads(pack.read("params.json"))) == set(fleet.DRIVING_SETTINGS)
 
 
 @pytest.mark.parametrize("path, log_name", [("signals.zip", "rlog.zst"), ("load.zip", "qlog.zst")])

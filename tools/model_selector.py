@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import datetime
 import hashlib
 import http.client
 import json
@@ -35,8 +36,11 @@ CACHE_MANIFEST_NAME = "models_v4.json"
 CACHE_STATUS_NAME = "manifest_status.json"
 CACHE_BUNDLES_DIR = "bundles"
 CACHE_TMP_DIR = "tmp"
-CACHE_ACTIVE_NAME = "active"
-CACHE_PREVIOUS_NAME = "previous"
+# modeld crashes on the newer models in versions up to 4, so those keep a selection of their own.
+# This way, going back to an older branch always brings back the model that it was driving with.
+CACHE_ACTIVE_NAME = "active-v5"
+CACHE_PREVIOUS_NAME = "previous-v5"
+CACHE_OLD_ACTIVE_NAME = "active"
 CACHE_MAX_BYTES = 1024 * 1024 * 1024
 CACHE_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 DOWNLOAD_ATTEMPTS = 4
@@ -218,6 +222,19 @@ def list_installable_models(manifest: dict, selector_version: int = SELECTOR_VER
     for model in manifest.get("models", [])
     if model_is_installable(model, selector_version=selector_version)
   ]
+
+
+def sort_newest_first(models: list[dict]) -> list[dict]:
+  """Models of the same day go by their version (v3, v2, v1), and those without a usable date go last."""
+  def sort_key(model: dict) -> tuple[datetime.date, list[str | int]]:
+    try:
+      added_at = datetime.date.fromisoformat(str(model.get("added_at"))[:10])
+    except ValueError:
+      added_at = datetime.date.min
+    name = re.split(r"(\d+)", str(model["name"]).lower())
+    return added_at, [int(part) if part.isdecimal() else part for part in name]
+
+  return sorted(models, key=sort_key, reverse=True)
 
 
 def load_manifest(source: str = MANIFEST_URL) -> dict:
@@ -477,7 +494,7 @@ def prune_cache(cache_root: Path, force: bool = False) -> None:
     return
 
   protected = set()
-  for name in (CACHE_ACTIVE_NAME, CACHE_PREVIOUS_NAME):
+  for name in (CACHE_ACTIVE_NAME, CACHE_PREVIOUS_NAME, CACHE_OLD_ACTIVE_NAME):
     link = cache_root / name
     if link.is_symlink():
       protected.add(Path(os.path.realpath(link)))
@@ -517,6 +534,13 @@ def activate_bundle(cache_root: Path, bundle_dir: Path) -> Path | None:
   active_link.symlink_to(bundle_dir, target_is_directory=True)
   os.replace(active_link, cache_root / CACHE_ACTIVE_NAME)
   return previous
+
+
+def activate_built_in_model(cache_root: Path) -> None:
+  """The model that was active stays in the cache, so it can be selected again without a download."""
+  active_link = cache_root / CACHE_ACTIVE_NAME
+  if active_link.is_symlink():
+    os.replace(active_link, cache_root / CACHE_PREVIOUS_NAME)
 
 
 def prepare_bundle(
@@ -668,7 +692,7 @@ def print_benchmark(benchmark_ms: float | None) -> None:
     print(f"MODEL_NOTE {verdict}: {benchmark_ms} ms per frame (limit {MODEL_MAX_MS:.0f} ms)", flush=True)
 
 
-def set_current_model_param(model_id: str, model_name: str) -> None:
+def open_params():
   try:
     repo_root = str(repo_root_from_file())
     if repo_root not in sys.path:
@@ -678,12 +702,28 @@ def set_current_model_param(model_id: str, model_name: str) -> None:
     except ModuleNotFoundError:
       from common.params import Params
   except Exception as exc:
-    print(f"Warning: unable to update DrivingModel param: {exc}", file=sys.stderr)
-    return
+    print(f"Warning: unable to update DrivingModelV5 param: {exc}", file=sys.stderr)
+    return None
+  return Params()
 
-  params = Params()
-  params.put("DrivingModel", model_id)
-  params.put("DrivingModelName", model_name)
+
+def set_current_model_param(model_id: str, model_name: str) -> None:
+  params = open_params()
+  if params is not None:
+    params.put("DrivingModelV5", model_id)
+    params.put("DrivingModelNameV5", model_name)
+
+
+def restore_model_params(params, cache_root: Path) -> None:
+  """Older versions delete the params that they don't know, and can delete the models that they didn't select."""
+  active = active_bundle_target(cache_root)
+  if active is None:
+    params.remove("DrivingModelV5")
+    params.remove("DrivingModelNameV5")
+  elif params.get("DrivingModelV5") is None:
+    bundle = json.loads((active / "bundle.json").read_text(encoding="utf-8"))
+    params.put("DrivingModelV5", bundle["id"])
+    params.put("DrivingModelNameV5", bundle["name"])
 
 
 def manifest_for_install(manifest_source: str, cache_root: Path, offline: bool) -> dict:
@@ -807,7 +847,7 @@ def cmd_list(args: argparse.Namespace) -> int:
   manifest, status = load_manifest_for_list(args, cache_root)
   models = [
     model_summary(model, cache_root=cache_root, manifest_status=status)
-    for model in list_installable_models(manifest, selector_version=args.selector_version)
+    for model in sort_newest_first(list_installable_models(manifest, selector_version=args.selector_version))
   ]
 
   if args.format == "json":
@@ -837,6 +877,16 @@ def cmd_install(args: argparse.Namespace) -> int:
   return 0
 
 
+def cmd_stock(args: argparse.Namespace) -> int:
+  cache_root = Path(args.cache_root).resolve()
+  activate_built_in_model(cache_root)
+  params = open_params()
+  if params is not None:
+    restore_model_params(params, cache_root)
+  print("Using the built-in model")
+  return 0
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
   parser = argparse.ArgumentParser(description="List and install signed TOP01013-C3 driving models.")
   parser.add_argument("--manifest", default=MANIFEST_URL, help="models.json URL or local path")
@@ -861,6 +911,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
   install_parser.add_argument("--no-param", action="store_true", help="Do not update DrivingModel params after install")
   install_parser.add_argument("--offline", action="store_true", help="Install only from the verified cache")
   install_parser.set_defaults(func=cmd_install)
+
+  stock_parser = subparsers.add_parser("stock", help="Go back to the built-in model")
+  stock_parser.set_defaults(func=cmd_stock)
   return parser
 
 

@@ -41,7 +41,7 @@ void DrivingModelSelectorControl::showEvent(QShowEvent *event) {
 }
 
 void DrivingModelSelectorControl::refresh() {
-  const QString name = QString::fromStdString(params.get("DrivingModelName"));
+  const QString name = QString::fromStdString(params.get("DrivingModelNameV5"));
   setValue(name.isEmpty() ? tr("Stock") : name);
   setDescription(tr("Source: happymaj11r/openpilot-models\nManifest and cache status are checked offroad."));
 }
@@ -133,13 +133,14 @@ void DrivingModelSelectorControl::startInstall(const QString &model_id, const QS
   pending_output.clear();
   setEnabled(false);
   setValue(tr("Preparing..."));
+  QStringList args = {"tools/model_selector.py", "--cache-root", cacheRoot()};
+  if (model_id.isEmpty()) {
+    args << "stock";
+  } else {
+    args << "install" << model_id << "--repo-root" << root << "--python-bin" << "python3";
+  }
   process->setWorkingDirectory(root);
-  process->start("python3", QStringList()
-    << "tools/model_selector.py"
-    << "--cache-root" << cacheRoot()
-    << "install" << model_id
-    << "--repo-root" << root
-    << "--python-bin" << "python3");
+  process->start("python3", args);
 }
 
 void DrivingModelSelectorControl::writeLog(const QByteArray &output) {
@@ -285,11 +286,13 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
     }
     setDescription(status_description);
 
-    QStringList labels;
-    QMap<QString, QString> ids_by_label;
-    QMap<QString, QString> names_by_label;
-    QString current_label;
-    const QString current_id = QString::fromStdString(params.get("DrivingModel"));
+    // the built-in model stays on top, the others are sorted by their date
+    const QString stock_label = tr("Stock");
+    QStringList labels = {stock_label};
+    QMap<QString, QString> ids_by_label = {{stock_label, ""}};
+    QMap<QString, QString> names_by_label = {{stock_label, stock_label}};
+    QString current_label = stock_label;
+    const QString current_id = QString::fromStdString(params.get("DrivingModelV5"));
     for (const QJsonValue &value : models) {
       const QJsonObject model = value.toObject();
       const QString id = model["id"].toString();
@@ -299,7 +302,10 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
       const bool compiled = model["compiled"].toBool();
       const bool cached = model["cached"].toBool();
       const QString state = compiled ? tr("offline ready") : cached ? tr("downloaded") : tr("online");
-      const QString label = QString("%1 [%2] (%3 MB, %4, %5)").arg(name, id, size_mb, added_at, state);
+      QString label = QString("%1 (%2, %3 MB, %4)").arg(name, added_at, size_mb, state);
+      if (ids_by_label.contains(label)) {
+        label += QString(" [%1]").arg(id);
+      }
       labels.append(label);
       ids_by_label[label] = id;
       names_by_label[label] = name;
@@ -317,7 +323,9 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
 
     const QString model_id = ids_by_label.value(selection);
     const QString model_name = names_by_label.value(selection);
-    if (!ConfirmationDialog::confirm(tr("Install %1? openpilot will restart after installation.").arg(model_name), tr("Install"), this)) {
+    const QString prompt = model_id.isEmpty() ? tr("Go back to the built-in model? openpilot will restart.")
+                                              : tr("Install %1? openpilot will restart after installation.").arg(model_name);
+    if (!ConfirmationDialog::confirm(prompt, model_id.isEmpty() ? tr("Select") : tr("Install"), this)) {
       refresh();
       return;
     }

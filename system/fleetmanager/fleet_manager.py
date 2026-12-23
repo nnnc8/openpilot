@@ -282,16 +282,6 @@ def open_error_log(file_name):
   return render_template("error_log.html", file_name=file_name, file_content=content)
 
 
-@app.route("/health")
-def health_page():
-  return render_template("health.html", health=fleet.get_health_state())
-
-
-@app.route("/api/health")
-def api_health():
-  return jsonify(fleet.get_health_state())
-
-
 def enforce_vehicle_state(state: str) -> None:
   """Starting the car always wins from what is still running."""
   if state == DRIVE:

@@ -193,8 +193,8 @@ void SoftwarePanel::updateLabels() {
   fs_watch->addParam("UpdaterState");
   fs_watch->addParam("UpdateAvailable");
   fs_watch->addParam("dp_device_offroad");
-  fs_watch->addParam("DrivingModel");
-  fs_watch->addParam("DrivingModelName");
+  fs_watch->addParam("DrivingModelV5");
+  fs_watch->addParam("DrivingModelNameV5");
 
   if (!isVisible()) {
     return;
@@ -237,8 +237,8 @@ void SoftwarePanel::updateLabels() {
   }
   targetBranchBtn->setValue(QString::fromStdString(params.get("UpdaterTargetBranch")));
 
-  QString model_name = QString::fromStdString(params.get("DrivingModelName"));
-  QString model_id = QString::fromStdString(params.get("DrivingModel"));
+  QString model_name = QString::fromStdString(params.get("DrivingModelNameV5"));
+  QString model_id = QString::fromStdString(params.get("DrivingModelV5"));
   modelLbl->setText(model_name.isEmpty() ? tr("Stock") : model_name);
   modelLbl->setDescription(model_id.isEmpty() ? tr("Factory driving model bundle") : tr("Installed model id: %1").arg(model_id));
   modelSelector->refresh();

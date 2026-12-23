@@ -4,7 +4,7 @@ import pyray as rl
 import select
 import sys
 
-from openpilot.system.ui.lib.application import FONT_DIR, gui_app
+from openpilot.system.ui.lib.application import FONT_DIR, FONT_SCALE, gui_app
 from openpilot.system.ui.widgets import Widget
 
 MARGIN_H = 100
@@ -19,7 +19,7 @@ TRACK = rl.Color(0x24, 0x29, 0x2F, 255)
 # The logo is one line, which is also the progress bar. On a grid of 100, from start to end:
 # straight parts are (x0, y0, x1, y1), arcs are (x, y, radius, start angle, end angle).
 LINE_WIDTH = 9
-LOGO = [
+LOGO: list[tuple[float, ...]] = [
   (66, 31, 40, 31),
   (40, 40.5, 9.5, -90, -270),
   (40, 50, 57.5, 50),
@@ -37,11 +37,11 @@ def clamp(value, min_value, max_value):
   return max(min(value, max_value), min_value)
 
 
-def _is_arc(part) -> bool:
+def _is_arc(part: tuple[float, ...]) -> bool:
   return len(part) == 5
 
 
-def _length(part) -> float:
+def _length(part: tuple[float, ...]) -> float:
   if _is_arc(part):
     return math.radians(abs(part[4] - part[3])) * part[2]
   return math.dist(part[:2], part[2:])
@@ -81,28 +81,30 @@ class PixelFont:
   def __init__(self, size: int):
     # raylib counts the full line height, which is 1.4 / 1.2 times the size
     self._load_size = size * 7 // 6
-    self._chars: set[str] = set()
-    self._font: rl.Font | None = None
+    self._chars = {chr(c) for c in range(32, 127)}
+    self._font = self._load()
     self.line_height = self._load_size
-    self.require("".join(chr(c) for c in range(32, 127)))
 
   def require(self, text: str) -> None:
     if set(text) <= self._chars:
       return
     self._chars |= set(text)
-    if self._font is not None:
-      rl.unload_font(self._font)
+    rl.unload_font(self._font)
+    self._font = self._load()
+
+  def _load(self) -> rl.Font:
     count = rl.ffi.new("int *", 1)
     codepoints = rl.load_codepoints("".join(sorted(self._chars)), count)
-    self._font = rl.load_font_ex(str(FONT_DIR.joinpath("Cubic_11.ttf")), self._load_size, codepoints, count[0])
+    font = rl.load_font_ex(str(FONT_DIR.joinpath("Cubic_11.ttf")), self._load_size, codepoints, count[0])
     rl.unload_codepoints(codepoints)
+    return font
 
   def width(self, text: str) -> float:
     return rl.measure_text_ex(self._font, text, self._load_size, 0).x  # noqa: TID251
 
   def draw_centered(self, text: str, x: float, y: float, color: rl.Color) -> None:
-    # the scaled draw_text_ex is for Inter
-    rl._orig_draw_text_ex(self._font, text, rl.Vector2(round(x - self.width(text) / 2), round(y)), self._load_size, 0, color)
+    # draw_text_ex applies a scale that is meant for Inter
+    rl.draw_text_ex(self._font, text, rl.Vector2(round(x - self.width(text) / 2), round(y)), self._load_size / FONT_SCALE, 0, color)
 
   def wrap(self, text: str, max_width: float) -> list[str]:
     self.require(text)

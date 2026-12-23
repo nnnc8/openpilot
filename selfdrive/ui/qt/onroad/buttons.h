@@ -19,8 +19,7 @@ private:
   void changeMode();
 
   Params params;
-  QPixmap engage_img;
-  QPixmap experimental_img;
+  QPixmap wheel_img;
   bool experimental_mode;
   bool engageable;
 };

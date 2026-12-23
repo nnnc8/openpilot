@@ -1,54 +1,60 @@
 #include "selfdrive/ui/qt/onroad/hud.h"
 
 #include <cmath>
-#include <QElapsedTimer>
-#include <QPainterPath>
+
 #include "selfdrive/ui/qt/tesla_theme.h"
 #include "selfdrive/ui/qt/util.h"
 
 constexpr int SET_SPEED_NA = 255;
+constexpr int BLINK_INTERVAL_MS = 400;
+constexpr int PERSONALITY_SHOWN_MS = 4000;
 
 HudRenderer::HudRenderer() {
-  profile_data = {
-    {QPixmap("../assets/aggressive.png"), "Aggressive"},
-    {QPixmap("../assets/standard.png"), "Standard"},
-    {QPixmap("../assets/relaxed.png"), "Relaxed"}
-  };
-
-  const QStringList imagePaths = {
-    "../assets/tesla_theme/signals/turn_signal_1.png",
-    "../assets/tesla_theme/signals/turn_signal_2.png"
-  };
-  signalImgVector.reserve(2 * imagePaths.size() + 1);
+  const QString path = "../assets/tesla_theme/signals/turn_signal_%1.png";
+  const QTransform mirror = QTransform().scale(-1, 1);
+  signal_imgs[0][0] = QPixmap(path.arg("1"));
+  signal_imgs[0][1] = QPixmap(path.arg("2"));
+  blindspot_img[0] = QPixmap(path.arg("blindspot"));
   for (int i = 0; i < 2; ++i) {
-    for (const QString& path : imagePaths) {
-      signalImgVector.push_back(QPixmap(path));
-    }
+    signal_imgs[1][i] = signal_imgs[0][i].transformed(mirror);
   }
-  signalImgVector.push_back(QPixmap("../assets/tesla_theme/signals/turn_signal_blindspot.png"));
-  animation_timer = new QTimer(this);
-  connect(animation_timer, &QTimer::timeout, this, [this] {
-    animationFrameIndex = (animationFrameIndex + 1) % totalFrames;
-  });
-  animation_timer->start(totalFrames * 100);
+  blindspot_img[1] = blindspot_img[0].transformed(mirror);
 
+  blink_timer = new QTimer(this);
+  connect(blink_timer, &QTimer::timeout, this, [this] { blink_on = !blink_on; });
 }
 
 void HudRenderer::updateState(const UIState &s) {
+  const SubMaster &sm = *(s.sm);
+  const auto selfdrive_state = sm["selfdriveState"].getSelfdriveState();
   is_metric = s.scene.is_metric;
   status = s.status;
-  hideBottomIcons = s.sm->rcv_frame("selfdriveState") > s.scene.started_frame && 
-                   (*s.sm)["selfdriveState"].getSelfdriveState().getAlertSize() != cereal::SelfdriveState::AlertSize::NONE;
+  alka_active = s.scene.alka_active;
+  enabled = selfdrive_state.getEnabled();
+  experimental_mode = selfdrive_state.getExperimentalMode();
+  has_alert = sm.rcv_frame("selfdriveState") > s.scene.started_frame &&
+              selfdrive_state.getAlertSize() != cereal::SelfdriveState::AlertSize::NONE;
 
-  blindSpotLeft = s.scene.blind_spot_left;
-  blindSpotRight = s.scene.blind_spot_right;
-  drivingPersonalitiesUIWheel = s.scene.driving_personalities_ui_wheel;
-  timSignals = s.scene.tim_signals;
-  personalityProfile = s.scene.personality_profile;
-  turnSignalLeft = s.scene.turn_signal_left;
-  turnSignalRight = s.scene.turn_signal_right;
+  blindspot_left = s.scene.blind_spot_left;
+  blindspot_right = s.scene.blind_spot_right;
+  show_blinkers = s.scene.tim_signals;
+  const bool blinking = s.scene.turn_signal_left || s.scene.turn_signal_right;
+  if (blinking && !(blinker_left || blinker_right)) {
+    // The arrow shows at once, and only then starts to blink
+    blink_on = true;
+    blink_timer->start(BLINK_INTERVAL_MS);
+  } else if (!blinking) {
+    blink_timer->stop();
+  }
+  blinker_left = s.scene.turn_signal_left;
+  blinker_right = s.scene.turn_signal_right;
 
-  const SubMaster &sm = *(s.sm);
+  show_personality = s.scene.driving_personalities_ui_wheel;
+  if (personality != s.scene.personality_profile) {
+    personality = s.scene.personality_profile;
+    personality_changed.start();
+  }
+
   if (sm.rcv_frame("carState") < s.scene.started_frame) {
     is_cruise_set = false;
     set_speed = SET_SPEED_NA;
@@ -56,21 +62,15 @@ void HudRenderer::updateState(const UIState &s) {
     return;
   }
 
-  const auto car_control = sm["carControl"].getCarControl();
   const auto &controls_state = sm["controlsState"].getControlsState();
   const auto &car_state = sm["carState"].getCarState();
-  const auto &drivermonitor_state = sm["driverMonitoringState"].getDriverMonitoringState();
-  const auto lp_top = sm["longitudinalPlanTOP"].getLongitudinalPlanTOP();
 
   // Handle older routes where vCruiseCluster is not set
   set_speed = car_state.getVCruiseCluster() == 0.0 ? controls_state.getVCruiseDEPRECATED() : car_state.getVCruiseCluster();
   is_cruise_set = set_speed > 0 && set_speed != SET_SPEED_NA;
   is_cruise_available = set_speed != -1;
-  brakeLights = car_state.getBrakeLights();
-  rightHandDM = drivermonitor_state.getIsRHD();
-  longOverride = car_control.getCruiseControl().getOverride();
-  smartCruiseControlVisionEnabled = lp_top.getSmartCruiseControl().getVision().getEnabled();
-  smartCruiseControlVisionActive = lp_top.getSmartCruiseControl().getVision().getActive();
+  brake_lights = car_state.getBrakeLights();
+  curve_slowdown = sm["longitudinalPlanTOP"].getLongitudinalPlanTOP().getSmartCruiseControl().getVision().getActive();
 
   if (is_cruise_set && !is_metric) {
     set_speed *= KM_TO_MILE;
@@ -85,241 +85,118 @@ void HudRenderer::updateState(const UIState &s) {
 void HudRenderer::draw(QPainter &p, const QRect &surface_rect) {
   p.save();
 
-  // Draw header gradient
-  QLinearGradient bg(0, UI_HEADER_HEIGHT - (UI_HEADER_HEIGHT / 2.5), 0, UI_HEADER_HEIGHT);
-  bg.setColorAt(0, brakeLights ? tesla_theme::warning_red(150) : tesla_theme::blue(105));
-  bg.setColorAt(1, QColor::fromRgbF(0, 0, 0, 0));
+  // Dark behind the numbers, red while the brake lights are on
+  QLinearGradient bg(0, UI_HEADER_HEIGHT * 0.6, 0, UI_HEADER_HEIGHT);
+  bg.setColorAt(0, brake_lights ? tesla_theme::warning_red(190) : QColor(0, 0, 0, 120));
+  bg.setColorAt(1, Qt::transparent);
   p.fillRect(0, 0, surface_rect.width(), UI_HEADER_HEIGHT, bg);
 
-  if (is_cruise_available) {
-    drawSetSpeed(p, surface_rect);
+  if (blindspot_left) drawBlindspot(p, surface_rect, true, blinker_left);
+  if (blindspot_right) drawBlindspot(p, surface_rect, false, blinker_right);
 
-    // Smart Cruise Control
-    int x_offset = -260;
-    int y1_offset = -70;
-    int y_scc_v = 0;
-    if (smartCruiseControlVisionEnabled) y_scc_v = y1_offset;
-    // Smart Cruise Control - Vision
-    bool scc_vision_active_pulse = pulseElement(smartCruiseControlVisionFrame);
-    if ((smartCruiseControlVisionEnabled && !smartCruiseControlVisionActive) || (smartCruiseControlVisionActive && scc_vision_active_pulse)) {
-      drawSmartCruiseControlOnroadIcon(p, surface_rect, x_offset, y_scc_v, "V-TSC");
-    }
-    smartCruiseControlVisionFrame = smartCruiseControlVisionActive ? (smartCruiseControlVisionFrame + 1) : 0;
+  if (is_cruise_available || alka_active) {
+    drawStatusPanel(p);
   }
   drawCurrentSpeed(p, surface_rect);
 
-  if (drivingPersonalitiesUIWheel && !hideBottomIcons) {
-    drawDrivingPersonalities(p, surface_rect);
+  if (show_blinkers) {
+    if (blinker_left) drawTurnSignal(p, surface_rect, true, blindspot_left);
+    if (blinker_right) drawTurnSignal(p, surface_rect, false, blindspot_right);
   }
 
-  if (timSignals && (turnSignalLeft || turnSignalRight)) {
-    drawTimSignals(p, surface_rect);
+  if (show_personality && !has_alert && !personality_changed.hasExpired(PERSONALITY_SHOWN_MS)) {
+    drawPersonality(p, surface_rect);
   }
 
   p.restore();
 }
 
-void HudRenderer::drawSetSpeed(QPainter &p, const QRect &surface_rect) {
-  // Draw outer box + border to contain set speed
-  const QSize default_size = {172, 204};
-  QSize set_speed_size = is_metric ? QSize(200, 204) : default_size;
-  QRect set_speed_rect(QPoint(60 + (default_size.width() - set_speed_size.width()) / 2, 45), set_speed_size);
+// What the system controls right now, and the speed it is set to
+void HudRenderer::drawStatusPanel(QPainter &p) {
+  const QRect panel(40, 40, 304, 304);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0, 0, 0, 175));
+  p.drawRoundedRect(panel, 20, 20);
 
-  // Draw set speed box
-  p.setPen(QPen(tesla_theme::panel_border(185), 6));
-  p.setBrush(tesla_theme::panel(190));
-  p.drawRoundedRect(set_speed_rect, 32, 32);
-
-  // Colors based on status
-  QColor max_color = QColor(0xa6, 0xa6, 0xa6, 0xff);
-  QColor set_speed_color = QColor(0x72, 0x72, 0x72, 0xff);
-  if (is_cruise_set) {
-    set_speed_color = QColor(255, 255, 255);
-    if (status == STATUS_DISENGAGED) {
-      max_color = QColor(255, 255, 255);
-    } else if (status == STATUS_OVERRIDE) {
-      max_color = QColor(0x91, 0x9b, 0x95, 0xff);
-    } else {
-      max_color = tesla_theme::blue();
-    }
+  QString text = tr("Standby");
+  QColor color = tesla_theme::text_muted();
+  if (status == STATUS_OVERRIDE) {
+    text = tr("You drive");
+    color = tesla_theme::text();
+  } else if (enabled) {
+    text = curve_slowdown ? tr("Curve") : experimental_mode ? tr("Experimental") : tr("Full assist");
+    color = tesla_theme::blue();
+  } else if (alka_active) {
+    text = tr("Steering only");
+    color = tesla_theme::blue();
   }
 
-  // Draw "MAX" text
-  p.setFont(InterFont(40, QFont::DemiBold));
-  p.setPen(max_color);
-  p.drawText(set_speed_rect.adjusted(0, 27, 0, 0), Qt::AlignTop | Qt::AlignHCenter, tr("MAX"));
+  p.setFont(InterFont(48, QFont::Bold));
+  p.setPen(color);
+  p.drawText(panel.adjusted(0, 24, 0, 0), Qt::AlignTop | Qt::AlignHCenter, text);
 
-  // Draw set speed
-  QString setSpeedStr = is_cruise_set ? QString::number(std::nearbyint(set_speed)) : "–";
-  p.setFont(InterFont(90, QFont::Bold));
-  p.setPen(set_speed_color);
-  p.drawText(set_speed_rect.adjusted(0, 77, 0, 0), Qt::AlignTop | Qt::AlignHCenter, setSpeedStr);
+  p.setFont(InterFont(120, QFont::Bold));
+  p.setPen(is_cruise_set ? tesla_theme::text() : tesla_theme::text_muted());
+  p.drawText(panel.adjusted(0, 88, 0, 0), Qt::AlignTop | Qt::AlignHCenter, is_cruise_set ? QString::number(std::nearbyint(set_speed)) : "–");
+
+  p.setFont(InterFont(36));
+  p.setPen(tesla_theme::text_muted());
+  p.drawText(panel.adjusted(0, 0, 0, -22), Qt::AlignBottom | Qt::AlignHCenter, tr("Set speed"));
 }
 
 void HudRenderer::drawCurrentSpeed(QPainter &p, const QRect &surface_rect) {
-  QString speedStr = QString::number(std::nearbyint(speed));
+  p.setPen(tesla_theme::text());
+  p.setFont(InterFont(204, QFont::Bold));
+  p.drawText(QRect(0, 14, surface_rect.width(), 244), Qt::AlignCenter, QString::number(std::nearbyint(speed)));
 
-  p.setFont(InterFont(176, QFont::Bold));
-  drawText(p, surface_rect.center().x(), 210, speedStr);
-
-  p.setFont(InterFont(66));
-  drawText(p, surface_rect.center().x(), 290, is_metric ? tr("km/h") : tr("mph"), 200);
+  p.setFont(InterFont(48));
+  p.drawText(QRect(0, 236, surface_rect.width(), 70), Qt::AlignCenter, is_metric ? tr("km/h") : tr("mph"));
 }
 
-void HudRenderer::drawText(QPainter &p, int x, int y, const QString &text, int alpha) {
-  QRect real_rect = p.fontMetrics().boundingRect(text);
-  real_rect.moveCenter({x, y - real_rect.height() / 2});
-
-  p.setPen(QColor(0xff, 0xff, 0xff, alpha));
-  p.drawText(real_rect.x(), real_rect.bottom(), text);
-}
-
-bool HudRenderer::pulseElement(int frame) {
-  if (frame % UI_FREQ < (UI_FREQ / 2.5)) {
-    return false;
-  }
-
-  return true;
-}
-
-void HudRenderer::drawSmartCruiseControlOnroadIcon(QPainter &p, const QRect &surface_rect, int x_offset, int y_offset, std::string name) {
-  int x = surface_rect.center().x();
-  int y = surface_rect.height() / 4;
-
-  QString text = QString::fromStdString(name);
-  QFont font = InterFont(42, QFont::Bold);
-  p.setFont(font);
-
-  QFontMetrics fm(font);
-
-  int padding_v = 5;
-  int box_width = 160;
-  int box_height = fm.height() + padding_v * 2;
-
-  QRectF bg_rect(x - (box_width / 2) + x_offset,
-                 y - (box_height / 2) + y_offset,
-                 box_width, box_height);
-
-  QPainterPath boxPath;
-  boxPath.addRoundedRect(bg_rect, 10, 10);
-
-  int text_w = fm.horizontalAdvance(text);
-  qreal baseline_y = bg_rect.top() + padding_v + fm.ascent();
-  qreal text_x = bg_rect.center().x() - (text_w / 2.0);
-
-  QPainterPath textPath;
-  textPath.addText(QPointF(text_x, baseline_y), font, text);
-  boxPath = boxPath.subtracted(textPath);
-
+// Shown for a few seconds after a change
+void HudRenderer::drawPersonality(QPainter &p, const QRect &surface_rect) {
+  const QString names[] = {tr("Aggressive"), tr("Standard"), tr("Relaxed")};
+  const QRect panel(surface_rect.width() - 40 - 272, surface_rect.height() - 40 - 168, 272, 168);
   p.setPen(Qt::NoPen);
-  p.setBrush(longOverride ? tesla_theme::standby(0xf1) : tesla_theme::blue());
-  p.drawPath(boxPath);
+  p.setBrush(QColor(0, 0, 0, 175));
+  p.drawRoundedRect(panel, 20, 20);
+
+  p.setFont(InterFont(36));
+  p.setPen(tesla_theme::text_muted());
+  p.drawText(panel.adjusted(0, 22, 0, 0), Qt::AlignTop | Qt::AlignHCenter, tr("Following"));
+  p.setFont(InterFont(60, QFont::Bold));
+  p.setPen(tesla_theme::text());
+  p.drawText(panel.adjusted(0, 0, 0, -18), Qt::AlignBottom | Qt::AlignHCenter, names[std::clamp(personality, 0, 2)]);
 }
 
-void HudRenderer::drawIcon(QPainter &p, QPoint pos, const QPixmap &img, 
-                         QColor bg_color, qreal opacity) {
-  p.setOpacity(opacity);
-  
-  // Draw background circle
-  if (bg_color.alpha() > 0) {
-    p.setPen(Qt::NoPen);
-    p.setBrush(bg_color);
-    p.drawEllipse(pos, btn_size/2, btn_size/2);
-  }
+// A car in the blind spot, at the side it is on. With the turn signal on, drawTurnSignal() adds the red arrow.
+void HudRenderer::drawBlindspot(QPainter &p, const QRect &surface_rect, bool left, bool blinker) {
+  const int width = surface_rect.width();
+  const int band = 260;
+  QLinearGradient bg(left ? 0 : width, 0, left ? band : width - band, 0);
+  bg.setColorAt(0, QColor(0xFF, 0xFF, 0x00, 215));
+  bg.setColorAt(1, QColor(0xFF, 0xFF, 0x00, 0));
+  p.fillRect(left ? 0 : width - band, 0, band, surface_rect.height(), bg);
 
-  p.drawPixmap(pos.x() - img.width()/2, pos.y() - img.height()/2, img);
-  p.setOpacity(1.0);
+  if (blinker && show_blinkers) return;
+
+  const int radius = 100;
+  const QPoint center(left ? 40 + radius : width - 40 - radius, 520);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0xFF, 0xFF, 0x00));
+  p.drawEllipse(center, radius, radius);
+
+  // Exclamation mark, heavier than the font can draw it
+  p.setBrush(Qt::black);
+  p.drawRoundedRect(center.x() - 13, center.y() - 62, 26, 80, 6, 6);
+  p.drawRoundedRect(center.x() - 13, center.y() + 36, 26, 26, 6, 6);
 }
 
-void HudRenderer::drawDrivingPersonalities(QPainter &p, const QRect &rect) {
-  // Declare the variables
-  static QElapsedTimer timer;
-  static bool displayText = false;
-  static int lastProfile = 4;
-  constexpr int fadeDuration = 1000; // 1 second
-  constexpr int textDuration = 3000; // 3 seconds
-
-  // Set the x and y coordinates
-  int x = rightHandDM ? rect.right() - (btn_size - 24) / 2 - (bdr_s * 2) - 250 : rect.right() - (btn_size - 96) / 2 - (bdr_s * 2);
-  const int y = rect.bottom() - footer_h / 2 - 80;
-
-  // Enable Antialiasing
-  p.setRenderHint(QPainter::Antialiasing);
-  p.setRenderHint(QPainter::TextAntialiasing);
-
-  // Select the appropriate profile image/text
-  int index = qBound(0, personalityProfile, 2);
-  QPixmap &profile_image = profile_data[index].first;
-  QString profile_text = profile_data[index].second;
-
-  // Display the profile text when the user changes profiles
-  if (lastProfile != personalityProfile) {
-    displayText = true;
-    lastProfile = personalityProfile;
-    timer.restart();
-  }
-
-  // Set the text display
-  displayText = !timer.hasExpired(textDuration);
-
-  // Set the elapsed time since the profile switch
-  int elapsed = timer.elapsed();
-
-  // Calculate the opacity for the text and image based on the elapsed time
-  qreal textOpacity = qBound(0.0, (1.0 - static_cast<qreal>(elapsed - textDuration) / fadeDuration), 1.0);
-  qreal imageOpacity = qBound(0.0, (static_cast<qreal>(elapsed - textDuration) / fadeDuration), 1.0);
-
-  // Draw the profile text with the calculated opacity
-  if (displayText && textOpacity > 0.0) {
-    p.setFont(InterFont(40, QFont::Bold));
-    p.setPen(QColor(255, 255, 255));
-    // Calculate the center position for text
-    QFontMetrics fontMetrics(p.font());
-    int textWidth = fontMetrics.horizontalAdvance(profile_text);
-    // Apply opacity to the text
-    p.setOpacity(textOpacity);
-    p.drawText(x - textWidth / 2, y + fontMetrics.height() / 2, profile_text);
-  }
-
-  // Draw the profile image with the calculated opacity
-  if (imageOpacity > 0.0) {
-    drawIcon(p, QPoint(x, y), profile_image, blackColor(0), imageOpacity);
-  }
-}
-
-void HudRenderer::drawTimSignals(QPainter &p, const QRect &rect) {
-  // Declare the turn signal size
-  constexpr int signalHeight = 142;
-  constexpr int signalWidth = 142;
-
-  // Calculate the vertical position for the turn signals
-  const int baseYPosition = (blindSpotLeft || blindSpotRight ? 
-                           (rect.height() - signalHeight) / 2 : 350);
-                           
-  // Calculate the x-coordinates for the turn signals
-  int leftSignalXPosition = rect.width() / 2 - 50 - 360 * (blindSpotLeft ? 2 : 0);
-  int rightSignalXPosition = rect.width() / 2 - 50 + 360 * (blindSpotRight ? 2 : 0);
-
-  // Enable Antialiasing
-  p.setRenderHint(QPainter::Antialiasing);
-
-  // Draw the turn signals
-  if (animationFrameIndex < static_cast<int>(signalImgVector.size())) {
-    const auto drawSignal = [&](const bool signalActivated, const int xPosition, 
-                               const bool flip, const bool blindspot) {
-      if (signalActivated) {
-        // Get the appropriate image from the signalImgVector
-        QPixmap signal = signalImgVector[
-          (blindspot ? signalImgVector.size()-1 : animationFrameIndex % totalFrames)
-        ].transformed(QTransform().scale(flip ? -1 : 1, 1));
-        
-        // Draw the image
-        p.drawPixmap(xPosition, baseYPosition, signalWidth, signalHeight, signal);
-      }
-    };
-
-    // Display the animation based on which signal is activated
-    drawSignal(turnSignalLeft, leftSignalXPosition, false, blindSpotLeft);
-    drawSignal(turnSignalRight, rightSignalXPosition, true, blindSpotRight);
-  }
+void HudRenderer::drawTurnSignal(QPainter &p, const QRect &surface_rect, bool left, bool blindspot) {
+  constexpr int size = 142;
+  const bool any_blindspot = blindspot_left || blindspot_right;
+  const int x = surface_rect.width() / 2 - 50 + (blindspot ? (left ? -720 : 720) : 0);
+  const int y = any_blindspot ? (surface_rect.height() - size) / 2 : 350;
+  const QPixmap &img = blindspot ? blindspot_img[left ? 0 : 1] : signal_imgs[left ? 0 : 1][blink_on ? 0 : 1];
+  p.drawPixmap(x, y, size, size, img);
 }

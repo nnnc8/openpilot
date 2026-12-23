@@ -13,6 +13,7 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 | find a moment on the map | | ✓ |
 | merge cameras, play a version for browsers without HEVC | | ✓ |
 | download the CAN messages or the device load | | ✓ |
+| download a report about a problem | | ✓ |
 | export and restore the settings | | ✓ |
 | lock and unlock the doors, only while the car is on, and when it is turned on in the settings | | ✓ |
 | delete trips, except for the one that is being recorded | | ✓ |
@@ -63,7 +64,8 @@ Without a comma power, the device turns off together with the car. Nothing can w
 - `indexer.py` reads the qlog of every new segment once, for the time, the place, the track and the events: hard brakes, takeovers and marks. Segments with a hard brake are saved.
 - `library.py` turns that into trips, and names the downloads: `2026-12-23_0830_重煞車_中山區_前鏡頭.mp4`. The folders on the device keep their own names, because uploading, deleting and saving depend on those.
 - `media.py` makes the videos. Merging does one segment at a time, so it can continue the next time the car is in park.
-- `signals.py` packs smaller logs of up to 30 minutes, to send to somebody else. One has all of the CAN messages, for finding out what they mean. The other has the temperatures, the CPU usage and how long the models take, for judging whether a driving model is too much for the device. Every segment has its own file, which `LogReader` can read. The position, video, sound, settings and serial numbers are left out. The VIN can be among the CAN messages, because openpilot sometimes asks the car for it at the start of a trip.
+- `signals.py` packs smaller logs of up to 30 minutes, to send to somebody else. One has all of the CAN messages, for finding out what they mean. The other has the temperatures, the CPU usage and how long the models take, for judging whether a driving model is too much for the device. Every segment has its own file, which `LogReader` can read. The position, video, sound, settings, serial numbers and the VIN are left out. The VIN is also among the CAN messages, because openpilot asks the car for it at the start of a trip.
+- `reports.py` packs what is needed to find out what went wrong at one moment. `rlog.zst` has the 1 or 2 minutes before it and 30 seconds after it, with everything that has to do with driving, about 7 MB per minute. `info.json` has the note of the user, the `logMonoTime` of the moment, the version and the settings, both at the start of that trip and now. `errors.txt` has the errors of those segments and the last crashes. `video.mp4` is the small video of the road camera, unless the user leaves it out. The page says that a video shows places. Otherwise the same things are left out as in the smaller logs, except for the settings.
 - `settings_backup.py` exports and restores the settings. Only the settings that are listed there are written to the file or accepted from it. When the power is lost during a restore, the manager finishes it at the next start.
 - `doors.py` asks `card` to lock or unlock the doors, because only `card` may send CAN messages. `card` checks again that the car is in park and at standstill, sends the command once, and answers when the car reports the new state. See `selfdrive/car/door_locks.py`.
 

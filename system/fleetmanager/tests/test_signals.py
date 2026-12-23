@@ -9,7 +9,7 @@ from cereal import log
 from openpilot.common.params import Params
 from openpilot.system.fleetmanager import signals
 from openpilot.system.fleetmanager.logs import read_events
-from openpilot.system.fleetmanager.tests.conftest import ROUTE, write_log
+from openpilot.system.fleetmanager.tests.conftest import VIN
 from openpilot.tools.lib.logreader import LogReader
 
 
@@ -29,21 +29,12 @@ def which(event: bytes) -> str:
     return name
 
 
-@pytest.fixture
-def add_log(log_root):
-  def add(num: int, name="rlog.zst", **kwargs) -> tuple[str, list[bytes]]:
-    directory = log_root / f"{ROUTE}--{num}"
-    directory.mkdir()
-    return directory.name, write_log(directory / name, **kwargs)
-  return add
-
-
 def test_can_messages_are_complete(add_log):
   segment_id, events = add_log(0)
   with make_pack(segment_id) as pack:
     data = decompress(pack.read(f"{segment_id}/rlog.zst"))
-  copied = signals.CAN.services - signals.FIELDS.keys()
-  expected = [event for event in events if which(event) in copied]
+  copied = signals.CAN.services - signals.FIELDS.keys() - {"carParams"}
+  expected = [event for event in events if which(event) in copied and b"PRIVATE" not in event]
   assert {which(event) for event in expected} == copied
   # not a bit has changed, and they are still in the same order
   position = 0
@@ -66,10 +57,20 @@ def test_nothing_private(add_log, export):
   assert (init.version, init.gitCommit, init.dongleId, init.gitRemote) == ("0.10.1", "abc123", "", "")
   assert [(param.key, param.value) for param in init.params.entries] == [("DrivingModelName", b"CD210")]
   car_params = by_type["carParams"].carParams
-  assert (car_params.carFingerprint, car_params.carVin) == ("TOYOTA_COROLLA_TSS2", "")
+  assert (car_params.carFingerprint, car_params.carVin, len(car_params.carFw)) == ("TOYOTA_COROLLA_TSS2", "", 0)
   device = by_type["deviceState"]
   assert (device.deviceState.started, device.deviceState.maxTempC, device.deviceState.wifiIpAddress, device.valid) == (True, 80., "", True)
   assert 0 <= by_type["clocks"].logMonoTime - device.logMonoTime < 1e9  # the times are the original ones
+
+
+def test_answer_of_the_car_with_its_number(add_log):
+  segment_id, events = add_log(0)
+  assert all(part.encode() in b"".join(events) for part in (VIN[3:10], VIN[10:]))
+  with make_pack(segment_id) as pack:
+    messages = [msg for msg in LogReader.from_bytes(pack.read(f"{segment_id}/rlog.zst")) if msg.which() == "can"]
+  # only that is empty, everything else in the same event is still there
+  assert [(frame.address, frame.dat) for frame in messages[1].can] == [(0x7e8, b"\x01\x02"), (0x7e8, b"")]
+  assert len(messages) == sum(which(event) == "can" for event in events)
 
 
 def test_load(add_log):
@@ -101,11 +102,11 @@ def test_incomplete_log(add_log, log_root, part):
   data = path.read_bytes()
   path.write_bytes(data[:int(part * len(data))])
   found = list(read_events(signals.CAN.get_log_path(segment_id)))
-  assert [event for _, event in found] == events[:len(found)]
+  assert [event.data for event in found] == events[:len(found)]
   assert (len(found) > 0) == (part >= 0.9)
   with make_pack(segment_id) as pack:
     messages = list(LogReader.from_bytes(pack.read(f"{segment_id}/rlog.zst")))
-  assert len(messages) == sum(which in signals.CAN.services for which, _ in found)
+  assert len(messages) == sum(event.which in signals.CAN.services for event in found)
 
 
 def test_broken_log(add_log, log_root):

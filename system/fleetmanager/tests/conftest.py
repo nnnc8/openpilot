@@ -1,3 +1,4 @@
+import json
 import subprocess
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from openpilot.system.fleetmanager import indexer, library
 ROUTE = "0000012a--c20ba54385"
 START = 1782000000  # 2026-06-21 08:00:00 in Taiwan
 TAIPEI = (25.0445, 121.5230)  # 中正區
+VIN = "JTDPRIVATEPRIVATE"
 
 
 def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, critical=None, bookmarks=(), gps=TAIPEI, accuracy=None,
@@ -55,29 +57,43 @@ def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, c
   path.write_bytes(zstd.compress(bytes(payload), 3))
 
 
-def write_log(path: Path, seconds=3) -> list[bytes]:
+def write_log(path: Path, seconds=3, video_start=0.) -> list[bytes]:
   """Has CAN messages, and much that is nobody's business. Returns all of its events."""
   events = []
+  boot = 5_000_000_000
 
   def add(which, t, size=None):
-    msg = messaging.new_message(which, size, valid=True, logMonoTime=5_000_000_000 + int(t * 1e9))
+    msg = messaging.new_message(which, size, valid=True, logMonoTime=boot + int(t * 1e9))
     events.append(msg)
     return getattr(msg, which) if which else msg
 
   init = add("initData", 0)
   init.version, init.gitCommit, init.wallTimeNanos = "0.10.1", "abc123", START * 1_000_000_000
   init.dongleId, init.kernelArgs, init.gitRemote = "PRIVATE", ["serialno=PRIVATE"], "PRIVATE"
-  for entry, param in zip(init.params.init("entries", 2), (("GithubSshKeys", b"PRIVATE"), ("DrivingModelName", b"CD210")), strict=True):
+  params = (("GithubSshKeys", b"PRIVATE"), ("DrivingModelName", b"CD210"), ("SmoothStops", b"1"))
+  for entry, param in zip(init.params.init("entries", len(params)), params, strict=True):
     entry.key, entry.value = param
+  if path.parent.name.endswith("--0"):
+    # the answer of the car, when openpilot asks for its number
+    answer = b"\x10\x14\x49\x02\x01" + VIN[:3].encode(), b"\x21" + VIN[3:10].encode(), b"\x22" + VIN[10:].encode()
+    for data in answer:
+      for frame, dat in zip(add("can", 0, 2), (b"\x01\x02", data), strict=True):
+        frame.address, frame.dat = 0x7e8, dat
   car_params = add("carParams", 0)
-  car_params.carFingerprint, car_params.carVin = "TOYOTA_COROLLA_TSS2", "PRIVATE"
+  car_params.carFingerprint, car_params.carVin = "TOYOTA_COROLLA_TSS2", VIN
+  car_params.init("carFw", 1)[0].fwVersion = b"PRIVATE"
   add(None, 0).logMessage = "PRIVATE"
+  add(None, 0).errorLogMessage = json.dumps({"msg": "no answer from 192.168.43.7", "ctx": {"daemon": "card", "dongle_id": "PRIVATE"},
+                                             "exc_info": "Traceback of the error"})
   for i in range(seconds * 100):
     for which, size in (("can", 600 if i == 0 else 3), ("sendcan", 2)):  # the first one doesn't fit in one capnp segment
       for n, frame in enumerate(add(which, i / 100, size)):
         frame.address, frame.dat, frame.src = 0x100 + n, bytes([i % 256, n % 256] * 4), (0, 1, 2, 128)[n % 4]
     add("carState", i / 100).vEgo = i
     add("modelV2", i / 100)
+    if i % 5 == 0 and i / 100 >= video_start:
+      frame = add("roadEncodeIdx", i / 100)
+      frame.segmentId, frame.timestampEof = round((i / 100 - video_start) * 20), boot + i * 10_000_000
     if i % 50 == 0:
       device = add("deviceState", i / 100)
       device.started, device.maxTempC, device.wifiIpAddress, device.networkInfo.operator = True, 80., "PRIVATE", "PRIVATE"
@@ -130,6 +146,15 @@ def add_segment(log_root):
       Params().put("CurrentRoute", route)
       Params().put_bool("IsOnroad", True)
     return directory
+  return add
+
+
+@pytest.fixture
+def add_log(log_root):
+  def add(num: int, name="rlog.zst", **kwargs) -> tuple[str, list[bytes]]:
+    directory = log_root / f"{ROUTE}--{num}"
+    directory.mkdir(exist_ok=True)
+    return directory.name, write_log(directory / name, **kwargs)
   return add
 
 

@@ -13,7 +13,7 @@ from werkzeug.serving import make_server
 
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.fleetmanager import auth, doors, library, mdns, media, reports, settings_backup, settings_page, signals, storage
+from openpilot.system.fleetmanager import auth, doors, library, mdns, media, models, reports, settings_backup, settings_page, signals, storage, updates
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
@@ -33,6 +33,7 @@ def vehicle_state() -> str:
 
 
 renders = media.RenderQueue(lambda: vehicle_state() != DRIVE)
+installer = models.Installer()
 
 
 class ApiError(Exception):
@@ -120,7 +121,7 @@ def login():
 def layout_values() -> dict:
   if not is_logged_in():
     return {}
-  pages = [("/", "紀錄"), ("/report", "回報"), ("/settings", "設定")]
+  pages = [("/", "紀錄"), ("/report", "回報"), ("/settings", "設定"), ("/updates", "更新")]
   if doors.is_enabled(Params()):
     pages.insert(2, ("/doors", "車門"))
   # the address of the device that this browser can reach
@@ -496,6 +497,88 @@ def api_settings_restore():
   return apply_settings(read_backup()[0])
 
 
+@app.route("/updates")
+def updates_page():
+  return render_template("updates.html")
+
+
+def require_off() -> None:
+  if vehicle_state() != OFF:
+    raise ApiError("車輛發動時不能安裝。請切到 ACC（未發動），或停車後在 C3 的「設定 > 軟體」按「進入待命」", 423)
+
+
+@app.route("/api/updates")
+def api_updates():
+  params = Params()
+  return jsonify({"state": vehicle_state(), "update": updates.get_update(params), "model": models.get_active_name(params),
+                  "install": installer.get_status()})
+
+
+@app.route("/api/updates", methods=["POST"])
+def api_control_update():
+  action = json_body().get("action")
+  if action not in ("check", "download", "restart"):
+    raise ApiError("invalid request", 400)
+  require_off()
+  params = Params()
+  update = updates.get_update(params)
+  if update["step"]:
+    raise ApiError(f"更新程式{update['step']}，請稍候", 409)
+  if action == "restart":
+    if not update["new"]:
+      raise ApiError("沒有已下載的更新，請先檢查更新", 409)
+    if installer.get_status()["state"] == "running":
+      raise ApiError("模型還在安裝中，請等它完成", 409)
+    updates.restart(params)
+  elif not updates.request(action):
+    raise ApiError("更新程式還沒啟動，請過幾秒再試", 409)
+  return jsonify({"ok": True})
+
+
+@app.errorhandler(models.NoList)
+def no_list_of_models(_):
+  return jsonify({"error": "讀不到模型清單，請確認 C3 能上網後再試一次"}), 503
+
+
+@app.errorhandler(models.Busy)
+def installer_is_busy(_):
+  return jsonify({"error": models.ERRORS["busy"]}), 409
+
+
+@app.route("/api/models")
+def api_models():
+  require(OFF, PARK)
+  return jsonify(models.get_models())
+
+
+@app.route("/api/models", methods=["POST"])
+def api_choose_model():
+  """The id of the built-in model is null. That one doesn't need the list, so it's always possible to go back to it."""
+  body = json_body()
+  if "id" not in body:
+    raise ApiError("invalid request", 400)
+  require(OFF, PARK)
+  model = None
+  if body["id"] is not None:
+    model = models.get_model(body["id"])
+    if model is None:
+      raise ApiError("清單裡沒有這個模型", 404)
+  states = models.allowed_states(model)
+  if PARK not in states:
+    require_off()
+  if Params().get_bool("IsEngaged"):
+    raise ApiError("請先解除 openpilot，再換模型", 423)
+  installer.start(model, states)
+  return jsonify({"ok": True})
+
+
+@app.route("/api/models/cancel", methods=["POST"])
+def api_cancel_install():
+  json_body()
+  installer.stop("已取消，仍使用原本的模型。")
+  return jsonify({"ok": True})
+
+
 @app.route("/about")
 def about():
   return render_template("about.html")
@@ -519,12 +602,15 @@ def open_error_log(file_name):
 def monitor() -> None:
   """Driving always wins from what is still running."""
   while True:
-    if vehicle_state() == DRIVE:
+    state = vehicle_state()
+    if state == DRIVE:
       fleet.stop_ffmpeg()
+    installer.check(state)
     time.sleep(0.5)
 
 
 def stop(*_) -> None:
+  installer.stop("行車紀錄網頁重新啟動了，請再安裝一次。")
   fleet.shut_down()
   os._exit(0)
 

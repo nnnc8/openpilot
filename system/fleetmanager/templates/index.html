@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link href="{{ url_for('static', filename='favicon.ico') }}" rel="icon">
+  <link href="{{ url_for('static', filename='leaflet/leaflet.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='app.css') }}" rel="stylesheet">
   <title>行車紀錄</title>
 </head>
@@ -44,23 +45,41 @@
       </section>
 
       <main id="viewer" hidden>
-        <button id="close" class="close">‹ 回清單</button>
-        <div class="screen">
-          <video id="video" playsinline preload="metadata"></video>
-          <p id="clock" class="clock"></p>
-          <div id="notice" class="notice" hidden>
-            <strong id="notice-title"></strong>
-            <span id="notice-text"></span>
-            <button id="notice-button" hidden></button>
+        <div class="viewer-top">
+          <button id="close" class="close" aria-label="回清單">‹ 清單</button>
+          <div class="title-row">
+            <h2 id="title"></h2>
+            <span id="subtitle" class="muted"></span>
           </div>
         </div>
-
-        <div class="title-row">
-          <h2 id="title"></h2>
-          <span id="subtitle" class="muted"></span>
+        <div class="stage">
+          <div id="screen" class="screen">
+            <video id="video" playsinline preload="metadata"></video>
+            <canvas id="preview" class="preview" width="352" height="220" hidden></canvas>
+            <p id="clock" class="clock"></p>
+            <div id="notice" class="notice" hidden>
+              <strong id="notice-title"></strong>
+              <span id="notice-text"></span>
+              <button id="notice-button" hidden></button>
+            </div>
+          </div>
+          <div id="track" class="track" hidden>
+            <div id="map" role="group" aria-label="行車軌跡"></div>
+            <div class="map-buttons">
+              <button id="map-all" hidden>看整趟</button>
+              <button id="map-back" hidden>回到影片位置</button>
+            </div>
+            <div class="map-zoom">
+              <button id="map-in" aria-label="放大地圖">＋</button>
+              <button id="map-out" aria-label="縮小地圖">−</button>
+            </div>
+            <div class="map-notes">
+              <p id="map-hint"></p>
+              <p id="map-offline" hidden>底圖載入不了，軌跡仍可使用。</p>
+            </div>
+          </div>
         </div>
         <input id="seek" type="range" min="0" step="1" aria-label="播放位置">
-        <div id="events" class="chips"></div>
 
         <div class="controls">
           <div>
@@ -70,6 +89,8 @@
           </div>
           <div id="cameras" class="tabs"></div>
         </div>
+        <div id="events" class="chips"></div>
+        <p id="no-track" class="muted" hidden></p>
 
         <section class="clip" aria-label="片段">
           <div class="clip-row">
@@ -127,6 +148,8 @@
       <button id="confirm-delete" class="primary danger">刪除</button>
     </div>
   </dialog>
+  <script src="{{ url_for('static', filename='leaflet/leaflet.js') }}"></script>
+  <script src="{{ url_for('static', filename='map.js') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

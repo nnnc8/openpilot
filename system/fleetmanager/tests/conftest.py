@@ -14,8 +14,9 @@ START = 1782000000  # 2026-06-21 08:00:00 in Taiwan
 TAIPEI = (25.0445, 121.5230)  # 中正區
 
 
-def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, critical=None, bookmarks=(), gps=TAIPEI, seconds=60, video_start=None) -> None:
-  """accels, enabled and critical are functions of the time in the segment"""
+def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, critical=None, bookmarks=(), gps=TAIPEI, accuracy=None,
+               seconds=60, video_start=None) -> None:
+  """accels, enabled, critical, accuracy, and also speed and gps when they change, are functions of the time in the segment"""
   payload = bytearray()
   boot = 5_000_000_000
 
@@ -28,7 +29,7 @@ def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, c
   for i in range(seconds * 10):
     t = i / 10
     msg = add("carState", t)
-    msg.carState.vEgo = speed
+    msg.carState.vEgo = speed(t) if callable(speed) else speed
     msg.carState.aEgo = accels(t) if accels else 0.
     payload += msg.to_bytes()
     msg = add("selfdriveState", t)
@@ -37,8 +38,10 @@ def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, c
     payload += msg.to_bytes()
     if gps and i % 10 == 0:
       msg = add("gpsLocation", t)
-      msg.gpsLocation.hasFix = True
-      msg.gpsLocation.latitude, msg.gpsLocation.longitude = gps
+      position = gps(t) if callable(gps) else gps
+      msg.gpsLocation.hasFix = position is not None
+      msg.gpsLocation.latitude, msg.gpsLocation.longitude = position or (0., 0.)
+      msg.gpsLocation.horizontalAccuracy = accuracy(t) if accuracy else 0.
       msg.gpsLocation.unixTimestampMillis = int((start + t) * 1000)
       payload += msg.to_bytes()
   if video_start is not None:

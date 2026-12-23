@@ -65,6 +65,7 @@ else:
 
 _encode_lock = threading.Lock()
 _copy_lock = threading.Lock()
+_preview_lock = threading.Lock()
 _prune_lock = threading.Lock()
 _ffmpeg_processes: set[subprocess.Popen] = set()
 _shutting_down = threading.Event()
@@ -110,6 +111,11 @@ def get_index_root() -> str:
 
 def get_index_path(name: str) -> str:
   return os.path.join(get_index_root(), f"{name}.json")
+
+
+def get_track_path(segment_id: str) -> str:
+  """Not in the index, because the list of trips reads all of those."""
+  return os.path.join(get_index_root(), f"{segment_id}.track")
 
 
 def write_json(path: str, data: Any) -> None:
@@ -260,6 +266,12 @@ def is_encoding(command: list[str]) -> bool:
   return "libx264" in command
 
 
+def _get_lock(command: list[str]) -> threading.Lock:
+  if is_encoding(command):
+    return _encode_lock
+  return _preview_lock if "mjpeg" in command else _copy_lock
+
+
 def _track(command: list[str], **kwargs) -> subprocess.Popen:
   process = subprocess.Popen(command, **kwargs)
   _ffmpeg_processes.add(process)
@@ -319,7 +331,7 @@ def render_cached(cache_path: str, source_paths: list[str], build_command: Calla
     stem, extension = os.path.splitext(cache_path)
     cache_path = f"{stem}-{sum(os.path.getsize(path) for path in source_paths)}{extension}"
   # one of each kind at a time: they are heavy, and the browser often asks for the same file twice
-  with _encode_lock if is_encoding(build_command(cache_path)) else _copy_lock:
+  with _get_lock(build_command(cache_path)):
     if not os.path.exists(cache_path):
       prune_cache()
       os.makedirs(os.path.dirname(cache_path), exist_ok=True)

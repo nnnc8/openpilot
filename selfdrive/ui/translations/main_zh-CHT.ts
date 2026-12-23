@@ -1462,7 +1462,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>The following time changes with your speed:&lt;br&gt;Aggressive: 0.95 to 1.1 seconds&lt;br&gt;Standard: 1.2 to 1.35 seconds&lt;br&gt;Relaxed: 1.55 to 1.9 seconds</source>
-        <translation>車速越快，與前車保持的秒數越長：&lt;br&gt;積極：0.95 到 1.1 秒&lt;br&gt;標準：1.2 到 1.35 秒&lt;br&gt;舒適：1.55 到 1.9 秒</translation>
+        <translation>車速越快，與前車保持的秒數越長：&lt;br&gt;積極：0.95 到 1.1 秒&lt;br&gt;標準：1.2 到 1.35 秒&lt;br&gt;輕鬆：1.55 到 1.9 秒</translation>
     </message>
     <message>
         <source>Eases off the brake in the final moments of a stop for a gentle landing. Planned braking is never softened.</source>
@@ -1549,7 +1549,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>Record and Upload Driver Camera</source>
-        <translation>錄下車內影像</translation>
+        <translation>錄下並上傳車內影像</translation>
     </message>
     <message>
         <source>Upload data from the driver facing camera and help improve the driver monitoring algorithm.</source>
@@ -1661,7 +1661,7 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     </message>
     <message>
         <source>Record and Upload Microphone Audio</source>
-        <translation>錄下車內聲音</translation>
+        <translation>錄下並上傳車內聲音</translation>
     </message>
     <message>
         <source>Record and store microphone audio while driving. The audio will be included in the dashcam video in comma connect.</source>

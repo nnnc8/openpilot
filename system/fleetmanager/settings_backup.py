@@ -29,16 +29,16 @@ TOGGLES = {
   "OnroadScreenOff": "行車時關閉螢幕",
   "OpenpilotEnabledToggle": "啟用 openpilot",
   "ExperimentalMode": "實驗模式",
-  "DisengageOnAccelerator": "油門取消控車",
-  "IsLdwEnabled": "啟用車道偏離警告",
+  "DisengageOnAccelerator": "踩油門時解除控制",
+  "IsLdwEnabled": "車道偏離警告",
   "AlwaysOnDM": "駕駛監控常開",
-  "RecordFront": "記錄並上傳駕駛監控影像",
-  "RecordAudio": "錄製並上傳麥克風音訊",
+  "RecordFront": "錄下並上傳車內影像",
+  "RecordAudio": "錄下並上傳車內聲音",
   "IsMetric": "使用公制單位",
 }
 # the value is the index in the list
 CHOICES = {
-  "LongitudinalPersonality": ("駕駛風格", ("積極", "標準", "舒適")),
+  "LongitudinalPersonality": ("駕駛風格", ("積極", "標準", "輕鬆")),
   "AccelPersonality": ("加速風格", ("運動", "普通", "節能", "預設")),
 }
 

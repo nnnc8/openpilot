@@ -120,6 +120,15 @@ void DrivingModelSelectorControl::selectModel() {
   startList();
 }
 
+// The dialog scrolls, so nothing of a long error gets cut off
+static QString resultText(const QString &title, const QString &text, const QStringList &details = {}) {
+  QString html = QString("<p style='font-size: 60px;'>%1</p><p style='font-size: 48px;'>%2</p>").arg(title.toHtmlEscaped(), text.toHtmlEscaped());
+  if (!details.isEmpty()) {
+    html += QString("<p style='font-size: 36px; color: #A6B0BE;'>%1</p>").arg(details.join('\n').toHtmlEscaped().replace('\n', "<br>"));
+  }
+  return html;
+}
+
 void DrivingModelSelectorControl::startInstall(const QString &model_id, const QString &model_name) {
   if (uiState()->scene.started || uiState()->engaged()) {
     ConfirmationDialog::alert(tr("Disengage and go offroad before installing a driving model."), this);
@@ -127,7 +136,9 @@ void DrivingModelSelectorControl::startInstall(const QString &model_id, const QS
   }
 
   pending_model_name = model_name;
-  install_note.clear();
+  install_speed.clear();
+  error_reason.clear();
+  error_lines.clear();
   operation = Operation::Install;
   operation_output.clear();
   pending_output.clear();
@@ -194,12 +205,15 @@ void DrivingModelSelectorControl::handleProgressLine(const QByteArray &line) {
 
   if (operation == Operation::Install) {
     // shown in the result dialog, so a failure explains itself without reading the log
-    const QString note_prefix = "MODEL_NOTE ";
-    const QString error_prefix = "model_selector: ";
-    if (text.startsWith(note_prefix)) {
-      install_note = text.mid(note_prefix.size()).left(300);
+    const QString speed_prefix = "MODEL_SPEED ";
+    const QString reason_prefix = "MODEL_ERROR ";
+    const QString error_prefix = "MODEL_ERROR_LINE ";
+    if (text.startsWith(speed_prefix)) {
+      install_speed = text.mid(speed_prefix.size()).split(' ');
+    } else if (text.startsWith(reason_prefix)) {
+      error_reason = text.mid(reason_prefix.size());
     } else if (text.startsWith(error_prefix)) {
-      install_note = text.mid(error_prefix.size()).left(300);
+      error_lines << text.mid(error_prefix.size()).left(300);
     }
   }
 
@@ -228,6 +242,27 @@ void DrivingModelSelectorControl::handleProgressLine(const QByteArray &line) {
   } else if (status.startsWith("using_cached")) {
     setValue(tr("Using cached model..."));
   }
+}
+
+QString DrivingModelSelectorControl::speedText() const {
+  if (install_speed.size() != 2) {
+    return "";
+  }
+  const QString text = tr("One frame takes %1 ms on this device, the limit is %2 ms.").arg(install_speed[0], install_speed[1]);
+  return install_speed[0].toDouble() > install_speed[1].toDouble() ? tr("Too slow, don't drive with this model.") + " " + text : text;
+}
+
+QString DrivingModelSelectorControl::errorText() const {
+  // the reasons are from tools/model_selector.py
+  const QMap<QString, QString> texts = {
+    {"download", tr("The download failed. Check the internet connection and try again.")},
+    {"space", tr("There is not enough free storage.")},
+    {"memory", tr("The device ran out of memory while preparing the model. Restart it and try again.")},
+    {"unsupported", tr("This model doesn't work with this version of openpilot.")},
+    {"compile", tr("The model could not be compiled for this device.")},
+    {"busy", tr("Another model is still being installed.")},
+  };
+  return texts.value(error_reason, tr("Something unexpected went wrong."));
 }
 
 void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitStatus exit_status) {
@@ -338,12 +373,13 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
     if (exit_status == QProcess::NormalExit && exit_code == 0) {
       params.putBool("OnroadCycleRequested", true);
       refresh();
-      const QString message = tr("Installed %1. Log: %2").arg(pending_model_name, log_file);
-      ConfirmationDialog::alert(install_note.isEmpty() ? message : message + "\n\n" + install_note, this);
+      ConfirmationDialog::rich(resultText(tr("Installed %1").arg(pending_model_name), speedText()), this);
     } else {
       setValue(tr("Failed"));
-      const QString message = tr("Model installation failed. Log: %1").arg(log_file);
-      ConfirmationDialog::alert(install_note.isEmpty() ? message : message + "\n\n" + install_note, this);
+      const QString version = QString::fromStdString(params.get("GitBranch") + " " + params.get("GitCommit").substr(0, 7));
+      ConfirmationDialog::rich(resultText(tr("%1 could not be installed").arg(pending_model_name),
+                                          errorText() + " " + tr("The model that you were using is still selected."),
+                                          QStringList{version} + error_lines), this);
     }
   }
 }

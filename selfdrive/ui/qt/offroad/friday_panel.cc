@@ -167,6 +167,10 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     tr("Plays a sound when you have stopped and the car ahead drives off. It never moves the car. Check the traffic light and the road yourself."),
     "../assets/icons/friday_follow.svg", next_start);
 
+  FridayToggle *green_light = addToggle("GreenLightAlert", tr("Green Light Alert"),
+    tr("Plays a sound when you are first in line and the driving model no longer sees a reason to wait. It can't read the light itself, so it can be wrong or stay silent. It never moves the car. Check the traffic light and the road yourself."),
+    "../assets/icons/friday_follow.svg", next_start);
+
   FridayToggle *dash_chime = addToggle("DashChime", tr("Reminders from the Instrument Cluster"),
     tr("Short reminders beep from the car instead of this device. Repeating and urgent warnings, and engaging and disengaging, still sound here."),
     "../assets/icons/friday_quiet.svg", next_start);
@@ -216,7 +220,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
   addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause, early_steer_cut});
   addGroup(tr("Following and braking"), {stock_long, dynamic_follow, high_speed_gap, early_lead_braking, coast_mode, smooth_stops, vision_turns, brake_hold, brake_hold_guarded, brake_hold_on_press, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
-  addGroup(tr("Alerts and other"), {lead_departure, dash_chime, quiet, meter_brightness, screen_off, file_server, door_locks, car});
+  addGroup(tr("Alerts and other"), {lead_departure, green_light, dash_chime, quiet, meter_brightness, screen_off, file_server, door_locks, car});
   tabs_layout->addStretch(1);
   tabs->button(0)->setChecked(true);
 

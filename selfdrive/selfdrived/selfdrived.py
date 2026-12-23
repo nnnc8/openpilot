@@ -21,6 +21,7 @@ from openpilot.selfdrive.controls.lib.blinker_pause import BlinkerPause
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.events import Events, ET
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
+from openpilot.selfdrive.selfdrived.green_light import GreenLight
 from openpilot.selfdrive.selfdrived.lead_departure import LeadDeparture
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.steering_pause import SteeringPause
@@ -133,6 +134,7 @@ class SelfdriveD(CruiseHelper):
 
     self.nn_alert_shown = False
     self.lead_departure = LeadDeparture(self.params)
+    self.green_light = GreenLight(self.params)
     self.blinker_pause = BlinkerPause(self.params)
     self.steering_pause = SteeringPause(self.params)
 
@@ -225,6 +227,8 @@ class SelfdriveD(CruiseHelper):
     long_engaged = self.enabled and self.CP.openpilotLongitudinalControl
     if self.lead_departure.update(CS, self.sm['radarState'].leadOne, self.sm.all_checks(['radarState']), long_engaged):
       self.events.add(EventName.leadDeparture)
+    if self.green_light.update(CS, self.sm['modelV2'], self.sm['radarState'].leadOne, self.sm.all_checks(['modelV2', 'radarState']), long_engaged):
+      self.events.add(EventName.greenLight)
 
     # controlsd releases the steering for as long as steeringPaused is present
     if self.steering_pause.update(CS):

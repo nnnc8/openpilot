@@ -1705,6 +1705,14 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>停車等待時，前車開走會發出提示音。只提醒，不會讓車子起步。請自行確認號誌和路況。</translation>
     </message>
     <message>
+        <source>Green Light Alert</source>
+        <translation>綠燈提醒</translation>
+    </message>
+    <message>
+        <source>Plays a sound when you are first in line and the driving model no longer sees a reason to wait. It can&apos;t read the light itself, so it can be wrong or stay silent. It never moves the car. Check the traffic light and the road yourself.</source>
+        <translation>停在第一台時，駕駛模型判斷可以前進就發出提示音。它不能直接辨識燈號，可能誤報或沒響。只提醒，不會讓車子起步。請自行確認號誌和路況。</translation>
+    </message>
+    <message>
         <source>Steering</source>
         <translation>轉向</translation>
     </message>

@@ -148,6 +148,8 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     steeringPaused @109;
     steeringPausedByButton @110;
     steeringResumedByButton @111;
+    reserved112 @112;  # taken by the fix for a stopped model, replace this line when merging it
+    greenLight @113;
   }
 }
 

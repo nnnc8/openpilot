@@ -1029,6 +1029,14 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.PERMANENT: torque_nn_load_alert,
   },
 
+  EventName.greenLight: {
+    ET.PERMANENT: Alert(
+      "可能已是綠燈，請確認",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
   EventName.leadDeparture: {
     ET.PERMANENT: Alert(
       "前車已起步",

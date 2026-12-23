@@ -34,6 +34,7 @@ TOGGLES = {
   "BrakeHoldOnPress": "煞停維持：踩深才啟動",
   "ReverseAccChange": "定速 +/- 大級距",
   "LeadDepartureAlert": "前車起步提醒",
+  "GreenLightAlert": "綠燈提醒",
   "DashChime": "儀表板提示音",
   "QuietDrive": "安靜模式",
   "MeterBrightness": "螢幕亮度跟隨儀表板",

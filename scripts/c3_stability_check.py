@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
 import time
@@ -129,8 +128,8 @@ def collect_process_status(manager_timeout: float) -> dict[str, bool]:
 
 def process_matches(pattern: str) -> bool:
   try:
-    completed = subprocess.run(["pgrep", "-f", pattern], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    if completed.returncode == 0:
+    pgrep = subprocess.run(["pgrep", "-f", pattern], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    if pgrep.returncode == 0:
       return True
   except OSError:
     pass

@@ -125,7 +125,7 @@ void DrivingModelSelectorControl::selectModel() {
 static QString resultText(const QString &title, const QString &text, const QStringList &details = {}) {
   QString html = QString("<p style='font-size: 60px;'>%1</p><p style='font-size: 48px;'>%2</p>").arg(title.toHtmlEscaped(), text.toHtmlEscaped());
   if (!details.isEmpty()) {
-    html += QString("<p style='font-size: 36px; color: #A6B0BE;'>%1</p>").arg(details.join('\n').toHtmlEscaped().replace('\n', "<br>"));
+    html += tesla_theme::css("<p style='font-size: 36px; color: @muted;'>%1</p>").arg(details.join('\n').toHtmlEscaped().replace('\n', "<br>"));
   }
   return html;
 }

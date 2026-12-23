@@ -271,7 +271,8 @@ protected:
     QFont text_font = font();
     text_font.setPixelSize(size);
     while (size > MIN_FONT_SIZE && QFontMetrics(text_font).horizontalAdvance(full_text) > width) {
-      text_font.setPixelSize(--size);
+      size -= FONT_STEP;
+      text_font.setPixelSize(size);
     }
 
     QString text = full_text;
@@ -293,8 +294,9 @@ protected:
   }
 
 private:
-  static constexpr int MAX_FONT_SIZE = 44;  // also in the style of the list
+  static constexpr int MAX_FONT_SIZE = 48;  // also in the style of the list
   static constexpr int MIN_FONT_SIZE = 36;
+  static constexpr int FONT_STEP = 12;  // the pixels of Cubic 11 are only even at multiples of this
   const QString full_text;
   int font_size = MAX_FONT_SIZE;
 };

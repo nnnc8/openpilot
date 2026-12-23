@@ -81,6 +81,8 @@ static void update_state(UIState *s) {
   }
   scene.started = sm["deviceState"].getDeviceState().getStarted() && scene.ignition;
   scene.alka_active = sm["topControlsState"].getTopControlsState().getAlkaActive();
+  scene.selfdrive_lost = scene.started && sm.rcv_frame("selfdriveState") >= scene.started_frame &&
+                         sm.frame - sm.rcv_frame("selfdriveState") > UI_FREQ;
 
   auto params = Params();
   scene.recording_audio = params.getBool("RecordAudio") && scene.started;

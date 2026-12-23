@@ -31,6 +31,7 @@ void HudRenderer::updateState(const UIState &s) {
   status = s.status;
   alka_active = s.scene.alka_active;
   enabled = selfdrive_state.getEnabled();
+  selfdrive_lost = s.scene.selfdrive_lost;
   experimental_mode = selfdrive_state.getExperimentalMode();
   has_alert = sm.rcv_frame("selfdriveState") > s.scene.started_frame &&
               selfdrive_state.getAlertSize() != cereal::SelfdriveState::AlertSize::NONE;
@@ -94,7 +95,7 @@ void HudRenderer::draw(QPainter &p, const QRect &surface_rect) {
   if (blindspot_left) drawBlindspot(p, surface_rect, true, blinker_left);
   if (blindspot_right) drawBlindspot(p, surface_rect, false, blinker_right);
 
-  if (is_cruise_available || alka_active) {
+  if (is_cruise_available || alka_active || selfdrive_lost) {
     drawStatusPanel(p);
   }
   drawCurrentSpeed(p, surface_rect);
@@ -120,7 +121,10 @@ void HudRenderer::drawStatusPanel(QPainter &p) {
 
   QString text = tr("Standby");
   QColor color = tesla_theme::text_muted();
-  if (status == STATUS_OVERRIDE) {
+  if (selfdrive_lost) {
+    text = tr("No signal");
+    color = tesla_theme::danger();
+  } else if (status == STATUS_OVERRIDE) {
     text = tr("You drive");
     color = tesla_theme::text();
   } else if (enabled) {

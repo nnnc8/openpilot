@@ -85,7 +85,12 @@ void OnroadWindow::updateState(const UIState &s) {
   alerts->updateState(s);
   nvg->updateState(s);
 
-  QColor bgColor = bg_colors[s.scene.alka_active && s.status == STATUS_DISENGAGED? STATUS_ALKA : s.status];
+  QColor bgColor = bg_colors[s.status];
+  if (s.scene.selfdrive_lost) {
+    bgColor = bg_colors[STATUS_ALERT];
+  } else if (s.scene.alka_active && s.status == STATUS_DISENGAGED) {
+    bgColor = bg_colors[STATUS_ALKA];
+  }
   if (bg != bgColor || indicator_states_changed) {
     // repaint border
     bg = bgColor;

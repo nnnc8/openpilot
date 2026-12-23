@@ -30,6 +30,7 @@ private:
   bool brake_lights = false;
   bool alka_active = false;
   bool enabled = false;
+  bool selfdrive_lost = false;
   bool experimental_mode = false;
   bool curve_slowdown = false;
   bool has_alert = false;

@@ -286,7 +286,7 @@ def api_load(route_id):
 
 def read_backup() -> tuple[dict, int]:
   if (request.content_length or 0) > settings_backup.MAX_BYTES:
-    raise ApiError("這不是 FRIDAY 的設定檔", 400)
+    raise ApiError("這不是 DSF 的設定檔", 400)
   try:
     return settings_backup.parse(json_body().get("backup"))
   except settings_backup.InvalidBackup as e:

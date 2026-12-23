@@ -42,6 +42,7 @@ Sidebar::Sidebar(QWidget *parent) : QFrame(parent), onroad(false), flag_pressed(
   flag_img = loadPixmap("../assets/icons/friday_bookmark.svg", QSize(64, 64));
   settings_img = loadPixmap("../assets/icons/friday_settings.svg", QSize(64, 64));
   mic_img = loadPixmap("../assets/icons/microphone.png", QSize(36, 36));
+  logo_img = loadPixmap("../assets/icons/dsf_logo.svg", QSize(84, 84));
   link_img = loadPixmap("../assets/icons/link.png", QSize(48, 48));
 
   connect(this, &Sidebar::valueChanged, [=] { update(); });
@@ -175,4 +176,8 @@ void Sidebar::paintEvent(QPaintEvent *event) {
   drawMetric(p, temp_status, 376);
   drawMetric(p, panda_status, 536);
   drawMetric(p, connect_status, 696);
+
+  if (!onroad) {
+    p.drawPixmap(MARGIN, height() - MARGIN - logo_img.height(), logo_img);
+  }
 }

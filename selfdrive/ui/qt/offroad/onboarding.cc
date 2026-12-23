@@ -79,7 +79,7 @@ void TrainingGuide::paintEvent(QPaintEvent *event) {
   if (currentIndex > 0 && currentIndex < (boundingRect.size() - 2)) {
     const int h = 20;
     const int w = (currentIndex / (float)(boundingRect.size() - 2)) * width();
-    painter.fillRect(QRect(0, height() - h, w, h), QColor("@accent"));
+    painter.fillRect(QRect(0, height() - h, w, h), tesla_theme::accent());
   }
 }
 

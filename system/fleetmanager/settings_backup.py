@@ -85,7 +85,7 @@ def export(params: Params) -> dict:
 def parse(backup) -> tuple[dict, int]:
   """The settings to restore, and how many this version doesn't know. One wrong value rejects the whole file."""
   if not isinstance(backup, dict) or backup.get("format") != FORMAT or not isinstance(backup.get("settings"), dict):
-    raise InvalidBackup("這不是 FRIDAY 的設定檔")
+    raise InvalidBackup("這不是 DSF 的設定檔")
   if backup.get("version") != VERSION:
     raise InvalidBackup("這個設定檔的版本不支援")
 

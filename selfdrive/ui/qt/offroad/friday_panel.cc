@@ -187,7 +187,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     QStackedWidget {
       border: none;
     }
-  )").arg(tesla_theme::text().name(), tesla_theme::text_muted().name(), tesla_theme::blue().name(), tesla_theme::warning_yellow().name(), tesla_theme::panel_hover().name()));
+  )").arg(tesla_theme::text().name(), tesla_theme::text_muted().name(), tesla_theme::accent().name(), tesla_theme::warning_yellow().name(), tesla_theme::panel_hover().name()));
 }
 
 FridayToggle *TimpilotPanel::addToggle(const QString &param, const QString &title, const QString &desc, const QString &icon, const QString &effect) {

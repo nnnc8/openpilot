@@ -21,10 +21,10 @@ namespace {
 const int RECENT_TRIPS = 8;
 const int UTC_OFFSET = 8 * 3600;  // the device's own clock setting is UTC
 
-// the more openpilot does, the brighter
+// blue is the system assisting, white is the driver
 const QColor FULL_COLOR = tesla_theme::blue();
-const QColor STEER_COLOR(0x3F, 0x6A, 0x86);
-const QColor MANUAL_COLOR(0x36, 0x42, 0x53);
+const QColor STEER_COLOR = tesla_theme::blue_dark();
+const QColor MANUAL_COLOR = tesla_theme::text();
 
 const QString PRIMARY = tesla_theme::text().name();
 const QString SECONDARY = tesla_theme::text_muted().name();

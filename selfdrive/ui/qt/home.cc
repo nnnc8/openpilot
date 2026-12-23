@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QHBoxLayout>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QVBoxLayout>
 
@@ -157,6 +158,8 @@ HomeItem::HomeItem(const QString &title, QWidget *parent) : QPushButton(parent) 
 // OffroadHome: the offroad home page
 
 OffroadHome::OffroadHome(QWidget* parent) : QFrame(parent) {
+  background_img = loadPixmap("../assets/images/dsf_home.png");
+
   QVBoxLayout* main_layout = new QVBoxLayout(this);
   main_layout->setContentsMargins(56, 40, 56, 32);
 
@@ -231,9 +234,6 @@ OffroadHome::OffroadHome(QWidget* parent) : QFrame(parent) {
     * {
       color: @text;
     }
-    OffroadHome {
-      background-color: @background;
-    }
     OffroadHome > QPushButton {
       padding: 15px 30px;
       border-radius: 16px;
@@ -241,6 +241,15 @@ OffroadHome::OffroadHome(QWidget* parent) : QFrame(parent) {
     }
   )"));
   version->setStyleSheet(text_style(36, tesla_theme::text_muted()));
+}
+
+void OffroadHome::paintEvent(QPaintEvent *event) {
+  QPainter p(this);
+  p.fillRect(event->rect(), tesla_theme::background());
+  if (center_layout->currentIndex() == 0) {
+    // the image fills the screen, and the sidebar covers its left side
+    p.drawPixmap(width() - background_img.width(), 0, background_img);
+  }
 }
 
 QWidget *OffroadHome::createSummary() {

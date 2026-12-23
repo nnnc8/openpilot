@@ -294,7 +294,7 @@ WifiUI::WifiUI(QWidget *parent, WifiManager* wifi) : QWidget(parent), wifi(wifi)
     QScrollBar::handle:vertical {
       min-height: 0px;
       border-radius: 4px;
-      background-color: @accent;
+      background-color: @button_pressed;
     }
     #forgetBtn {
       font-size: 36px;

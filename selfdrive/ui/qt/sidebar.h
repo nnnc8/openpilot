@@ -39,7 +39,7 @@ protected:
   void mouseReleaseEvent(QMouseEvent *event) override;
   void drawMetric(QPainter &p, const ItemStatus &status, int y);
 
-  QPixmap flag_img, settings_img, mic_img, link_img;
+  QPixmap flag_img, settings_img, mic_img, link_img, logo_img;
   bool onroad, recording_audio, flag_pressed, settings_pressed, mic_indicator_pressed;
   const QMap<cereal::DeviceState::NetworkType, QString> network_type = {
     {cereal::DeviceState::NetworkType::NONE, tr("--")},

@@ -1,13 +1,13 @@
 <div align="center" style="text-align: center;">
 
-<img src="selfdrive/assets/icons/friday_logo.png" width="128" height="128" alt="FRIDAY Logo">
+<img src="selfdrive/assets/icons/dsf_logo.svg" width="128" height="128" alt="DSF Logo">
 
-<h1>FRIDAY</h1>
+<h1>DSF</h1>
 
 <p>
-  <b>FRIDAY is a premium, highly-customized personal AI assistant fork of openpilot.</b>
+  <b>DSF is a premium, highly-customized personal AI assistant fork of openpilot.</b>
   <br>
-  Designed to deliver a refined driving experience, FRIDAY upgrades the driver assistance system in 300+ supported cars with a custom UI theme, advanced Toyota control tuning, drive telemetry, and local hardware diagnostics.
+  Designed to deliver a refined driving experience, DSF upgrades the driver assistance system in 300+ supported cars with a custom UI theme, advanced Toyota control tuning, drive telemetry, and local hardware diagnostics.
 </p>
 
 <h3>
@@ -30,14 +30,14 @@
 
 </div>
 
-FRIDAY is a customized fork built to improve daily drivability, safety, and visual aesthetics. Inspired by other leading forks such as *sunnypilot* and *frogpilot*, it merges advanced control state machines, localization improvements, and telemetry monitoring into a clean, unified platform.
+DSF is a customized fork built to improve daily drivability, safety, and visual aesthetics. Inspired by other leading forks such as *sunnypilot* and *frogpilot*, it merges advanced control state machines, localization improvements, and telemetry monitoring into a clean, unified platform.
 
 ---
 
 ## 🎨 Key Features
 
 ### 1. Visual Aesthetics & Theming
-FRIDAY completely revamps the stock openpilot interface with a premium design language:
+DSF completely revamps the stock openpilot interface with a premium design language:
 * **Zandvoort Blue Theme:** A beautifully unified accent color palette applied across all offroad and onroad settings panels.
 * **Tesla-Inspired Dashboard UI:** Clean, modern drive dashboards featuring custom vehicle models and transparent FSD status markers.
 * **Cubic 11 Font Integration:** Standard system fonts are replaced with [Cubic 11 (立方 11)](https://github.com/AkiCode/cubic-11) for crisp, beautiful Traditional Chinese and English text legibility.
@@ -69,7 +69,7 @@ Keep track of your driving statistics directly from the device:
 ## 💾 Installation
 
 ### Hardware Compatibility
-FRIDAY is designed and optimized specifically for the **comma 3 / 3X** hardware.
+DSF is designed and optimized specifically for the **comma 3 / 3X** hardware.
 
 ### Installation Steps
 1. Perform a factory reset or choose custom software installation on your comma device.
@@ -83,7 +83,7 @@ FRIDAY is designed and optimized specifically for the **comma 3 / 3X** hardware.
 
 ## 🚗 Supported Vehicles
 
-FRIDAY inherits support for **over 300+ vehicles** from stock openpilot. Additionally, it offers deep, customized integration for Toyota and Lexus models equipped with Toyota Safety Sense (TSS2 / TSS-P).
+DSF inherits support for **over 300+ vehicles** from stock openpilot. Additionally, it offers deep, customized integration for Toyota and Lexus models equipped with Toyota Safety Sense (TSS2 / TSS-P).
 
 * Refer to [CARS.md](docs/CARS.md) for the complete list of supported vehicles.
 * Refer to [FORK_AUDIT.md](docs/FORK_AUDIT.md) for audit logs of experimental features borrowed from sunnypilot, frogpilot, and dragonpilot.
@@ -95,7 +95,7 @@ FRIDAY inherits support for **over 300+ vehicles** from stock openpilot. Additio
 We welcome contributions and community improvements.
 
 ### Development Environment Setup
-To get started with developing FRIDAY locally:
+To get started with developing DSF locally:
 ```bash
 git clone https://github.com/nnnc8/openpilot.git
 cd openpilot
@@ -118,11 +118,11 @@ scons common/tests/test_common && common/tests/test_common "journey*"
 
 ## ⚖️ Safety & Licensing
 
-* **Safety Compliance:** FRIDAY maintains openpilot's ISO26262 safety guidelines and compiles safety parameters into the panda firmware. See [SAFETY.md](docs/SAFETY.md) for more details.
-* **Licensing:** FRIDAY is released under the **MIT License**. The [Cubic 11](selfdrive/assets/fonts/Cubic_11_OFL.txt) font is licensed under the SIL Open Font License (OFL).
+* **Safety Compliance:** DSF maintains openpilot's ISO26262 safety guidelines and compiles safety parameters into the panda firmware. See [SAFETY.md](docs/SAFETY.md) for more details.
+* **Licensing:** DSF is released under the **MIT License**. The [Cubic 11](selfdrive/assets/fonts/Cubic_11_OFL.txt) font is licensed under the SIL Open Font License (OFL).
 
 ---
 
 > [!WARNING]
-> **FRIDAY IS ALPHA QUALITY SOFTWARE FOR RESEARCH PURPOSES ONLY.**
+> **DSF IS ALPHA QUALITY SOFTWARE FOR RESEARCH PURPOSES ONLY.**
 > It is not a certified consumer product. You are entirely responsible for complying with local traffic laws and driving safety regulations. Always keep your hands on the wheel and remain ready to take over manual control at any moment.

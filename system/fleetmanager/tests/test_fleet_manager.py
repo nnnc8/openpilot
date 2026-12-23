@@ -130,7 +130,7 @@ def test_download_ticket(client, vehicle, add_segment):
 
 
 def test_pages(user):
-  for path in ("/", "/settings", "/about", "/error_logs"):
+  for path in ("/", "/settings", "/updates", "/about", "/error_logs"):
     assert user.get(path).status_code == 200, path
   assert user.get("/footage/some-route").location == "/"
 
@@ -332,8 +332,9 @@ def test_report(user, vehicle, add_segment):
 
 
 def test_driving_stops_everything(vehicle, monkeypatch):
-  stopped = []
+  stopped, checked = [], []
   monkeypatch.setattr(fleet, "stop_ffmpeg", lambda: stopped.append(state))
+  monkeypatch.setattr(fleet_manager.installer, "check", checked.append)
 
   def sleep(_):
     raise InterruptedError  # one round is enough
@@ -343,3 +344,22 @@ def test_driving_stops_everything(vehicle, monkeypatch):
     with pytest.raises(InterruptedError):
       fleet_manager.monitor()
   assert stopped == [DRIVE]
+  assert checked == [OFF, PARK, DRIVE]
+
+
+def test_the_watcher_survives_errors(vehicle, monkeypatch):
+  vehicle(DRIVE)
+  rounds = []
+
+  def fail(state):
+    raise RuntimeError(state)
+
+  def sleep(_):
+    rounds.append(1)
+    if len(rounds) == 3:
+      raise InterruptedError
+  monkeypatch.setattr(fleet_manager.installer, "check", fail)
+  monkeypatch.setattr(time, "sleep", sleep)
+  with pytest.raises(InterruptedError):
+    fleet_manager.monitor()
+  assert len(rounds) == 3

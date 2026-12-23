@@ -91,6 +91,9 @@ jobs:
 
   build_mac:
     name: build macOS
+    # This fork only runs on the comma three. The build fails in the panda submodule with the compiler that Homebrew installs,
+    # and forks often don't get a macOS runner.
+    if: github.repository == 'commaai/openpilot'
     runs-on: ${{ ((github.repository == 'commaai/openpilot') && ((github.event_name != 'pull_request') || (github.event.pull_request.head.repo.full_name == 'commaai/openpilot'))) && 'namespace-profile-macos-8x14' || 'macos-latest' }}
     steps:
     - uses: actions/checkout@v4
@@ -191,9 +194,45 @@ jobs:
     - name: Build openpilot
       run: |
         ${{ env.RUN }} "scons -j$(nproc)"
+    # The reference logs come from ref_commit of this repo, see selfdrive/test/process_replay/README.md
+    - name: Get reference commit
+      id: ref
+      run: echo "commit=$(cat selfdrive/test/process_replay/ref_commit)" >> $GITHUB_OUTPUT
+    - name: Restore reference logs
+      id: ref-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: .ci_cache/process_replay_refs
+        key: proc-replay-refs-${{ steps.ref.outputs.commit }}
+    - name: Checkout reference commit
+      if: steps.ref-cache.outputs.cache-hit != 'true'
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ steps.ref.outputs.commit }}
+        path: .ci_cache/ref_openpilot
+        submodules: true
+    - name: Generate reference logs
+      if: steps.ref-cache.outputs.cache-hit != 'true'
+      timeout-minutes: 30
+      run: |
+        mkdir -p .ci_cache/process_replay_refs
+        cd .ci_cache/ref_openpilot
+        git lfs pull
+        ${{ env.RUN }} "scons -j$(nproc) && \
+                        selfdrive/test/process_replay/test_processes.py -j$(nproc) --generate-refs && \
+                        chmod -R 777 /tmp/comma_download_cache selfdrive/test/process_replay/fakedata"
+        cp selfdrive/test/process_replay/fakedata/*_${{ steps.ref.outputs.commit }}.zst $GITHUB_WORKSPACE/.ci_cache/process_replay_refs/
+    - name: Save reference logs
+      if: steps.ref-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: .ci_cache/process_replay_refs
+        key: proc-replay-refs-${{ steps.ref.outputs.commit }}
     - name: Run replay
       timeout-minutes: ${{ contains(runner.name, 'nsc') && (steps.dependency-cache.outputs.cache-hit == 'true') && ((steps.setup-step.outputs.duration < 18) && 1 || 2) || 25 }}
       run: |
+        mkdir -p selfdrive/test/process_replay/fakedata
+        cp .ci_cache/process_replay_refs/*.zst selfdrive/test/process_replay/fakedata/
         ${{ env.RUN }} "selfdrive/test/process_replay/test_processes.py -j$(nproc) && \
                         chmod -R 777 /tmp/comma_download_cache"
     - name: Print diff

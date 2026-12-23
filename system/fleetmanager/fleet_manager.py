@@ -164,6 +164,12 @@ def api_name(route_id):
   return jsonify({"name": library.file_stem(get_trip(route_id), start, end)})
 
 
+@app.route("/api/trips/<route_id>/track")
+def api_track(route_id):
+  require(OFF, PARK)
+  return jsonify(library.get_track(get_trip(route_id)))
+
+
 @app.route("/api/trips/<route_id>/save", methods=["POST"])
 def api_save(route_id):
   body = json_body()
@@ -202,6 +208,19 @@ def video(segment_id, camera):
     cloudlog.exception("fleetmanager: failed to prepare a video")
     raise ApiError("這段影片讀不出來", 500) from None
   return send_file(path, mimetype="video/mp4")
+
+
+@app.route("/video/<segment_id>/preview.jpg")
+def preview(segment_id):
+  require(OFF, PARK)
+  try:
+    path = media.get_preview(segment_id)
+  except FileNotFoundError:
+    raise ApiError("找不到這段影片", 404) from None
+  except RuntimeError:
+    cloudlog.exception("fleetmanager: failed to make a preview")
+    raise ApiError("這段影片讀不出來", 500) from None
+  return send_file(path, mimetype="image/jpeg")
 
 
 @app.route("/api/trips/<route_id>/clip/<camera>")

@@ -15,6 +15,15 @@ def read_index(num=0):
     return json.load(f)
 
 
+def read_track(num=0):
+  with open(fleet.get_track_path(f"{ROUTE}--{num}")) as f:
+    return json.load(f)
+
+
+def north(t):
+  return 25 + t / 1e4, 121.5
+
+
 @pytest.mark.parametrize("lat, lon, town", [
   (25.0339, 121.5645, ("台北市", "信義區")),
   (25.0142, 121.4594, ("新北市", "板橋區")),
@@ -45,6 +54,46 @@ def test_times_are_those_of_the_video(add_segment):
   assert [e["t"] for e in index["events"]] == [0., 17.]
   assert index["startTime"] == pytest.approx(START + 3, abs=0.01)
   assert index["duration"] == pytest.approx(57, abs=0.2)
+
+
+def test_track(add_segment):
+  add_segment(0, gps=north, video_start=0.5)
+  index_all()
+  track = read_track()
+  assert track[:3] == [[0., 25., 121.5], [0.5, 25.0001, 121.5], [1.5, 25.0002, 121.5]]
+  assert len(track) == 60
+
+
+def test_track_without_a_good_position(add_segment):
+  # in a tunnel, and between high buildings
+  add_segment(0, gps=lambda t: None if 10 <= t < 20 else north(t), accuracy=lambda t: 200. if 30 <= t < 40 else 5.)
+  add_segment(1, gps=None)
+  index_all()
+  assert [t for t, _, _ in read_track()] == [*range(10), *range(20, 30), *range(40, 60)]
+  assert read_track(1) == []
+
+
+def test_track_of_a_stop(add_segment):
+  # the position drifts, but the car doesn't move
+  add_segment(0, gps=north, speed=lambda t: 0. if 20 < t < 40 else 10.)
+  add_segment(1, gps=north, speed=0.)
+  index_all()
+  track = read_track()
+  assert [p for p in track if 20 <= p[0] < 40] == [[20., *north(20)], [39., *north(20)]]
+  assert len(track) == 42
+  assert read_track(1) == [[0., *north(0)], [59., *north(0)]]
+
+
+def test_track_for_an_older_index(add_segment):
+  add_segment(0, accels=lambda t: -4. if t < 2 else 0.)
+  index_all()
+  track = read_track()
+  os.remove(fleet.get_track_path(f"{ROUTE}--0"))
+  library.set_saved(library.get_trip(ROUTE), 0, 10, False)
+  assert index_all() == 1
+  assert read_track() == track
+  # that was up to the user
+  assert not has_preserve_xattr(f"{ROUTE}--0")
 
 
 def test_ordinary_driving_has_no_events(add_segment):
@@ -127,7 +176,8 @@ def test_newest_first(add_segment, monkeypatch):
   for num in range(9, 12):
     add_segment(num)
   indexed = []
-  monkeypatch.setattr(indexer, "index_segment", lambda segment_id: indexed.append(segment_id) or fleet.write_json(fleet.get_index_path(segment_id), {}))
+  index_segment = indexer.index_segment
+  monkeypatch.setattr(indexer, "index_segment", lambda segment_id: indexed.append(segment_id) or index_segment(segment_id))
   index_all()
   assert indexed == [f"{ROUTE}--{num}" for num in (11, 10, 9)]
 

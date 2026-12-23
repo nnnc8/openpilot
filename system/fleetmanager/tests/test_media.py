@@ -53,6 +53,27 @@ def test_recording_segment_keeps_one_version(video_route, log_root):
   assert media.get_playable(f"{video_route}--2", "qcamera", "2") != first
 
 
+def test_preview(log_root, tmp_path):
+  segment_id = "0000012a--c20ba54385--0"
+  directory = log_root / segment_id
+  directory.mkdir()
+  # another color every three seconds
+  colors = ["red", "green", "blue", "black"] * 5
+  subprocess.run(["ffmpeg", "-loglevel", "error", *(arg for color in colors for arg in ("-f", "lavfi", "-i", f"color=c={color}:s=526x330:r=20:d=3")),
+                  "-filter_complex", "concat=n=20", "-c:v", "libx264", "-preset", "ultrafast", "-g", "15", "-bf", "0", "-f", "mpegts",
+                  str(directory / "qcamera.ts")], check=True)
+  path = media.get_preview(segment_id)
+  assert (probe(path)["streams"][0]["width"], probe(path)["streams"][0]["height"]) == (5 * 352, 4 * 220)
+  assert [frames(path, f"300:180:{352 * (i % 5) + 26}:{220 * (i // 5) + 20}")[0] for i in range(20)] == colors
+
+  # the device lost power
+  data = (directory / "qcamera.ts").read_bytes()
+  (directory / "qcamera.ts").write_bytes(data[:len(data) // 2])
+  path = media.get_preview(segment_id)
+  shown = [frames(path, f"300:180:{352 * (i % 5) + 26}:{220 * (i // 5) + 20}")[0] for i in range(20)]
+  assert shown[:8] == colors[:8] and set(shown[12:]) == {"black"}
+
+
 @pytest.mark.parametrize("camera", ["qcamera", "fcamera"])
 def test_clip(video_route, camera):
   path, name = media.get_clip(library.get_trip(video_route), camera, 5, 13)

@@ -10,7 +10,7 @@ from flask.testing import FlaskClient
 from openpilot.common.params import Params
 from openpilot.system.fleetmanager import auth, fleet_manager
 from openpilot.system.fleetmanager import helpers as fleet
-from openpilot.system.fleetmanager.tests.conftest import ROUTE, index_all, write_log
+from openpilot.system.fleetmanager.tests.conftest import ROUTE, TAIPEI, index_all, write_log
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 from openpilot.system.loggerd.config import get_trash_root
 from openpilot.system.loggerd.deleter import empty_trash
@@ -107,6 +107,8 @@ def test_what_is_allowed(user, vehicle, video_route, state, play, compatible):
   assert user.get("/api/trips").status_code == 200
   assert user.get(f"/video/{video_route}--0/qcamera.mp4").status_code == play
   assert user.get(f"/video/{video_route}--0/qcamera.mp4?compatible=1").status_code == compatible
+  assert user.get(f"/video/{video_route}--0/preview.jpg").status_code == play
+  assert user.get(f"/api/trips/{video_route}/track").status_code == play
   assert user.get(f"/api/trips/{video_route}/clip/fcamera?start=1&end=8").status_code == play
   assert user.get(f"/api/trips/{video_route}/full/fcamera").status_code == play
   assert user.post(f"/api/trips/{video_route}/merge", json={"start": 1, "end": 8}).status_code == 200
@@ -116,6 +118,14 @@ def test_video_can_be_seeked(user, vehicle, video_route):
   # iPhones don't play a video without this
   response = user.get(f"/video/{video_route}--0/fcamera.mp4", headers={"Range": "bytes=0-1"})
   assert response.status_code == 206 and len(response.data) == 2
+
+
+def test_track(user, vehicle, add_segment):
+  add_segment(0)
+  assert user.get(f"/api/trips/{ROUTE}/track").get_json() == {"points": [], "complete": False}
+  index_all()
+  track = user.get(f"/api/trips/{ROUTE}/track").get_json()
+  assert track["complete"] and track["points"][0] == [0, *TAIPEI]
 
 
 def test_download_names(user, vehicle, video_route):
@@ -139,6 +149,10 @@ def test_errors(user, vehicle, add_segment):
     f"/video/{ROUTE}--9/qcamera.mp4": 404,
     f"/video/{ROUTE}--0/qcamera.mp4?r=../x": 400,
     f"/video/{ROUTE}--0/qcamera.mp4": 500,  # not a real video
+    f"/video/{ROUTE}--0/preview.jpg": 500,
+    f"/video/{ROUTE}--9/preview.jpg": 404,
+    "/video/..--0/preview.jpg": 404,
+    "/api/trips/nope/track": 404,
     "/video/..--0/qcamera.mp4": 404,
     "/api/jobs/nope/file": 404,
   }.items():
@@ -164,7 +178,8 @@ def test_delete(user, vehicle, video_route, add_segment):
   add_segment(0, route=other)
   add_segment(3)
   index_all()
-  assert user.get(f"/video/{video_route}--0/qcamera.mp4").status_code == 200
+  for name in ("qcamera.mp4", "preview.jpg"):
+    assert user.get(f"/video/{video_route}--0/{name}").status_code == 200
   assert user.post(f"/api/trips/{video_route}/merge", json={"start": 1, "end": 8}).status_code == 200
 
   def delete(*route_ids):

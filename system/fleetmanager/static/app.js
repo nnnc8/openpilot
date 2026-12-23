@@ -4,6 +4,8 @@ const SEGMENT_SEC = 60;
 const LEAD_SEC = 10;   // how long before an event to start playing
 const CLIP_SEC = 30;
 const MAX_CLIP_SEC = 600;
+const PREVIEW_SEC = 3;  // media.py has the same numbers
+const PREVIEW_COLUMNS = 5;
 const CAMERAS = [
   {id: "qcamera", label: "前鏡頭", megabytes: 2},  // per minute
   {id: "fcamera", label: "前鏡頭原畫質", megabytes: 75},
@@ -32,9 +34,12 @@ let compatible = false;     // re-encoded, for browsers that can't play HEVC
 let warmed = null;
 let nameTimer = null;
 let pendingTime = null;     // for when the video is loaded
-let dragging = false;       // the position slider
+let dragging = null;        // the position, while it's dragged with the slider or on the map
+let track = null;           // where the car was
+let loadingPreviews = false;
 let listScroll = 0;
 
+const previews = new Map(); // pictures of every segment of the trip, or null when that failed
 const phone = matchMedia("(max-width: 860px)");
 
 // ---- helpers ----
@@ -240,24 +245,30 @@ async function loadTrips() {
   if (selected) selected = new Set(trips.filter((t) => selected.has(t.id)).map((t) => t.id));
   if (trip) trip = trips.find((t) => t.id === trip.id) || trip;
   if (!trip && trips.length && !phone.matches) {
-    trip = trips[0];
+    setTrip(trips[0]);
     seek(0);
     selectClip(0);
   }
   $("viewer").hidden = trip === null;
   renderList();
   renderViewer();
+  loadTrack();
 }
 
 // ---- player ----
 
 const segmentAt = (t) => trip.segments.find((s) => t >= s.t && t < s.t + SEGMENT_SEC);
 
-function openTrip(t, start, play) {
-  const changed = trip?.id !== t.id;
+function setTrip(t) {
   trip = t;
+  segment = track = null;
+  previews.clear();
+  trackMap.setTrack([], []);
+}
+
+function openTrip(t, start, play) {
+  if (trip?.id !== t.id) setTrip(t);
   start = Math.max(0, start);
-  if (changed) segment = null;
   setMessage("");
   if (phone.matches && !document.body.classList.contains("viewing")) {
     listScroll = scrollY;
@@ -267,9 +278,12 @@ function openTrip(t, start, play) {
   $("viewer").hidden = false;
   selectClip(start);
   seek(start, play);
+  trackMap.setTime(position, true);
   renderList();
   renderViewer();
   scrollTo(0, 0);
+  loadTrack();
+  loadPreviews();
 }
 
 function closeViewer() {
@@ -315,6 +329,7 @@ function seek(t, play = wantPlay) {
   hideNotice();
   if (segment?.id !== next.id || !video.getAttribute("src")) {
     segment = next;
+    if (previews.get(next.id) && ["qcamera", "fcamera"].includes(camera)) drawPreview(position);  // until the video is there
     video.src = videoUrl(next);
   }
   pendingTime = position - next.t;
@@ -341,6 +356,7 @@ function warmNext() {
 }
 
 function showNotice(title, text = "", button = "", onClick = null) {
+  $("preview").hidden = true;
   $("notice").hidden = false;
   $("notice-title").textContent = title;
   $("notice-text").textContent = text;
@@ -408,6 +424,112 @@ video.addEventListener("ended", () => {
 });
 video.addEventListener("play", renderPosition);
 video.addEventListener("pause", renderPosition);
+for (const name of ["loadeddata", "seeked", "timeupdate"]) {
+  video.addEventListener(name, () => {
+    if (dragging === null && !video.seeking && video.readyState >= 2) $("preview").hidden = true;
+  });
+}
+
+// ---- looking for a position ----
+
+// The video is too slow to follow a finger, so there are small pictures for that.
+function drag(t) {
+  if (vehicle === "drive") return;
+  if (dragging === null) video.pause();
+  dragging = t;
+  $("screen").classList.add("dragging");
+  $("seek").value = t;
+  renderClock(t);
+  trackMap.setTime(t, true);
+  drawPreview(t);
+  loadPreviews();
+}
+
+function drop(t) {
+  dragging = null;
+  $("screen").classList.remove("dragging");
+  seek(t);
+}
+
+function drawPreview(t) {
+  const s = segmentAt(t);
+  const pictures = s && previews.get(s.id);
+  const canvas = $("preview"), context = canvas.getContext("2d");
+  if (pictures) {
+    const width = pictures.naturalWidth / PREVIEW_COLUMNS;
+    const height = pictures.naturalHeight * PREVIEW_COLUMNS * PREVIEW_SEC / SEGMENT_SEC;
+    // each of them was taken 0.75 seconds after the start of its part
+    const n = Math.min(SEGMENT_SEC / PREVIEW_SEC - 1, Math.floor((t - s.t + 0.75) / PREVIEW_SEC));
+    context.drawImage(pictures, n % PREVIEW_COLUMNS * width, Math.floor(n / PREVIEW_COLUMNS) * height, width, height, 0, 0, canvas.width, canvas.height);
+  } else if (canvas.hidden) {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  }
+  canvas.classList.toggle("waiting", !pictures);  // then it's still the last one, darkened
+  canvas.hidden = false;
+}
+
+// the closest one to where the user is looking
+function nextPreview() {
+  if (!trip || !vehicle || vehicle === "drive" || document.hidden || !$("viewer").offsetParent) return null;
+  const distance = (s) => Math.abs(s.t + SEGMENT_SEC / 2 - (dragging ?? position));
+  return trip.segments.filter((s) => !s.recording && !previews.has(s.id)).sort((a, b) => distance(a) - distance(b))[0];
+}
+
+async function loadPreviews() {
+  if (loadingPreviews) return;
+  loadingPreviews = true;
+  try {
+    for (let s; (s = nextPreview());) {
+      const {id} = trip;
+      const response = await fetch(`/video/${s.id}/preview.jpg`);
+      const pictures = response.ok ? new Image() : null;
+      if (pictures) {
+        pictures.src = URL.createObjectURL(await response.blob());
+        await pictures.decode();
+        URL.revokeObjectURL(pictures.src);
+      }
+      if (trip?.id !== id) continue;
+      previews.set(s.id, pictures);
+      if (dragging !== null) drawPreview(dragging);
+    }
+  } catch { /* no connection, so it goes on the next time */ }
+  loadingPreviews = false;
+}
+
+const trackMap = createTrackMap({
+  onDrag: drag,
+  onDrop: drop,
+  onPick: (event) => openTrip(trip, event.t - LEAD_SEC, true),
+});
+
+async function loadTrack() {
+  if (!trip || !vehicle || vehicle === "drive") {
+    $("track").hidden = $("no-track").hidden = true;
+    return;
+  }
+  if (track === null) {
+    $("track").hidden = !trip.from;  // already takes its place when there will be a map
+    $("no-track").hidden = true;
+  }
+  if (track === null || !track.complete && dragging === null) {
+    const {id} = trip;
+    let result;
+    try {
+      result = await api(`/api/trips/${id}/track`);
+    } catch {
+      return;
+    }
+    if (trip?.id !== id || track !== null && dragging !== null) return;  // it can't be replaced while it's dragged
+    const keepView = Boolean(track?.points.length);
+    track = result;
+    $("track").hidden = !track.points.length;
+    trackMap.setTrack(track.points, trip.events, keepView);
+  }
+  $("track").hidden = !track.points.length;
+  $("no-track").hidden = track.points.length > 0;
+  $("no-track").textContent = track.complete ? "這趟沒有定位，所以沒有地圖。" : "正在整理這趟的軌跡。";
+}
 
 // ---- viewer ----
 
@@ -436,10 +558,11 @@ function size(cameraId, seconds) {
 
 function renderPosition() {
   if (!trip) return;
-  if (!dragging) {
+  if (dragging === null) {
     renderClock(position);
     $("seek").max = trip.duration;
     $("seek").value = position;
+    trackMap.setTime(position);
   }
   $("play").textContent = !video.paused && !video.ended ? "暫停" : "播放";
 }
@@ -561,14 +684,8 @@ $("play").addEventListener("click", () => {
 });
 $("back").addEventListener("click", () => seek(position - 10));
 $("forward").addEventListener("click", () => seek(position + 10));
-$("seek").addEventListener("input", () => {
-  dragging = true;
-  renderClock(Number($("seek").value));
-});
-$("seek").addEventListener("change", () => {
-  dragging = false;
-  seek(Number($("seek").value));
-});
+$("seek").addEventListener("input", () => drag(Number($("seek").value)));
+$("seek").addEventListener("change", () => drop(Number($("seek").value)));
 $("clip-earlier").addEventListener("click", () => {
   if (clip.end - clip.start + 5 <= MAX_CLIP_SEC) clip.start = Math.max(0, clip.start - 5);
   renderClip();
@@ -684,7 +801,7 @@ $("confirm-delete").addEventListener("click", async () => {
     selected = null;
     if (trip && ids.includes(trip.id)) {
       unload();
-      trip = null;
+      setTrip(null);
       if (document.body.classList.contains("viewing")) history.back();
     }
     await loadTrips();
@@ -716,12 +833,15 @@ async function poll() {
   $("driving").hidden = vehicle !== "drive";
   if (vehicle === "drive") {
     selected = null;
+    dragging = null;
+    $("screen").classList.remove("dragging");
     $("confirm").close();
     wantPlay = false;
     unload();
     showNotice("打到 P 檔就能播放");
   } else if (before === "drive" || before === null) {
     hideNotice();
+    for (const [id, pictures] of previews) if (!pictures) previews.delete(id);  // try again
     if (trip) seek(position, false);
   }
   await loadTrips();

@@ -60,6 +60,26 @@ def test_trip_without_a_time(add_segment, monkeypatch):
   assert library.file_stem(trips[1], 10, 40) == "日期不明_00分10秒_重煞車"
 
 
+def test_track(add_segment):
+  for num in range(1, 4):
+    # a log can go on until the next one has started
+    add_segment(num, gps=lambda t, num=num: (25 + (num * 60 + t) / 1e4, 121.5), seconds=62)
+  trip = library.get_trip(ROUTE)
+  assert library.get_track(trip) == {"points": [], "complete": False}
+  index_all()
+  track = library.get_track(trip)
+  assert track["complete"]
+  assert track["points"] == [[t, 25 + (60 + t) / 1e4, 121.5] for t in range(182)]
+
+  # the device lost power
+  with open(fleet.get_track_path(f"{ROUTE}--2"), "w") as f:
+    f.write("[[0.0, 25.01")
+  track = library.get_track(trip)
+  assert not track["complete"] and [t for t, _, _ in track["points"]] == [*range(62), *range(120, 182)]
+  assert index_all() == 1
+  assert library.get_track(trip)["complete"]
+
+
 def test_segment_without_video(add_segment):
   # the device lost power right after it started this one
   add_segment(0)

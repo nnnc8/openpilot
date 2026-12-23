@@ -12,6 +12,7 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 | play and download, which only copies the original video | | ✓ | ✓ |
 | download the CAN messages | | ✓ | ✓ |
 | export and restore the settings | | ✓ | ✓ |
+| lock and unlock the doors, when it is turned on in the settings | | ✓ | |
 | merge cameras, play a version for browsers without HEVC, index new trips | | | ✓ |
 
 `vehicle.py` decides this from the params `IsOnroad` and `InPark`. The UI writes `InPark`, because msgq only has room for 15 readers of `carState`. Everything that is still running gets stopped as soon as it isn't allowed anymore.
@@ -25,6 +26,7 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 - `media.py` makes the videos. Merging does one segment at a time, so it can continue after the car has been used.
 - `signals.py` packs the CAN messages of a few minutes from the full log, for finding out what a message means. Every segment has its own `rlog.zst`, which `LogReader` can read. The position, video, sound, settings and serial numbers are left out. The VIN can be in there, because openpilot sometimes asks the car for it at the start of a trip.
 - `settings_backup.py` exports and restores the settings. Only the settings that are listed there are written to the file or accepted from it. When the power is lost during a restore, the manager finishes it at the next start.
+- `doors.py` asks `card` to lock or unlock the doors, because only `card` may send CAN messages. `card` checks again that the car is in park and at standstill, sends the command once, and answers when the car reports the new state. See `selfdrive/car/door_locks.py`.
 - Saved segments are deleted last when the disk is full, up to 30% of the disk. See `system/loggerd/deleter.py`.
 
 ## Credits

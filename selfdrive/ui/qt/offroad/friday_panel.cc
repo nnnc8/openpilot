@@ -132,6 +132,15 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
        "If this was off when the device started, reboot the device after turning it on."),
     "../assets/icons/friday_file_server.svg");
 
+  FridayToggle *door_locks = addToggle("RemoteDoorLocks", tr("Lock Doors by Phone"),
+    tr("Lock and unlock the doors on the recordings web page while the car is on and in park. Try it with a window open first, and check that you can get back in."),
+    "../assets/icons/friday_file_server.svg", next_start);
+  door_locks->setNote([] {
+    Params params;
+    if (params.getBool("toyota_stock_long")) return tr("No effect while the factory cruise control is used");
+    return params.getBool("fleetmanager") ? QString() : tr("Needs the recordings web page");
+  });
+
   auto car_name = [] {
     const QString car = QString::fromStdString(Params().get("CarModel"));
     return car.isEmpty() || car == "[-Not selected-]" ? tr("Automatic") : car;
@@ -151,7 +160,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
   addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge});
   addGroup(tr("Following and braking"), {stock_long, dynamic_follow, smooth_stops, vision_turns, brake_hold, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
-  addGroup(tr("Alerts and other"), {quiet, screen_off, file_server, car});
+  addGroup(tr("Alerts and other"), {quiet, screen_off, file_server, door_locks, car});
   tabs_layout->addStretch(1);
   tabs->button(0)->setChecked(true);
 

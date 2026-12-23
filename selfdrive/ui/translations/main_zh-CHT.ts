@@ -1219,136 +1219,156 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
 <context>
     <name>TimpilotPanel</name>
     <message>
-        <source>Select Car</source>
-        <translation>選擇車款</translation>
-    </message>
-    <message>
-        <source>Select your car</source>
-        <translation>選擇您的車款</translation>
-    </message>
-    <message>
         <source>Quiet Drive</source>
         <translation>安靜模式</translation>
     </message>
     <message>
         <source>Driving Screen Off</source>
-        <translation>上路關閉螢幕</translation>
-    </message>
-    <message>
-        <source>Turn off the device screen to protect the OLED panel after driving starts. It automatically brightens or turns on when a touch or event occurs.</source>
-        <translation>設備連線後將會關閉螢幕，用以延長 OLED 螢幕的壽命，當觸碰螢幕或有警告提示時，會重新開啟螢幕以進行操作設定及警示駕駛。可以在汽車啟動時切換此功能。</translation>
+        <translation>行車時關閉螢幕</translation>
     </message>
     <message>
         <source>Lateral Controls Always On</source>
-        <translation>全時車道維持</translation>
-    </message>
-    <message>
-        <source>Lateral control will always be on and will not be interrupted by braking.</source>
-        <translation>開啟此功能將會讓車道維持一直開啟，並不會被煞車給中斷。</translation>
+        <translation>橫向控制常開</translation>
     </message>
     <message>
         <source>NNFF Torque Control</source>
-        <translation>開啟 NNFF 控制器</translation>
-    </message>
-    <message>
-        <source>Use Twilsonco&apos;s Neural Network Feedforward torque system for more precise lateral control.</source>
-        <translation>使用 Twilsonco 的神經網絡前饋扭矩系統可實現更精確的橫向控制。</translation>
-    </message>
-    <message>
-        <source> Changing this setting will restart openpilot if the car is powered on.</source>
-        <translation> 若車輛電源為開啟狀態，變更此設定將會重新啟動 openpilot。</translation>
+        <translation>NNFF 轉向控制器</translation>
     </message>
     <message>
         <source>Dynamic Distance Adjustment</source>
-        <translation>動態距離調整</translation>
-    </message>
-    <message>
-        <source>The distance to the lead car will no longer be a fixed reaction time, but will be dynamically adjusted based on the speed of the vehicle.</source>
-        <translation>開啟此功能後，與前車的距離調整將不再是固定的反應時間，而是會依據車速作動態的距離調整。</translation>
+        <translation>動態跟車距離</translation>
     </message>
     <message>
         <source>Smooth Stops</source>
         <translation>平順停車</translation>
     </message>
     <message>
-        <source>Eases off the brake in the final moments of a stop for a gentle landing. Planned braking is never softened. Requires openpilot longitudinal control.</source>
-        <translation>停車前的最後一刻會逐漸放鬆煞車，讓車子平穩停下。系統規劃的煞車力道不會因此減弱。需搭配 openpilot 縱向控制。</translation>
-    </message>
-    <message>
         <source>Blinker Lane Change</source>
-        <translation>開啟方向燈自動變換車道</translation>
-    </message>
-    <message>
-        <source>Change lanes without the need to nudge the steering wheel first.
-Disabled: Need to nudge the steering wheel to change lanes.
-Enabled: Nudgeless.
-Speed limit: Normal mode: above 20mph, Enabled Lateral Controls Always On: above 35mph.</source>
-        <translation>打方向燈即自動變換車道，變換車道不再需要先輕推方向盤。
-關閉選項:  需輕推方向盤啟動換道。
-開啟選項:  不需輕推方向盤即可換道。
-換道速度限制: 一般模式：時速32公里以上, 開啟全時置中功能：時速65公里以上。</translation>
+        <translation>打燈自動變換車道</translation>
     </message>
     <message>
         <source>Vision Based Turn Control</source>
-        <translation>視覺彎道減速</translation>
-    </message>
-    <message>
-        <source>Use vision path predictions to estimate the appropriate speed to drive through turns ahead.</source>
-        <translation>使用視覺路徑預測來估算適當的速度，可自動降速以順利通過前方的轉彎。</translation>
+        <translation>彎道自動減速</translation>
     </message>
     <message>
         <source>Automatic Brake Hold</source>
-        <translation>自動煞停維持</translation>
-    </message>
-    <message>
-        <source>Activates the car&apos;s brakes after 1 seconds stopped. (Only support on Toyota TSS2 Hybrid vehicles)</source>
-        <translation>踩煞車踏板1秒後，啟動自動煞停維持功能。(僅適用於 Toyota TSS2 油電車款)</translation>
+        <translation>煞停維持</translation>
     </message>
     <message>
         <source>ACC +/-: Long Press Reverse</source>
-        <translation>ACC +/-: 反轉長按數值</translation>
-    </message>
-    <message>
-        <source>Change the ACC +/- buttons behavior with cruise speed change in openpilot.
-Disabled (Stock): Short = 1, Long = 5.
-Enabled: Short = 2, Long = 5.</source>
-        <translation>在openpilot中更改ACC +/- 按鈕的行為與巡航速度變化。
-關閉選項 (原廠設定): 短按 = 1, 長按 = 5。
-開啟選項: 短按 = 2, 長按 = 5。</translation>
+        <translation>定速 +/- 大級距</translation>
     </message>
     <message>
         <source>Enable Local File Server</source>
-        <translation>開啟檔案服務器</translation>
-    </message>
-    <message>
-        <source>This will allow you to play or download openpilot driving record files through your browser.
-Use web interface to control it: *http://&amp;lt;device_ip&amp;gt;:8082*.
-Internet access from mobile phone (tethering) is required.</source>
-        <translation>這將允許您透過瀏覽器播放或下載 openpilot 駕駛記錄檔案。
-使用瀏覽器的Web界面連結下面網址以操作導航服務： *http://&lt;device_ip&gt;:8082*.
-開啟此服務需要讓機器連接到網際網路才可運作。</translation>
+        <translation>行車紀錄網頁</translation>
     </message>
     <message>
         <source>Use Toyota Stock Longitudinal Control</source>
-        <translation>使用Toyota原廠蹤向控制</translation>
-    </message>
-    <message>
-        <source>Enable to use Toyota&apos;s stock longitudinal control.</source>
-        <translation>開啟後將以Toyota原廠的蹤向控制加減速，而openpilot只進行方向盤的橫向車道維持。</translation>
+        <translation>使用原廠跟車</translation>
     </message>
     <message>
         <source>Edge Detection During Lane Changes</source>
-        <translation>變換車道時進行邊緣偵測</translation>
+        <translation>路緣偵測</translation>
     </message>
     <message>
-        <source>When the system detects obstacles at the vehicle&apos;s edge, lane change assist functionality will be temporarily suspended.
-NOTE: This will show &apos;Car Detected in Blindspot&apos; warning.</source>
-        <translation>當系統偵測到車輛邊緣有障礙物存在時，將暫緩變換車道輔助功能進行。
-注意：這將顯示「盲點偵測到車輛」警告。</translation>
+        <source>From the next start</source>
+        <translation>重新發動後生效</translation>
     </message>
     <message>
-        <source>FRIDAY will display alerts but only play the most important warning sounds. This feature can be toggled while the car is on.</source>
-        <translation>FRIDAY 會顯示警示，但只播放最重要的警告聲。此功能可在車輛通電時切換。</translation>
+        <source>No effect while the factory cruise control is used</source>
+        <translation>使用原廠跟車時沒有作用</translation>
+    </message>
+    <message>
+        <source>Keeps steering while cruise control is ready, also after you brake. It pauses at a standstill and in reverse.</source>
+        <translation>定速待命時就持續輔助方向盤，踩煞車也不會中斷。車子停住或倒車時會暫停。</translation>
+    </message>
+    <message>
+        <source>Steers with Twilsonco&apos;s neural network instead of the new steering controller. Changing this clears what was learned about the steering and restarts openpilot if the car is on.</source>
+        <translation>改用 Twilsonco 的神經網路控制方向盤，取代新的轉向控制器。切換時會清除已學習的轉向參數，車輛通電時系統會重新啟動。</translation>
+    </message>
+    <message>
+        <source>Restarts openpilot</source>
+        <translation>會重新啟動系統</translation>
+    </message>
+    <message>
+        <source>The new steering controller is not used while this is on</source>
+        <translation>開啟時不會使用新的轉向控制器</translation>
+    </message>
+    <message>
+        <source>On: changes lanes half a second after you signal. Off: you also need to nudge the steering wheel.&lt;br&gt;Works above 32 km/h, or above 64 km/h with Lateral Controls Always On. Check the lane yourself first.</source>
+        <translation>開啟：打方向燈約半秒後自動變換車道。關閉：還要輕推方向盤才會變換。&lt;br&gt;時速 32 公里以上可用；開啟「橫向控制常開」時，要 64 公里以上。變換前請自行確認車道安全。</translation>
+    </message>
+    <message>
+        <source>Holds the lane change when the camera sees a road edge on that side. The screen then shows the blind spot warning.</source>
+        <translation>鏡頭看到該側是道路邊緣時，暫停變換車道。畫面會顯示盲點警示。</translation>
+    </message>
+    <message>
+        <source>Toyota&apos;s own cruise control does the accelerating and braking, and openpilot only steers. Experimental mode and the driving and acceleration personalities have no effect then.</source>
+        <translation>加速和煞車交給 Toyota 原廠系統，openpilot 只控制方向盤。實驗模式、駕駛風格和加速風格都會失去作用。</translation>
+    </message>
+    <message>
+        <source>The following time changes with your speed:&lt;br&gt;Aggressive: 0.95 to 1.1 seconds&lt;br&gt;Standard: 1.2 to 1.35 seconds&lt;br&gt;Relaxed: 1.55 to 1.9 seconds</source>
+        <translation>車速越快，與前車保持的秒數越長：&lt;br&gt;積極：0.95 到 1.1 秒&lt;br&gt;標準：1.2 到 1.35 秒&lt;br&gt;舒適：1.55 到 1.9 秒</translation>
+    </message>
+    <message>
+        <source>Eases off the brake in the final moments of a stop for a gentle landing. Planned braking is never softened.</source>
+        <translation>停住前的最後一刻逐漸放鬆煞車，減少點頭。系統規劃的煞車力道不會減弱。</translation>
+    </message>
+    <message>
+        <source>Slows down for the turns that the camera sees ahead.</source>
+        <translation>依鏡頭看到的前方彎道，提前降低車速。</translation>
+    </message>
+    <message>
+        <source>Holds the brakes after you have stopped for about a second, so you can release the pedal. Press the accelerator to drive off. Doesn&apos;t work while openpilot is engaged, or on steep downhills.</source>
+        <translation>停住約 1 秒後自動維持煞車，可以放開踏板，踩油門就會起步。系統控制車速時，或在較陡的下坡，不會啟動。</translation>
+    </message>
+    <message>
+        <source>On: the +/- buttons change the set speed in larger steps.&lt;br&gt;Off: 1 for a short press, 5 for a long press.</source>
+        <translation>開啟：+/- 鍵改用較大的級距調整定速。&lt;br&gt;關閉：短按 1、長按 5。</translation>
+    </message>
+    <message>
+        <source>Mutes the sounds for engaging and disengaging. All warnings still sound.</source>
+        <translation>關閉啟用和解除時的提示音，其他警示音照常發出。</translation>
+    </message>
+    <message>
+        <source>Turns the screen off while driving. It turns back on when you touch it or when there is a warning.</source>
+        <translation>行駛中關閉螢幕，觸碰螢幕或出現警示時會亮起。</translation>
+    </message>
+    <message>
+        <source>Watch and download your recordings, and export your settings, in the browser of your phone. Scan the QR code in Device to open it.&lt;br&gt;If this was off when the device started, reboot the device after turning it on.</source>
+        <translation>用手機瀏覽器觀看和下載行車紀錄、匯出設定。到「裝置」頁掃描 QR 碼即可開啟。&lt;br&gt;如果裝置開機時這一項是關閉的，打開後需要重新開機。</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>自動辨識</translation>
+    </message>
+    <message>
+        <source>Car</source>
+        <translation>車款</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>變更</translation>
+    </message>
+    <message>
+        <source>Leave this on automatic unless the car isn&apos;t recognized.</source>
+        <translation>除非系統認不出車款，否則請保持自動辨識。</translation>
+    </message>
+    <message>
+        <source>Steering</source>
+        <translation>轉向</translation>
+    </message>
+    <message>
+        <source>Following and braking</source>
+        <translation>跟車與煞車</translation>
+    </message>
+    <message>
+        <source>The driving and acceleration personalities are in Toggles.</source>
+        <translation>駕駛風格和加速風格在「設定」頁。</translation>
+    </message>
+    <message>
+        <source>Alerts and other</source>
+        <translation>提示與其他</translation>
     </message>
 </context>
 <context>
@@ -1475,7 +1495,7 @@ NOTE: This will show &apos;Car Detected in Blindspot&apos; warning.</source>
     </message>
     <message>
         <source>Acceleration Personality</source>
-        <translation>個性化加速模式</translation>
+        <translation>加速風格</translation>
     </message>
     <message>
         <source>Use the openpilot system for adaptive cruise control and lane keep driver assistance. Your attention is required at all times to use this feature.</source>

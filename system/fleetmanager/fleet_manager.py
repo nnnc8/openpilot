@@ -11,7 +11,7 @@ from flask import Flask, Response, jsonify, redirect, render_template, request, 
 
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.fleetmanager import auth, library, media, settings_backup, signals, storage
+from openpilot.system.fleetmanager import auth, doors, library, media, settings_backup, signals, storage
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
@@ -122,7 +122,7 @@ def internal_error(_):
 
 @app.route("/")
 def home_page():
-  return render_template("index.html")
+  return render_template("index.html", doors=doors.is_enabled(Params()))
 
 
 @app.route("/footage")
@@ -310,6 +310,28 @@ def read_backup() -> tuple[dict, int]:
     return settings_backup.parse(json_body().get("backup"))
   except settings_backup.InvalidBackup as e:
     raise ApiError(str(e), 400) from None
+
+
+@app.route("/doors")
+def doors_page():
+  return render_template("doors.html")
+
+
+@app.route("/api/doors")
+def api_doors():
+  params = Params()
+  return jsonify({"state": vehicle_state(), "enabled": doors.is_enabled(params), **doors.read_state(params)})
+
+
+@app.route("/api/doors", methods=["POST"])
+def api_move_doors():
+  action = json_body().get("action")
+  if vehicle_state() != PARK:
+    raise ApiError("車子要發動著，並打到 P 檔", 423)
+  try:
+    return jsonify({"message": doors.move(Params(), action)})
+  except doors.DoorError as e:
+    raise ApiError(str(e), 409) from None
 
 
 @app.route("/settings")

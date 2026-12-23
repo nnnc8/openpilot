@@ -1497,6 +1497,18 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>定速 +/- 大級距</translation>
     </message>
     <message>
+        <source>Lock Doors by Phone</source>
+        <translation>手機鎖車門</translation>
+    </message>
+    <message>
+        <source>Lock and unlock the doors on the recordings web page while the car is on and in park. Try it with a window open first, and check that you can get back in.</source>
+        <translation>車子發動並打到 P 檔時，可以在行車紀錄網頁上鎖和解鎖。第一次請先開著車窗試，確認自己開得回來。</translation>
+    </message>
+    <message>
+        <source>Needs the recordings web page</source>
+        <translation>需要先開啟「行車紀錄網頁」</translation>
+    </message>
+    <message>
         <source>Enable Local File Server</source>
         <translation>行車紀錄網頁</translation>
     </message>

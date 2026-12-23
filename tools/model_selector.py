@@ -113,8 +113,11 @@ def canonical_json(obj) -> str:
 
 def _verify_with_cryptography(message: bytes, signature: bytes, public_key_pem: str) -> None:
   from cryptography.hazmat.primitives import serialization
+  from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
   public_key = serialization.load_pem_public_key(public_key_pem.encode("ascii"))
+  if not isinstance(public_key, Ed25519PublicKey):
+    raise ValueError("the public key is not an Ed25519 key")
   public_key.verify(signature, message)
 
 
@@ -268,12 +271,14 @@ def sort_newest_first(models: list[dict]) -> list[dict]:
 
 
 def load_manifest(source: str = MANIFEST_URL) -> dict:
-  if source.startswith("http://") or source.startswith("https://"):
+  if source.startswith(("http://", "https://")):
     with urllib.request.urlopen(source, timeout=30) as response:
-      return json.loads(response.read().decode("utf-8"))
+      manifest: dict = json.loads(response.read().decode("utf-8"))
+      return manifest
 
   with open(source, encoding="utf-8") as manifest_file:
-    return json.load(manifest_file)
+    manifest = json.load(manifest_file)
+  return manifest
 
 
 def default_cache_root() -> Path:
@@ -329,7 +334,7 @@ def atomic_write_json(path: Path, payload: dict) -> None:
 def load_cached_manifest(cache_root: Path) -> dict:
   path = cache_manifest_path(cache_root)
   with path.open(encoding="utf-8") as manifest_file:
-    manifest = json.load(manifest_file)
+    manifest: dict = json.load(manifest_file)
   verify_manifest_signature(manifest, temp_dir=cache_tmp_root(cache_root))
   return manifest
 
@@ -356,7 +361,8 @@ def sync_manifest(
 def read_cache_status(cache_root: Path) -> dict:
   try:
     with cache_status_path(cache_root).open(encoding="utf-8") as status_file:
-      return json.load(status_file)
+      status: dict = json.load(status_file)
+      return status
   except (FileNotFoundError, json.JSONDecodeError):
     return {}
 
@@ -366,7 +372,8 @@ def find_model(manifest: dict, model_id: str, selector_version: int = SELECTOR_V
     if model.get("id") == model_id:
       if not model_is_installable(model, selector_version=selector_version):
         raise ValueError(f"model is not installable by selector v{selector_version}: {model_id}")
-      return model
+      found: dict = model
+      return found
   raise ValueError(f"unknown model id: {model_id}")
 
 
@@ -774,7 +781,7 @@ def open_params():
     try:
       from openpilot.common.params import Params
     except ModuleNotFoundError:
-      from common.params import Params
+      from common.params import Params  # noqa: TID251
   except Exception as exc:
     print(f"Warning: unable to update DrivingModelV5 param: {exc}", file=sys.stderr)
     return None
@@ -804,9 +811,9 @@ def manifest_for_install(manifest_source: str, cache_root: Path, offline: bool) 
   if manifest_source == MANIFEST_URL:
     try:
       return load_cached_manifest(cache_root)
-    except (FileNotFoundError, json.JSONDecodeError, ValueError):
+    except (FileNotFoundError, json.JSONDecodeError, ValueError) as exc:
       if offline:
-        raise RuntimeError("signed model manifest is not available offline")
+        raise RuntimeError("signed model manifest is not available offline") from exc
 
   manifest = load_manifest(manifest_source)
   verify_manifest_signature(manifest, temp_dir=cache_tmp_root(cache_root))
@@ -892,7 +899,7 @@ def load_manifest_for_list(args: argparse.Namespace, cache_root: Path) -> tuple[
     try:
       manifest = load_cached_manifest(cache_root)
     except Exception:
-      raise exc
+      raise exc from None
     status = read_cache_status(cache_root)
     status["error"] = str(exc)
     try:
@@ -998,7 +1005,8 @@ def main() -> int:
   parser = build_arg_parser()
   args = parser.parse_args()
   try:
-    return args.func(args)
+    exit_code: int = args.func(args)
+    return exit_code
   except Exception as exc:
     lines = [line.strip() for line in str(exc).splitlines() if line.strip(" ^~")] or [type(exc).__name__]  # without the markers of a traceback
     print("\n".join(lines), file=sys.stderr)

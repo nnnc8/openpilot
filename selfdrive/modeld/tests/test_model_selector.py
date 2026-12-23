@@ -1,3 +1,4 @@
+import hashlib
 import io
 import subprocess
 import tempfile
@@ -7,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from openpilot.tools.model_selector import (
+  cached_benchmark_ms,
   install_model,
   download_file,
   load_cached_manifest,
@@ -15,6 +17,8 @@ from openpilot.tools.model_selector import (
   rebuild_artifacts,
   list_installable_models,
   model_file_plan,
+  prepare_bundle,
+  print_benchmark,
   sync_manifest,
   verify_manifest_signature,
 )
@@ -114,24 +118,25 @@ class TestModelSelector(unittest.TestCase):
       "driving_vision.onnx", "driving_on_policy.onnx", "driving_off_policy.onnx")}))
     self.assertEqual([item.install_name for item in plan], ["driving_vision.onnx", "driving_policy.onnx", "driving_off_policy.onnx"])
 
-  def test_rebuild_reports_models_that_are_too_slow(self):
+  def test_rebuild_measures_the_speed(self):
     def run(ms):
       runs = "".join(f"enqueue   1.00 ms -- total run {value:6.2f} ms\n" for value in (900, ms, ms, ms))
-      output = io.StringIO()
-      with tempfile.TemporaryDirectory() as temp_dir, redirect_stdout(output), \
+      with tempfile.TemporaryDirectory() as temp_dir, redirect_stdout(io.StringIO()), \
            patch("openpilot.tools.model_selector.run_checked", return_value=subprocess.CompletedProcess([], 0, runs, "")):
         repo_root = Path(temp_dir)
         for path in ("tinygrad_repo/examples/openpilot/compile3.py", "selfdrive/modeld/get_model_metadata.py", "a.onnx", "b.onnx"):
           (repo_root / path).parent.mkdir(parents=True, exist_ok=True)
           (repo_root / path).touch()
-        return rebuild_artifacts(repo_root, repo_root, "python3", ("a", "b")), output.getvalue()
+        return rebuild_artifacts(repo_root, repo_root, "python3", ("a", "b"))
 
-    benchmark_ms, output = run(20)
-    self.assertEqual(benchmark_ms, 40)
-    self.assertNotIn("MODEL_WARNING", output)
-    benchmark_ms, output = run(30)
-    self.assertEqual(benchmark_ms, 60)
-    self.assertIn("MODEL_WARNING too slow", output)
+    self.assertEqual(run(20), 40)
+
+  def test_speed_is_shown(self):
+    for benchmark_ms, expected in ((31.5, "MODEL_NOTE Speed on this device: 31.5 ms"), (62.1, "MODEL_NOTE TOO SLOW for this device: 62.1 ms")):
+      output = io.StringIO()
+      with redirect_stdout(output):
+        print_benchmark(benchmark_ms)
+      self.assertIn(expected, output.getvalue())
 
   def test_verify_manifest_signature_accepts_valid_manifest(self):
     manifest, public_key = signed_manifest()
@@ -280,6 +285,33 @@ class TestModelSelector(unittest.TestCase):
 
       self.assertEqual((models_dir / "driving_vision.onnx").read_bytes(), b"old driving_vision.onnx")
       self.assertFalse((root / "cache" / "active").exists())
+
+  def test_cached_model_without_speed_is_compiled_again(self):
+    content = b"onnx"
+    sha256 = hashlib.sha256(content).hexdigest()
+    manifest_model = model("brh", {"driving_supercombo.onnx": file_spec(len(content), sha256)})
+
+    def stage_files(_model, staging_dir: Path):
+      (staging_dir / "driving_supercombo.onnx").write_bytes(content)
+
+    def rebuild(_repo_root, models_dir: Path, *_args, **_kwargs):
+      for suffix in ("metadata", "tinygrad"):
+        (models_dir / f"driving_supercombo_{suffix}.pkl").write_bytes(b"compiled")
+      return speeds.pop(0)
+
+    speeds = [None, 35.0]  # the first one is a bundle from before the speed was measured
+    with tempfile.TemporaryDirectory() as temp_dir, redirect_stdout(io.StringIO()), \
+         patch("openpilot.tools.model_selector.MIN_MODEL_BYTES", 0), \
+         patch("openpilot.tools.model_selector.CACHE_MIN_FREE_BYTES", 0), \
+         patch("openpilot.tools.model_selector.stage_model_files", side_effect=stage_files) as download, \
+         patch("openpilot.tools.model_selector.inspect_staged_bundle", return_value="top01013-supercombo"), \
+         patch("openpilot.tools.model_selector.rebuild_artifacts", side_effect=rebuild) as compile_model:
+      for _ in range(3):
+        bundle_dir, _, _ = prepare_bundle(manifest_model, Path(temp_dir), Path(temp_dir), "python3", offline=False, skip_rebuild=False)
+      self.assertEqual(cached_benchmark_ms(bundle_dir), 35.0)
+
+    self.assertEqual(download.call_count, 1)
+    self.assertEqual(compile_model.call_count, 2)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,6 @@
 import os
+import threading
+import time
 
 import cereal.messaging as messaging
 import pytest
@@ -353,18 +355,53 @@ def test_clip_only_reads_the_segments_it_needs(video_route, monkeypatch):
   assert "-ss" not in commands[3]
 
 
-def test_video_cache_is_limited(tmp_path, monkeypatch):
+def test_cache_is_limited(tmp_path, monkeypatch):
   monkeypatch.setattr(fleet, "PC", True)
-  monkeypatch.setattr(fleet, "VIDEO_CACHE_MAX_BYTES", 25)
+  monkeypatch.setattr(fleet, "CACHE_MAX_BYTES", 25)
   monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(tmp_path))
-  previews = os.path.join(fleet.get_cache_root(), "previews")
-  for age, name in enumerate(("new", "middle", "old")):
-    _touch(os.path.join(previews, name), b"0" * 10)
-    os.utime(os.path.join(previews, name), (1000 - age, 1000 - age))
+  root = fleet.get_cache_root()
+  for age, name in enumerate(("previews/new", "images/middle", "manifests/old")):
+    _touch(os.path.join(root, name), b"0" * 10)
+    os.utime(os.path.join(root, name), (1000 - age, 1000 - age))
 
-  fleet._prune_video_cache()
+  fleet.prune_cache()
 
-  assert sorted(os.listdir(previews)) == ["middle", "new"]
+  assert [os.listdir(os.path.join(root, name)) for name in ("previews", "images", "manifests")] == [["new"], ["middle"], []]
+
+
+def test_render_stops_when_the_server_stops(tmp_path, monkeypatch):
+  monkeypatch.setattr(fleet, "_shutting_down", threading.Event())
+  output = tmp_path / "video.mp4"
+  errors = []
+
+  def render():
+    try:
+      # real time input, so this would take ten minutes
+      fleet._render(str(output), lambda path: ["ffmpeg", "-re", "-f", "lavfi", "-i", "color=s=64x64:r=20:d=600", "-f", "mp4", path])
+    except RuntimeError as exc:
+      errors.append(exc)
+
+  thread = threading.Thread(target=render)
+  thread.start()
+  while not fleet._ffmpeg_processes:
+    time.sleep(0.01)
+  fleet.stop_ffmpeg()
+  thread.join(timeout=10)
+
+  assert not thread.is_alive()
+  assert len(errors) == 1
+  assert os.listdir(tmp_path) == []
+  # a request that was waiting for its turn must not start a new one
+  with pytest.raises(RuntimeError):
+    fleet._run_ffmpeg(["ffmpeg", "-re", "-f", "lavfi", "-i", "color=s=64x64:r=20:d=600", "-f", "null", "-"])
+
+
+def test_preview_image_is_a_png(video_route):
+  path = fleet.get_route_preview_image(video_route)
+
+  with open(path, "rb") as handle:
+    assert handle.read(8) == b"\x89PNG\r\n\x1a\n"
+  assert os.listdir(os.path.dirname(path)) == [os.path.basename(path)]
 
 
 def test_evidence_pack_handles_string_params(tmp_path, monkeypatch):

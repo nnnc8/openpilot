@@ -193,10 +193,10 @@ void DrivingModelSelectorControl::handleProgressLine(const QByteArray &line) {
 
   if (operation == Operation::Install) {
     // shown in the result dialog, so a failure explains itself without reading the log
-    const QString warning_prefix = "MODEL_WARNING ";
+    const QString note_prefix = "MODEL_NOTE ";
     const QString error_prefix = "model_selector: ";
-    if (text.startsWith(warning_prefix)) {
-      install_note = text.mid(warning_prefix.size()).left(300);
+    if (text.startsWith(note_prefix)) {
+      install_note = text.mid(note_prefix.size()).left(300);
     } else if (text.startsWith(error_prefix)) {
       install_note = text.mid(error_prefix.size()).left(300);
     }

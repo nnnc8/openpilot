@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import os
 from openpilot.system.hardware import TICI
 os.environ['DEV'] = 'QCOM' if TICI else 'CPU'
@@ -355,6 +356,20 @@ def load_model(context: CLContext, model_dir: Path) -> tuple[ModelState | Superc
     return load_model(context, DEFAULT_MODEL_DIR)
 
 
+def update_model_name(params: Params, selected_dir: Path, loaded_dir: Path) -> None:
+  """Settings > Software must show the model that really drives, not just the one that was selected."""
+  if selected_dir == DEFAULT_MODEL_DIR:
+    return
+  try:
+    name = json.loads((selected_dir / 'bundle.json').read_text())['name']
+  except (OSError, ValueError, KeyError):
+    name = params.get("DrivingModel")
+  if loaded_dir != selected_dir:
+    name = f"Stock ({name} failed to load)"
+  if params.get("DrivingModelName") != name:
+    params.put("DrivingModelName", name)
+
+
 def main(demo=False):
   cloudlog.warning("modeld init")
   params = Params()
@@ -370,9 +385,7 @@ def main(demo=False):
   cl_context = CLContext()
   cloudlog.warning("CL context ready; loading model")
   model, loaded_dir = load_model(cl_context, model_dir)
-  if loaded_dir != model_dir:
-    # shown as the current model in Settings > Software
-    params.put("DrivingModelName", f"Stock ({params.get('DrivingModel')} failed to load)")
+  update_model_name(params, model_dir, loaded_dir)
   model_dir = loaded_dir
   cloudlog.event(
     "driving_model_loaded",

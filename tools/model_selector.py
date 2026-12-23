@@ -39,7 +39,7 @@ CACHE_PREVIOUS_NAME = "previous"
 CACHE_MAX_BYTES = 1024 * 1024 * 1024
 CACHE_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 DOWNLOAD_ATTEMPTS = 4
-MODEL_FRAME_MS = 50.  # modeld runs at 20Hz
+MODEL_MAX_MS = 40.  # highest average that openpilot's own device test accepts (selfdrive/test/test_onroad.py)
 
 
 @dataclass(frozen=True)
@@ -531,8 +531,11 @@ def prepare_bundle(
   plan = model_file_plan(model)
   bundle_dir = bundle_dir_for_model(cache_root, model)
 
-  if (skip_rebuild and bundle_files_are_valid(bundle_dir, plan)) or bundle_is_compiled(bundle_dir, plan):
+  # bundles from before the speed was measured are compiled again, that also measures it
+  benchmark_ms = cached_benchmark_ms(bundle_dir)
+  if (skip_rebuild and bundle_files_are_valid(bundle_dir, plan)) or (benchmark_ms is not None and bundle_is_compiled(bundle_dir, plan)):
     print("MODEL_STATUS using_cached_bundle", flush=True)
+    print_benchmark(benchmark_ms)
     layout = "top01013-supercombo" if any(item.install_name == "driving_supercombo.onnx" for item in plan) else "top01013-two-onnx"
     return bundle_dir, plan, layout
 
@@ -555,6 +558,7 @@ def prepare_bundle(
       benchmark_ms = rebuild_artifacts(repo_root, work_dir, python_bin, model_names, temp_dir=cache_tmp_root(cache_root))
       if not bundle_is_compiled(work_dir, plan):
         raise RuntimeError("compiled model bundle is incomplete")
+      print_benchmark(benchmark_ms)
 
     atomic_write_json(work_dir / "bundle.json", {
       "id": model["id"],
@@ -636,19 +640,28 @@ def rebuild_artifacts(
     if (model_ms := parse_benchmark_ms(proc.stdout)) is not None:
       model_times.append(model_ms)
 
-  if len(model_times) != len(model_names):
-    return None
-  benchmark_ms = round(sum(model_times), 1)
-  print(f"MODEL_STATUS benchmark {benchmark_ms}", flush=True)
-  if benchmark_ms > MODEL_FRAME_MS:
-    print(f"MODEL_WARNING too slow for this device: {benchmark_ms} ms per frame, the limit is {MODEL_FRAME_MS:.0f} ms", flush=True)
-  return benchmark_ms
+  return round(sum(model_times), 1) if len(model_times) == len(model_names) else None
 
 
 def parse_benchmark_ms(compile_output: str) -> float | None:
   """Median run time from the test runs that compile3.py does after compiling."""
   runs = [float(ms) for ms in re.findall(r"total run\s+([\d.]+) ms", compile_output)]
   return statistics.median(runs) if runs else None
+
+
+def cached_benchmark_ms(bundle_dir: Path) -> float | None:
+  try:
+    with (bundle_dir / "bundle.json").open(encoding="utf-8") as bundle_file:
+      return json.load(bundle_file).get("benchmark_ms")
+  except (OSError, json.JSONDecodeError):
+    return None
+
+
+def print_benchmark(benchmark_ms: float | None) -> None:
+  """Printed for the result dialog in the settings, since a model that is too slow only shows up as lag while driving."""
+  if benchmark_ms is not None:
+    verdict = "TOO SLOW for this device" if benchmark_ms > MODEL_MAX_MS else "Speed on this device"
+    print(f"MODEL_NOTE {verdict}: {benchmark_ms} ms per frame (limit {MODEL_MAX_MS:.0f} ms)", flush=True)
 
 
 def set_current_model_param(model_id: str, model_name: str) -> None:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import atexit
 import datetime as dt
 import json
 import os
@@ -27,11 +28,12 @@ CHUNK_SIZE = 1024 * 512
 MERGED_CAMERA = "merged"
 SEGMENT_SEC = 60
 
-# /tmp is a 150MB RAM disk on AGNOS, too small for rendered videos
-DEVICE_CACHE_ROOT = "/data/fleetmanager_cache"
-VIDEO_CACHE_MAX_BYTES = 2 * 1024 * 1024 * 1024
-VIDEO_CACHE_DIRS = ("previews", os.path.join("composites", "segments"), os.path.join("composites", "routes"))
+# next to the recordings, since /tmp is a 150MB RAM disk on AGNOS and too small for rendered videos
+DEVICE_CACHE_ROOT = "/data/media/0/fleetmanager_cache"
+CACHE_MAX_BYTES = 2 * 1024 * 1024 * 1024
 _render_lock = threading.RLock()
+_ffmpeg_processes: set[subprocess.Popen] = set()
+_shutting_down = threading.Event()
 
 if PC:
   ERROR_LOGS_PATH = os.path.join(str(Path.home()), ".comma", "community", "crashes", "")
@@ -369,7 +371,7 @@ def get_route_preview_image(route_id: str) -> str:
 def get_preview_stream_path(segment_id: str, camera: str) -> str:
   source_path = get_segment_source_path(segment_id, camera)
   cache_path = os.path.join(get_cache_root(), "previews", f"{segment_id}-{camera}-preview.mp4")
-  _prune_video_cache()
+  prune_cache()
   _render_cached(cache_path, [source_path], lambda output: build_segment_stream_command(source_path, camera, "preview", output))
   return cache_path
 
@@ -378,7 +380,7 @@ def get_segment_composite_path(segment_id: str, prune: bool = True) -> str:
   segment = get_segment_record(segment_id)
   cache_path = os.path.join(get_cache_root(), "composites", "segments", f"{segment_id}.mp4")
   if prune:
-    _prune_video_cache()
+    prune_cache()
   _render_cached(cache_path, list(segment.files.values()), lambda output: build_segment_composite_command(segment.files, output_path=output))
   return cache_path
 
@@ -397,7 +399,7 @@ def get_route_composite_path(route_id: str) -> str:
   with _render_lock:
     if _cache_is_stale(cache_path, source_paths):
       # prune once up front, so that a long route can't lose its own segments halfway
-      _prune_video_cache()
+      prune_cache()
       segment_paths = [get_segment_composite_path(segment.segment_id, prune=False) for segment in segments]
       os.makedirs(cache_dir, exist_ok=True)
       concat_list_path = os.path.join(cache_dir, f"{route_id}.txt")
@@ -748,54 +750,73 @@ def build_concat_mp4_command(concat_list_path: str, output_path: str = "-") -> l
 
 
 def _build_preview_image(source_path: str, output_path: str) -> None:
-  os.makedirs(os.path.dirname(output_path), exist_ok=True)
-  command = ["ffmpeg", "-loglevel", "error", "-nostdin", "-y"]
+  command = ["ffmpeg", "-loglevel", "error", "-nostdin"]
   if source_path.endswith(".hevc"):
     command.extend(["-f", "hevc"])
   command.extend(["-ss", "1", "-i", source_path, "-frames:v", "1", "-vf", "scale=960:-2"])
-  if output_path.endswith(".jpg") or output_path.endswith(".jpeg"):
-    command.extend(["-q:v", "4"])
-  command.append(output_path)
-  _run_ffmpeg(command)
+  if output_path.endswith((".jpg", ".jpeg")):
+    command.extend(["-c:v", "mjpeg", "-q:v", "4"])
+  else:
+    command.extend(["-c:v", "png"])
+  _render(output_path, lambda output: [*command, "-f", "image2pipe", output])
 
 
 def _run_ffmpeg(command: list[str]) -> None:
-  completed = subprocess.run(command, check=False, capture_output=True)
-  if completed.returncode != 0:
-    stderr = completed.stderr.decode("utf-8", errors="ignore")
-    raise RuntimeError(stderr or "ffmpeg failed")
+  process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+  _ffmpeg_processes.add(process)
+  try:
+    if _shutting_down.is_set():
+      process.kill()
+    _, stderr = process.communicate()
+  finally:
+    _ffmpeg_processes.discard(process)
+  if process.returncode != 0:
+    raise RuntimeError(stderr.decode("utf-8", errors="ignore") or "ffmpeg failed")
+
+
+@atexit.register
+def stop_ffmpeg() -> None:
+  """The manager stops the server when the car starts. Renders must not keep using the CPU while driving."""
+  _shutting_down.set()
+  for process in list(_ffmpeg_processes):
+    process.kill()
+
+
+def _render(output_path: str, build_command: Callable[[str], list[str]]) -> None:
+  os.makedirs(os.path.dirname(output_path), exist_ok=True)
+  # an interrupted render must not be served as a finished file
+  partial_path = f"{output_path}.{threading.get_ident()}.part"
+  try:
+    _run_ffmpeg([*build_command(partial_path)[:-1], "-y", partial_path])
+    os.replace(partial_path, output_path)
+  finally:
+    if os.path.exists(partial_path):
+      os.unlink(partial_path)
 
 
 def _render_cached(cache_path: str, source_paths: list[str], build_command: Callable[[str], list[str]]) -> None:
-  # one render at a time: they are heavy, and the browser often asks for the same file twice
+  # one video at a time: they are heavy, and the browser often asks for the same file twice
   with _render_lock:
-    if not _cache_is_stale(cache_path, source_paths):
-      return
-    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
-    # an interrupted render must not be served as a finished video
-    partial_path = f"{cache_path}.part"
-    try:
-      _run_ffmpeg([*build_command(partial_path)[:-1], "-y", partial_path])
-      os.replace(partial_path, cache_path)
-    finally:
-      if os.path.exists(partial_path):
-        os.unlink(partial_path)
+    if _cache_is_stale(cache_path, source_paths):
+      _render(cache_path, build_command)
 
 
-def _prune_video_cache() -> None:
-  """Drop the oldest rendered videos. They share the disk with the recordings, which get deleted when it fills up."""
+def prune_cache() -> None:
+  """Drop the oldest generated files. They share the disk with the recordings, which get deleted when it fills up."""
   with _render_lock:
     files = []
-    for subdir in VIDEO_CACHE_DIRS:
-      directory = os.path.join(get_cache_root(), subdir)
-      for name in os.listdir(directory) if os.path.isdir(directory) else []:
+    for directory, _, names in os.walk(get_cache_root()):
+      for name in names:
         path = os.path.join(directory, name)
-        stats = os.stat(path)
+        try:
+          stats = os.stat(path)
+        except FileNotFoundError:  # images are made without the lock, so a partial one can disappear
+          continue
         files.append((stats.st_mtime, stats.st_size, path))
 
     total = sum(size for _, size, _ in files)
     for _, size, path in sorted(files):
-      if total <= VIDEO_CACHE_MAX_BYTES:
+      if total <= CACHE_MAX_BYTES:
         break
       os.unlink(path)
       total -= size

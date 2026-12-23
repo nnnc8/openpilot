@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from openpilot.selfdrive.modeld import modeld
-from openpilot.selfdrive.modeld.modeld import DEFAULT_MODEL_DIR, load_model, resolve_model_dir
+from openpilot.selfdrive.modeld.modeld import DEFAULT_MODEL_DIR, load_model, resolve_model_dir, update_model_name
 
 
 class TestModeldCache(unittest.TestCase):
@@ -46,6 +46,21 @@ class TestModeldCache(unittest.TestCase):
 
     with patch.object(modeld, "ModelState", side_effect=load):
       self.assertEqual(load_model(None, Path("/data/model-cache/active")), ("built-in", DEFAULT_MODEL_DIR))
+
+  def test_settings_show_the_model_that_drives(self):
+    class FakeParams(dict):
+      put = dict.__setitem__
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+      active = Path(temp_dir)
+      (active / "bundle.json").write_text('{"id": "opv12", "name": "OP v12"}')
+      params = FakeParams(DrivingModel="opv12", DrivingModelName="OP v12")
+
+      update_model_name(params, active, DEFAULT_MODEL_DIR)
+      self.assertEqual(params["DrivingModelName"], "Stock (OP v12 failed to load)")
+      # it is corrected as soon as the model works again
+      update_model_name(params, active, active)
+      self.assertEqual(params["DrivingModelName"], "OP v12")
 
   def test_load_model_raises_when_the_built_in_model_is_broken(self):
     with patch.object(modeld, "ModelState", side_effect=ValueError), self.assertRaises(ValueError):

@@ -72,7 +72,7 @@ $("file").onchange = () => run($("choose"), async () => {
 });
 
 $("restore").onclick = () => run($("restore"), async () => {
-  const {changes} = await post("/api/settings/restore");
+  const {changes, restarting} = await post("/api/settings/restore");
   $("preview").hidden = true;
-  say(`已還原 ${changes.length} 項設定，下次發動後全部生效。`);
+  say(`已還原 ${changes.length} 項設定，${restarting ? "openpilot 正在重新啟動，請等它就緒再上路。" : "下次發動後全部生效。"}`);
 });

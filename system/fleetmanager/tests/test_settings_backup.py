@@ -84,12 +84,58 @@ def test_a_form_can_not_restore(user, vehicle):  # noqa: F811
 
 
 def test_vehicle_state(user, vehicle):  # noqa: F811
-  for state, export, restore in ((OFF, 200, 200), (PARK, 200, 423), (DRIVE, 423, 423)):
+  for state, export, restore in ((OFF, 200, 200), (PARK, 200, 200), (DRIVE, 423, 423)):
     vehicle(state)
     assert user.get("/api/settings").status_code == export
     for path in ("/api/settings/preview", "/api/settings/restore"):
       assert user.post(path, json=backup(SmoothStops=True)).status_code == restore
   assert user.get("/settings").status_code == 200
+
+
+def test_restoring_in_park_restarts_openpilot(user, vehicle):  # noqa: F811
+  params = Params()
+  assert not user.post("/api/settings/restore", json=backup(SmoothStops=True)).json["restarting"]
+  vehicle(PARK)
+  assert not user.post("/api/settings/restore", json=backup(SmoothStops=True)).json["restarting"]  # nothing changed
+  assert not params.get_bool("OnroadCycleRequested")
+  assert user.post("/api/settings/restore", json=backup(SmoothStops=False)).json["restarting"]
+  assert params.get_bool("OnroadCycleRequested")
+
+
+@pytest.mark.parametrize("writes", range(5))
+def test_losing_power_halfway(monkeypatch, writes):
+  """After every possible number of writes, the settings are either all old or all new at the next start."""
+  settings = {"NNFF": True, "SmoothStops": True, "LongitudinalPersonality": 0}
+  params = Params()
+  before = settings_backup.read_settings(params)
+
+  class PowerLoss(Exception):
+    pass
+
+  class Dying:
+    left = writes
+
+    def __getattr__(self, name):
+      if name in ("put", "remove"):
+        if self.left == 0:
+          raise PowerLoss
+        self.left -= name == "put"
+      return getattr(params, name)
+
+  try:
+    settings_backup.restore(Dying(), settings)
+  except PowerLoss:
+    pass
+  settings_backup.finish_restore(params)
+  assert settings_backup.read_settings(params) == (before if writes == 0 else {**before, **settings})
+  assert params.get("SettingsRestore") is None
+
+
+def test_an_unknown_unfinished_restore_is_dropped():
+  params = Params()
+  params.put("SettingsRestore", {"format": "friday-settings", "version": 99, "settings": {"SmoothStops": True}})
+  settings_backup.finish_restore(params)
+  assert not params.get_bool("SmoothStops") and params.get("SettingsRestore") is None
 
 
 def test_nnff_forgets_what_the_other_controller_learned():

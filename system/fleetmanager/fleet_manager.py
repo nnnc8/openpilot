@@ -275,16 +275,22 @@ def api_settings():
 
 @app.route("/api/settings/preview", methods=["POST"])
 def api_settings_preview():
-  require(OFF)
+  require(OFF, PARK)
   settings, unknown = read_backup()
   return jsonify({"changes": settings_backup.get_changes(Params(), settings), "unknown": unknown})
 
 
 @app.route("/api/settings/restore", methods=["POST"])
 def api_settings_restore():
-  require(OFF)
+  require(OFF, PARK)
   settings, _ = read_backup()
-  return jsonify({"changes": settings_backup.restore(Params(), settings)})
+  params = Params()
+  changes = settings_backup.restore(params, settings)
+  # most settings are only read at the start, so restart openpilot like the toggles on the device do
+  restarting = bool(changes) and vehicle_state() == PARK
+  if restarting:
+    params.put_bool("OnroadCycleRequested", True)
+  return jsonify({"changes": changes, "restarting": restarting})
 
 
 @app.route("/about")

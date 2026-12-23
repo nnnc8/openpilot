@@ -102,7 +102,7 @@ TogglesPanel::TogglesPanel(SettingsWindow *parent) : ListWidget(parent) {
   QObject::connect(uiState(), &UIState::uiUpdate, this, &TogglesPanel::updateState);
   const bool lite = getenv("LITE");
   for (auto &[param, title, desc, icon, needs_restart] : toggle_defs) {
-    if ((param == "AlwaysOnDM" || param == "RecordFront" || param == "RecordAudio" || param == "RecordAudioFeedback") && lite) {
+    if ((param == "AlwaysOnDM" || param == "RecordFront" || param == "RecordAudio") && lite) {
       continue;
     }
     auto toggle = new ParamControl(param, title, desc, icon, this);

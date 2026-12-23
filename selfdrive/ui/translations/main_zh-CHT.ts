@@ -1232,6 +1232,14 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>開啟此功能後，與前車的距離調整將不再是固定的反應時間，而是會依據車速作動態的距離調整。</translation>
     </message>
     <message>
+        <source>Smooth Stops</source>
+        <translation>平順停車</translation>
+    </message>
+    <message>
+        <source>Eases off the brake in the final moments of a stop for a gentle landing. Planned braking is never softened. Requires openpilot longitudinal control.</source>
+        <translation>停車前的最後一刻會逐漸放鬆煞車，讓車子平穩停下。系統規劃的煞車力道不會因此減弱。需搭配 openpilot 縱向控制。</translation>
+    </message>
+    <message>
         <source>Blinker Lane Change</source>
         <translation>開啟方向燈自動變換車道</translation>
     </message>

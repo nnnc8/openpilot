@@ -13,6 +13,7 @@ WATCHED_KEYS = [
   "AccelPersonality",
   "LongitudinalPersonality",
   "Dynamic_Follow",
+  "SmoothStops",
   "SmartCruiseControlVision",
   "ReverseAccChange",
   "AlwaysOnDM",

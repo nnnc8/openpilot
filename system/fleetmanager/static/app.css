@@ -85,6 +85,8 @@ dialog .actions { justify-content: end; }
 .track { position: relative; height: clamp(200px, 33vh, 300px); margin-top: 8px; border-radius: 4px; overflow: hidden; isolation: isolate; }
 #map { position: absolute; inset: 0; background: var(--panel); font: inherit; }
 #map .leaflet-tile-pane { filter: saturate(.55); }
+/* a bit larger, or there are lines between them when the zoom level is between two others */
+#map .leaflet-tile { width: 256.5px !important; height: 256.5px !important; mix-blend-mode: normal; }
 #map .leaflet-control-attribution { padding: 2px 6px; color: var(--muted); font-size: 11px; }
 .map-outline { stroke: #fff; stroke-width: 9px; }
 .map-track { stroke: var(--accent); stroke-width: 5px; }

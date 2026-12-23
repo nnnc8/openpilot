@@ -162,6 +162,7 @@ testpaths = [
   "system/updated",
   "system/athena",
   "system/camerad",
+  "system/fleetmanager",
   "system/hardware",
   "system/loggerd",
   "system/tests",

@@ -107,9 +107,16 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
 
   FridayToggle *dynamic_follow = addToggle("Dynamic_Follow", tr("Dynamic Distance Adjustment"),
     tr("The following time changes with your speed:<br>"
-       "Aggressive: 0.95 to 1.35 seconds<br>Standard: 1.2 to 1.35 seconds<br>Relaxed: 1.55 to 1.9 seconds"),
+       "Aggressive: 0.95 to 1.1 seconds<br>Standard: 1.2 to 1.35 seconds<br>Relaxed: 1.55 to 1.9 seconds"),
     "../assets/icons/friday_dynamic_follow.svg", next_start);
   dynamic_follow->setNote(stock_long_note);
+
+  FridayToggle *high_speed_gap = addToggle("HighSpeedGap", tr("Longer Gap at High Speed"),
+    tr("Above 50 km/h the aggressive personality keeps a longer distance, about 42 meters at 100 km/h instead of 35. Only works with Dynamic Distance Adjustment on and the aggressive personality."),
+    "../assets/icons/friday_dynamic_follow.svg", next_start);
+  high_speed_gap->setNote([=] {
+    return !Params().getBool("Dynamic_Follow") ? tr("Has no effect while Dynamic Distance Adjustment is off") : stock_long_note();
+  });
 
   FridayToggle *early_lead_braking = addToggle("EarlyLeadBraking", tr("Brake Early with the Car Ahead"),
     tr("Above 36 km/h, starts slowing down gently as soon as the radar sees the car ahead brake, before the gap shrinks."),
@@ -207,7 +214,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
   });
 
   addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause, early_steer_cut});
-  addGroup(tr("Following and braking"), {stock_long, dynamic_follow, early_lead_braking, coast_mode, smooth_stops, vision_turns, brake_hold, brake_hold_guarded, brake_hold_on_press, speed_steps},
+  addGroup(tr("Following and braking"), {stock_long, dynamic_follow, high_speed_gap, early_lead_braking, coast_mode, smooth_stops, vision_turns, brake_hold, brake_hold_guarded, brake_hold_on_press, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
   addGroup(tr("Alerts and other"), {lead_departure, dash_chime, quiet, meter_brightness, screen_off, file_server, door_locks, car});
   tabs_layout->addStretch(1);

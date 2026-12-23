@@ -49,6 +49,7 @@ DRIVING_SETTINGS = (
   "EarlyLeadBraking",
   "EarlySteerCut",
   "ExperimentalMode",
+  "HighSpeedGap",
   "LkasButtonPause",
   "LongitudinalPersonality",
   "NudgelessLaneChange",

@@ -1557,8 +1557,8 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>加速和煞車交給 Toyota 原廠系統，openpilot 只控制方向盤。實驗模式、駕駛風格和加速風格都會失去作用。</translation>
     </message>
     <message>
-        <source>The following time changes with your speed:&lt;br&gt;Aggressive: 0.95 to 1.35 seconds&lt;br&gt;Standard: 1.2 to 1.35 seconds&lt;br&gt;Relaxed: 1.55 to 1.9 seconds</source>
-        <translation>車速越快，與前車保持的秒數越長：&lt;br&gt;積極：0.95 到 1.35 秒&lt;br&gt;標準：1.2 到 1.35 秒&lt;br&gt;輕鬆：1.55 到 1.9 秒</translation>
+        <source>The following time changes with your speed:&lt;br&gt;Aggressive: 0.95 to 1.1 seconds&lt;br&gt;Standard: 1.2 to 1.35 seconds&lt;br&gt;Relaxed: 1.55 to 1.9 seconds</source>
+        <translation>車速越快，與前車保持的秒數越長：&lt;br&gt;積極：0.95 到 1.1 秒&lt;br&gt;標準：1.2 到 1.35 秒&lt;br&gt;輕鬆：1.55 到 1.9 秒</translation>
     </message>
     <message>
         <source>Eases off the brake in the final moments of a stop for a gentle landing. Planned braking is never softened.</source>
@@ -1643,6 +1643,18 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     <message>
         <source>Press the lane keeping button on the steering wheel to release the steering, and press it again to resume. Speed control is not affected. Every drive starts with the steering on.</source>
         <translation>按方向盤上的車道維持鍵，系統會放開方向盤，再按一次恢復。不影響車速控制。每次重新發動後，轉向都會恢復開啟。</translation>
+    </message>
+    <message>
+        <source>Longer Gap at High Speed</source>
+        <translation>高速拉大車距</translation>
+    </message>
+    <message>
+        <source>Above 50 km/h the aggressive personality keeps a longer distance, about 42 meters at 100 km/h instead of 35. Only works with Dynamic Distance Adjustment on and the aggressive personality.</source>
+        <translation>「積極」在時速 50 公里以上會拉大車距，時速 100 公里時約 42 公尺，原本約 35 公尺。要同時打開「動態跟車距離」並使用「積極」才有作用。</translation>
+    </message>
+    <message>
+        <source>Has no effect while Dynamic Distance Adjustment is off</source>
+        <translation>「動態跟車距離」關閉時沒有作用</translation>
     </message>
     <message>
         <source>Steering Fault Protection</source>

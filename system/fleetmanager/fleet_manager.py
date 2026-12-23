@@ -238,19 +238,28 @@ def api_evidence(route_id):
   return send_file(path, mimetype="application/zip", as_attachment=True, download_name=f"{library.file_stem(trip)}_診斷封包.zip")
 
 
-@app.route("/api/trips/<route_id>/signals.zip")
-def api_signals(route_id):
+def send_logs(route_id: str, export: signals.Export, label: str) -> Response:
   require(OFF, PARK)
   start, end = parse_range(request.args)
-  if end - start > signals.MAX_SIGNALS_SEC:
-    raise ApiError("車輛訊號一次最長 30 分鐘", 400)
+  if end - start > signals.MAX_SEC:
+    raise ApiError("一次最長 30 分鐘", 400)
   trip = get_trip(route_id)
-  segments = [s for s in library.segments_between(trip, start, end) if os.path.exists(signals.get_log_path(s["id"]))]
+  segments = [s for s in library.segments_between(trip, start, end) if os.path.exists(export.get_log_path(s["id"]))]
   if not segments:
-    raise ApiError("這段時間沒有車輛訊號的紀錄", 404)
-  # without the place, since this is for sharing
-  return stream_download(signals.pack(segments, lambda: vehicle_state() != DRIVE), "application/zip",
-                         f"{library.time_stem(trip, segments[0]['t'])}_車輛訊號.zip")
+    raise ApiError("這段時間沒有紀錄", 404)
+  # without the place, since these are for sharing
+  return stream_download(signals.pack(segments, export, lambda: vehicle_state() != DRIVE), "application/zip",
+                         f"{library.time_stem(trip, segments[0]['t'])}_{label}.zip")
+
+
+@app.route("/api/trips/<route_id>/signals.zip")
+def api_signals(route_id):
+  return send_logs(route_id, signals.CAN, "車輛訊號")
+
+
+@app.route("/api/trips/<route_id>/load.zip")
+def api_load(route_id):
+  return send_logs(route_id, signals.LOAD, "裝置負載")
 
 
 @app.route("/about")

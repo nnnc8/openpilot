@@ -424,7 +424,7 @@ function renderViewer() {
   }));
 
   const driving = vehicle === "drive";
-  for (const id of ["back", "play", "forward", "seek", "download", "full", "signals"]) $(id).disabled = driving;
+  for (const id of ["back", "play", "forward", "seek", "download", "full", "signals", "load"]) $(id).disabled = driving;
   $("merge").textContent = vehicle === "off" ? "合成多鏡頭影片" : "熄火後合成多鏡頭";
   const label = CAMERAS.find((c) => c.id === camera).label;
   $("full-summary").textContent = `整趟行程（${label}約 ${size(camera, trip.duration)}）`;
@@ -545,14 +545,16 @@ $("full").addEventListener("click", () => {
   startDownload(`/api/trips/${trip.id}/full/${camera}`);
 });
 $("evidence").addEventListener("click", () => startDownload(`/api/trips/${trip.id}/evidence.zip`));
-$("signals").addEventListener("click", () => {
-  const seconds = Number($("signals-range").value);
+
+function downloadLogs(name) {
+  const seconds = Number($("logs-range").value);
   // a trip that is still recording can have become longer since the list was loaded
   const range = seconds ? {start: Math.max(0, trip.duration - seconds), end: trip.duration + SEGMENT_SEC} : clip;
   const recording = trip.segments.some((s) => s.recording && s.t < range.end);
   setMessage(`開始下載，裝置會邊整理邊傳。${recording ? "還在錄的這一分鐘只到現在為止。" : ""}離開 P 檔會中斷。`);
-  startDownload(`/api/trips/${trip.id}/signals.zip?${new URLSearchParams(range)}`);
-});
+  startDownload(`/api/trips/${trip.id}/${name}.zip?${new URLSearchParams(range)}`);
+}
+for (const name of ["signals", "load"]) $(name).addEventListener("click", () => downloadLogs(name));
 
 async function merge(button, range) {
   await run(button, async () => {

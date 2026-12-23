@@ -69,8 +69,8 @@ main { min-width: 0; }
 .file-name { margin: 10px 0 14px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .file-name span { color: var(--ink); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.signals { margin-top: 10px; }
-.signals select { min-height: 44px; padding: 0 12px; border: 1px solid #c4cac7; border-radius: 4px; background: #fff; }
+.logs { margin-top: 10px; }
+.logs select { min-height: 44px; padding: 0 12px; border: 1px solid #c4cac7; border-radius: 4px; background: #fff; }
 #message { min-height: 21px; margin: 12px 0; }
 summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 .job { margin: 0; padding: 14px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -100,4 +100,5 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
   .clip { padding: 16px; }
   .clip-range { width: 100%; justify-content: space-between; }
   .clip-range strong { flex-basis: 100%; }
+  .logs select { flex-basis: 100%; }
 }

@@ -51,8 +51,8 @@ def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, c
   path.write_bytes(zstd.compress(bytes(payload), 3))
 
 
-def write_rlog(path: Path, seconds=3) -> list[bytes]:
-  """Has the messages on the CAN bus, and much that is nobody's business. Returns all of its events."""
+def write_log(path: Path, seconds=3) -> list[bytes]:
+  """Has CAN messages, and much that is nobody's business. Returns all of its events."""
   events = []
 
   def add(which, t, size=None):
@@ -63,8 +63,8 @@ def write_rlog(path: Path, seconds=3) -> list[bytes]:
   init = add("initData", 0)
   init.version, init.gitCommit, init.wallTimeNanos = "0.10.1", "abc123", START * 1_000_000_000
   init.dongleId, init.kernelArgs, init.gitRemote = "PRIVATE", ["serialno=PRIVATE"], "PRIVATE"
-  entry, = init.params.init("entries", 1)
-  entry.key, entry.value = "GithubSshKeys", b"PRIVATE"
+  for entry, param in zip(init.params.init("entries", 2), (("GithubSshKeys", b"PRIVATE"), ("DrivingModelName", b"CD210")), strict=True):
+    entry.key, entry.value = param
   car_params = add("carParams", 0)
   car_params.carFingerprint, car_params.carVin = "TOYOTA_COROLLA_TSS2", "PRIVATE"
   add(None, 0).logMessage = "PRIVATE"
@@ -76,7 +76,14 @@ def write_rlog(path: Path, seconds=3) -> list[bytes]:
     add("modelV2", i / 100)
     if i % 50 == 0:
       device = add("deviceState", i / 100)
-      device.started, device.wifiIpAddress, device.networkInfo.operator = True, "PRIVATE", "PRIVATE"
+      device.started, device.maxTempC, device.wifiIpAddress, device.networkInfo.operator = True, 80., "PRIVATE", "PRIVATE"
+      process, = add("procLog", i / 100).init("procs", 1)
+      process.pid, process.cpuUser, process.cmdline, process.exe = 7, i, ["selfdrive.modeld.modeld", "PRIVATE"], "PRIVATE"
+      driver = add("driverStateV2", i / 100)
+      driver.modelExecutionTime, driver.rawPredictions, driver.leftDriverData.faceProb = 0.02, b"PRIVATE", 1.
+      add("drivingModelData", i / 100).modelExecutionTime = 0.04
+      for which in ("managerState", "peripheralState", "selfdriveState", "onroadEvents"):
+        add(which, i / 100, *((0,) if which == "onroadEvents" else ()))
       add("pandaStates", i / 100, 1)[0].ignitionLine = True
       gps = add("gpsLocation", i / 100)
       gps.latitude, gps.longitude = TAIPEI

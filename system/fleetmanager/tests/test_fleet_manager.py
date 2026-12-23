@@ -8,7 +8,7 @@ from flask.testing import FlaskClient
 from openpilot.common.params import Params
 from openpilot.system.fleetmanager import auth, fleet_manager, indexer
 from openpilot.system.fleetmanager import helpers as fleet
-from openpilot.system.fleetmanager.tests.conftest import ROUTE, write_rlog
+from openpilot.system.fleetmanager.tests.conftest import ROUTE, write_log
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
 
@@ -166,13 +166,16 @@ def test_evidence(user, vehicle, add_segment):
     assert json.loads(pack.read("route.json"))["id"] == ROUTE
 
 
-def test_signals(user, vehicle, add_segment):
-  path = f"/api/trips/{ROUTE}/signals.zip"
+@pytest.mark.parametrize("path, log_name", [("signals.zip", "rlog.zst"), ("load.zip", "qlog.zst")])
+def test_logs(user, vehicle, add_segment, path, log_name):
+  path = f"/api/trips/{ROUTE}/{path}"
   for num in range(3):
     directory = add_segment(num, recording=num == 2)
-    if num > 0:
-      write_rlog(directory / "rlog.zst", seconds=1)
-  indexer.index_new_segments()
+    if num == 0:
+      indexer.index_new_segments()
+      (directory / "qlog.zst").unlink()
+    else:
+      write_log(directory / log_name, seconds=1)
   for state, status in ((OFF, 200), (PARK, 200), (DRIVE, 423)):
     vehicle(state)
     assert user.get(f"{path}?start=0&end=180").status_code == status
@@ -181,9 +184,9 @@ def test_signals(user, vehicle, add_segment):
   assert user.get(f"{path}?start=0&end=99999").status_code == 400
 
   response = user.get(f"{path}?start=0&end=180")
-  assert "filename*=UTF-8''2026-06-21_0801_%E8%BB%8A" in response.headers["Content-Disposition"]
+  assert "filename*=UTF-8''2026-06-21_0801_%E8%" in response.headers["Content-Disposition"]
   with zipfile.ZipFile(io.BytesIO(response.data)) as pack:
-    assert json.loads(pack.read("segments.json")) == [{"id": f"{ROUTE}--1", "recording": False}, {"id": f"{ROUTE}--2", "recording": True}]
+    assert json.loads(pack.read("info.json"))["segments"] == [{"id": f"{ROUTE}--1", "recording": False}, {"id": f"{ROUTE}--2", "recording": True}]
 
 
 def test_driving_stops_everything(monkeypatch):

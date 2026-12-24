@@ -8,11 +8,15 @@ import numpy as np
 
 from openpilot.selfdrive.auto_lock.three_beeps import MAX_GAP, SAMPLE_RATE, STEP, WINDOW
 
-FREQUENCY, MAX_FREQUENCY_ERROR = 800., 30.  # Hz
+FREQUENCY = 800.  # Hz
+MAX_FREQUENCY_ERROR = 30.  # at any moment
+MAX_MEDIAN_ERROR = 12.  # of the whole tone, the closest notes in music are 784 and 831 Hz
 MIN_FREQUENCY, MAX_FREQUENCY = 600., 1100.  # everything else is ignored
 MIN_LEVEL = 0.003  # RMS of the tone, 1 is the loudest that the microphone can record
 MIN_TONE_RATIO = 0.6  # how much of the sound in this range is the tone
 MIN_DURATION, MAX_DURATION = 0.8, 1.1  # s
+EDGE = 2  # steps at both ends of the tone, where it gets louder and quieter
+MAX_LEVEL_CHANGE = 2.  # between those, notes in music fade
 
 
 class LongTone:
@@ -25,14 +29,28 @@ class LongTone:
     self.frequencies = frequencies[self.band]
     self.start: float | None = None
     self.end = 0.
+    self.tones: list[tuple[float, float]] = []  # frequency and level of every step
 
-  def is_tone(self, samples: np.ndarray) -> bool:
+  def find_tone(self, samples: np.ndarray) -> tuple[float, float] | None:
+    """Returns its frequency and level"""
     power = np.abs(np.fft.rfft(samples * self.window))[self.band] ** 2
     peak = int(power.argmax())
     tone = float(power[max(peak - 2, 0):peak + 3].sum())
     # of a sine with this RMS, the window keeps 3/8 of the power
-    level = np.sqrt(2 * tone / (WINDOW ** 2 * 3 / 8))
-    return bool(abs(self.frequencies[peak] - FREQUENCY) <= MAX_FREQUENCY_ERROR and level >= MIN_LEVEL and tone >= MIN_TONE_RATIO * power.sum())
+    level = float(np.sqrt(2 * tone / (WINDOW ** 2 * 3 / 8)))
+    if level < MIN_LEVEL or tone < MIN_TONE_RATIO * power.sum() or not 0 < peak < len(power) - 1:
+      return None
+    # the frequencies are 20 Hz apart, the top of a parabola through the three highest is a lot more precise
+    left, middle, right = np.log(power[peak - 1:peak + 2] + 1e-12)
+    frequency = float(self.frequencies[peak] + (left - right) / (left - 2 * middle + right + 1e-12) / 2 * SAMPLE_RATE / WINDOW)
+    return (frequency, level) if abs(frequency - FREQUENCY) <= MAX_FREQUENCY_ERROR else None
+
+  def is_warning(self) -> bool:
+    assert self.start is not None
+    if not MIN_DURATION <= self.end - self.start <= MAX_DURATION:
+      return False
+    frequencies, levels = np.array(self.tones[EDGE:-EDGE]).T
+    return bool(abs(np.median(frequencies) - FREQUENCY) <= MAX_MEDIAN_ERROR and levels.max() <= MAX_LEVEL_CHANGE * levels.min())
 
   def update(self, samples: np.ndarray) -> float | None:
     """Takes 16-bit audio. Right after the tone, returns how many seconds ago it started"""
@@ -40,12 +58,15 @@ class LongTone:
     started = None
     while len(self.samples) >= WINDOW:
       now = self.position / SAMPLE_RATE
-      if self.is_tone(self.samples[:WINDOW]):
+      tone = self.find_tone(self.samples[:WINDOW])
+      if tone is not None:
         if self.start is None:
           self.start = now
+          self.tones = []
+        self.tones.append(tone)
         self.end = now + STEP / SAMPLE_RATE
       elif self.start is not None and now - self.end > MAX_GAP:
-        if MIN_DURATION <= self.end - self.start <= MAX_DURATION:
+        if self.is_warning():
           started = self.start
         self.start = None
       self.samples = self.samples[STEP:]

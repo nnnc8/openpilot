@@ -77,7 +77,7 @@ def listen_for_long_tone(samples):
 
 
 @pytest.mark.parametrize("noise", [0.0003, 0.01])
-@pytest.mark.parametrize("frequency", [785, 800, 815])
+@pytest.mark.parametrize("frequency", [792, 800, 808])
 def test_hears_the_long_tone(frequency, noise):
   beeps = [(1.85 + i * PERIOD, 0.17, 2000) for i in range(3)]
   samples = sound([(2, 0.95, frequency)], noise=noise, level=0.0093 * np.sqrt(2)) + sound(beeps, noise=0, level=0.0013 * np.sqrt(2))
@@ -89,12 +89,19 @@ def test_hears_the_long_tone(frequency, noise):
   [(2, 1.3, 800)],
   [(1, 6, 800)],
   [(2, 0.95, 720)],
+  [(2, 0.95, 784)],  # G5
+  [(2, 0.95, 831)],  # G#5
   [(2, 0.95, 900)],
   [(2, 0.95, 800), (2, 0.95, 1000)],  # music
   [(2, 0.4, 800), (2.55, 0.4, 800)],
 ])
 def test_ignores_other_tones(beeps):
   assert listen_for_long_tone(sound(beeps)) == []
+
+
+def test_ignores_notes_that_fade():
+  samples = sound([(2, 1., 800)], noise=0, level=1) * np.exp(-np.arange(8 * SAMPLE_RATE) / SAMPLE_RATE * 1.5) * 4
+  assert listen_for_long_tone(samples.astype(np.int16)) == []
 
 
 def test_ignores_quiet_tones_and_noise():

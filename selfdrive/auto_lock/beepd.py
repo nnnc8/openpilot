@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""
+A test, to find out how often the three beeps of the car can be recognized when the driver leaves with the key. It only runs with the
+param BeepTest, and it never locks anything.
+
+While the car is in park, it writes the pitch, the loudness and the time of every beep to the log. The sound itself isn't kept. The log
+also has the doors and the driver monitoring, so collect.py can compare all of them later on.
+"""
+import time
+
+import numpy as np
+
+import cereal.messaging as messaging
+from openpilot.common.params import Params
+from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.auto_lock.three_beeps import SAMPLE_RATE, ThreeBeeps
+from openpilot.system.fleetmanager.vehicle import PARK, get_vehicle_state
+
+MAX_BEEPS = 1000  # in the log, each time the car is parked. Music has a lot of them
+
+
+class BeepTest:
+  def __init__(self) -> None:
+    self.beeps: ThreeBeeps | None = None
+    self.logged = 0
+
+  def update(self, samples: np.ndarray, parked: bool, now: float) -> None:
+    if not parked:
+      self.beeps = None
+      return
+    if self.beeps is None:
+      self.beeps = ThreeBeeps()
+      self.logged = 0
+      cloudlog.event("beep test: parked")
+
+    heard = self.beeps.update(samples)
+    heard_until = self.beeps.position / SAMPLE_RATE
+    for start, end, frequency, level in self.beeps.finished:
+      if self.logged < MAX_BEEPS:
+        self.logged += 1
+        cloudlog.event("beep test: beep", start=round(now - heard_until + start, 3), duration=round(end - start, 3),
+                       frequency=round(frequency), level=round(level, 5))
+    if heard:
+      cloudlog.event("beep test: three beeps", time=round(now, 3))
+
+
+def main():
+  params = Params()
+  test = BeepTest()
+  audio = messaging.sub_sock("rawAudioData", timeout=1000)
+  parked, checked_at = False, -1e9
+  while True:
+    messages = messaging.drain_sock(audio, wait_for_one=True)
+    now = time.monotonic()
+    if now - checked_at > 0.5:
+      parked, checked_at = get_vehicle_state(params) == PARK, now
+    for msg in messages:
+      if msg.rawAudioData.sampleRate == SAMPLE_RATE:
+        test.update(np.frombuffer(msg.rawAudioData.data, dtype=np.int16), parked, now)
+
+
+if __name__ == "__main__":
+  main()

@@ -1,0 +1,142 @@
+import json
+
+import numpy as np
+import pytest
+import zstandard as zstd
+
+import cereal.messaging as messaging
+from openpilot.selfdrive.auto_lock import beepd
+from openpilot.selfdrive.auto_lock.collect import collect
+from openpilot.selfdrive.auto_lock.three_beeps import SAMPLE_RATE, ThreeBeeps
+
+RNG = np.random.default_rng(0)
+BLOCK = 800  # like micd
+
+
+def sound(beeps, seconds=8., noise=0.001, level=0.05):
+  """beeps are (start, duration, frequency)"""
+  t = np.arange(int(seconds * SAMPLE_RATE)) / SAMPLE_RATE
+  samples = RNG.normal(0, noise, len(t))
+  for start, duration, frequency in beeps:
+    samples += level * np.sin(2 * np.pi * frequency * t) * ((t >= start) & (t < start + duration))
+  return (np.clip(samples, -1, 1) * 32767).astype(np.int16)
+
+
+def listen(samples):
+  """Returns when it heard three beeps"""
+  detector = ThreeBeeps()
+  return [i / SAMPLE_RATE for i in range(0, len(samples), BLOCK) if detector.update(samples[i:i + BLOCK])]
+
+
+@pytest.mark.parametrize("frequency", [1000, 2000, 2730, 4100])
+@pytest.mark.parametrize("duration, period", [(0.1, 0.25), (0.15, 0.4), (0.3, 0.7), (0.5, 1.)])
+def test_hears_three_beeps(frequency, duration, period):
+  heard = listen(sound([(2 + i * period, duration, frequency) for i in range(3)]))
+  assert len(heard) == 1 and 2 + 2 * period < heard[0] < 2 + 4.5 * period
+
+
+@pytest.mark.parametrize("beeps", [
+  [],
+  [(2, 0.2, 2000)],
+  [(2 + i * 0.5, 0.2, 2000) for i in range(2)],
+  [(2 + i * 0.5, 0.2, 2000) for i in range(4)],
+  [(0.5 + i * 0.5, 0.2, 2000) for i in range(14)],  # a door that is open
+  [(2, 0.2, 2000), (2.3, 0.2, 2000), (3.5, 0.2, 2000)],  # not even
+  [(2 + i * 0.5, 0.2, 2000 + 300 * i) for i in range(3)],  # another pitch
+  [(1, 6, 2000)],
+])
+def test_ignores_other_sounds(beeps):
+  assert listen(sound(beeps)) == []
+
+
+def test_ignores_loud_noise():
+  assert listen(sound([], seconds=30, noise=0.2)) == []
+
+
+def test_hears_beeps_in_noise():
+  assert len(listen(sound([(2 + i * 0.5, 0.2, 2730) for i in range(3)], noise=0.03))) == 1
+
+
+def test_only_logs_in_park(monkeypatch):
+  events = []
+  monkeypatch.setattr(beepd.cloudlog, "event", lambda name, **values: events.append((name, values)))
+  test = beepd.BeepTest()
+  samples = sound([(2 + i * 0.5, 0.2, 2730) for i in range(3)])
+  blocks = [samples[i:i + BLOCK] for i in range(0, len(samples), BLOCK)]
+  for i, block in enumerate(blocks):
+    test.update(block, False, 100 + i * 0.05)
+  assert events == [] and test.beeps is None
+
+  for i, block in enumerate(blocks):
+    test.update(block, True, 100 + (i + 1) * 0.05)
+  assert [name for name, _ in events] == ["beep test: parked"] + 3 * ["beep test: beep"] + ["beep test: three beeps"]
+  for i, (_, beep) in enumerate(events[1:4]):
+    assert beep["start"] == pytest.approx(102 + i * 0.5, abs=0.06) and beep["duration"] == pytest.approx(0.2, abs=0.06)
+    assert beep["frequency"] == pytest.approx(2730, abs=20) and beep["level"] == pytest.approx(0.05 / np.sqrt(2), rel=0.1)
+
+
+def test_does_not_fill_the_log(monkeypatch):
+  events = []
+  monkeypatch.setattr(beepd.cloudlog, "event", lambda name, **values: events.append(name))
+  monkeypatch.setattr(beepd, "MAX_BEEPS", 5)
+  test = beepd.BeepTest()
+  samples = sound([(0.5 + i * 0.5, 0.2, 2000) for i in range(14)])
+  for i in range(0, len(samples), BLOCK):
+    test.update(samples[i:i + BLOCK], True, i / SAMPLE_RATE)
+  assert events.count("beep test: beep") == 5
+
+
+def write_log(path, events):
+  path.parent.mkdir(exist_ok=True)
+  data = bytearray()
+  for t, which, fill in events:
+    msg = messaging.new_message(None if which == "logMessage" else which, 1 if which == "can" else None)
+    msg.logMonoTime = int(t * 1e9)
+    fill(msg)
+    data += msg.to_bytes()
+  path.write_bytes(zstd.compress(bytes(data)))
+
+
+def car_state(gear, speed=0., door_open=False):
+  def fill(msg):
+    msg.carState.gearShifter, msg.carState.vEgo, msg.carState.doorOpen = gear, speed, door_open
+  return "carState", fill
+
+
+def driver(face):
+  def fill(msg):
+    msg.driverStateV2.leftDriverData.faceProb = face
+  return "driverStateV2", fill
+
+
+def doors(value):
+  def fill(msg):
+    frame = msg.can[0]
+    frame.address, frame.src, frame.dat = 0x620, 0, bytes([0, 0, 0, 0, 0, value, 0, 0])
+  return "can", fill
+
+
+def message(text):
+  def fill(msg):
+    msg.logMessage = json.dumps({"msg": {"event": text}, "ctx": {"dongle_id": "secret"}})
+  return "logMessage", fill
+
+
+def test_collect(tmp_path):
+  drive = [(i, *item) for i in range(10) for item in (car_state("drive", 20.), driver(0.1 if i == 3 else 0.9))]
+  write_log(tmp_path / "a--0" / "qlog.zst", drive)
+  write_log(tmp_path / "a--1" / "qlog.zst", drive)
+  write_log(tmp_path / "a--2" / "qlog.zst", [(1, *car_state("park")), (2, *car_state("park", door_open=True)), (3, *car_state("park"))])
+  write_log(tmp_path / "a--2" / "rlog.zst", [(1, *doors(0)), (2, *doors(0x20)), (3, *doors(0)), (3, *driver(0.02)),
+                                             (4, *message("beep test: three beeps")), (5, *message("something else"))])
+  (tmp_path / "b--0").mkdir()
+  (tmp_path / "b--0" / "qlog.zst").write_bytes(b"damaged")
+
+  items = {(item["route"], item["segment"], "details" in item): item for item in collect(tmp_path)}
+  assert items["a", 0, False]["no_face"] == {0.3: 1, 0.5: 1, 0.7: 1} and items["a", 0, False]["driving"] == 10
+  assert items["a", 2, False]["doors"] == 2 and items["a", 2, False]["parked"]
+  assert [key for key in items if key[2]] == [("a", 2, True)]  # the others have no full log, or no door
+  details = items["a", 2, True]["details"]
+  assert details["doors"] == [[1, 0], [2, 8], [3, 0]] and details["faces"] == [[3, 0.02, 0]]
+  assert details["beeps"] == [{"log_time": 4, "event": "beep test: three beeps"}]
+  assert "secret" not in str(items)

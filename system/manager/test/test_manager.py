@@ -49,6 +49,7 @@ class TestManager:
   def test_failed_build_is_shown(self, tmp_path, monkeypatch):
     monkeypatch.setattr(previous_version, "RECORD", tmp_path / "failed_build.json")
     monkeypatch.setattr(manager, "managed_processes", {})
+    monkeypatch.setattr(manager, "save_bootlog", lambda: None)
     for previous, extra in ((get_commit(), "some-branch 1234567\nerror: 1/0"), ("another version", None)):
       previous_version._write_record(previous_version.FailedBuild("1234567890", "some-branch", previous, ["error: 1/0"]))
       manager.manager_init()

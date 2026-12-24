@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import tarfile
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -23,6 +24,7 @@ import requests
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.time_helpers import system_time_valid
+from openpilot.system.fleetmanager.vehicle import DRIVE, get_vehicle_state
 
 VERSION = "1.106.6"
 # of the official file, see https://pkgs.tailscale.com/stable. The device only runs a file with this hash
@@ -48,6 +50,7 @@ START_TIMEOUT = 30.
 UP_INTERVAL = 5.
 LOGIN_CHECK_INTERVAL = 30.
 COMMAND_TIMEOUT = 5.
+PARK_CHECK_INTERVAL = 1.
 LOGOUT_TIMEOUT = 15.
 
 
@@ -237,7 +240,16 @@ def run() -> None:
         process.wait()
 
 
+def _end_when_driving() -> None:
+  """manage_fleetmanager.py stops this too, but it can be stuck for a while when the disk is."""
+  params = Params()
+  while get_vehicle_state(params) != DRIVE:
+    time.sleep(PARK_CHECK_INTERVAL)
+  os._exit(0)  # whatever the main thread does. The programs end together with it
+
+
 def main() -> None:
+  threading.Thread(target=_end_when_driving, daemon=True).start()
   os.umask(0o077)  # the login is only for this user
   ROOT.mkdir(parents=True, exist_ok=True)
   delay = RETRY_DELAY

@@ -99,10 +99,11 @@ def test_shown_before_the_first_check(run_updated):
 def test_already_installed(run_updated, mocker):
   mocker.patch.object(Updater, "is_installed", new_callable=mocker.PropertyMock, return_value=True)
   set_consistent_flag = mocker.patch.object(updated, "set_consistent_flag")
-  assert run_updated(UserRequest.NONE, UserRequest.CHECK, UserRequest.NONE) == 0
+  assert run_updated(UserRequest.NONE) == 0
   # nothing gets installed on the next boot, not even what was downloaded for another branch
-  assert {call.args for call in set_consistent_flag.call_args_list} == {(False,)}
-  assert set_consistent_flag.call_count == 4
+  assert [call.args for call in set_consistent_flag.call_args_list] == [(False,), (False,)]
+  # so that a newer version isn't downloaded right away with a metered connection
+  assert Params().get("UpdaterLastFetchTime") is not None
 
   # but somebody can ask for it
   assert run_updated(UserRequest.FETCH) == 1

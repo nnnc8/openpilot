@@ -10,6 +10,7 @@ from flask.testing import FlaskClient
 from openpilot.common.params import Params
 from openpilot.system.fleetmanager import auth, fleet_manager
 from openpilot.system.fleetmanager import helpers as fleet
+from openpilot.system.fleetmanager import vehicle as vehicle_module
 from openpilot.system.fleetmanager.tests.conftest import ROUTE, TAIPEI, index_all, write_log
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 from openpilot.system.loggerd.config import get_trash_root
@@ -46,13 +47,21 @@ def vehicle(monkeypatch):
   return set_state
 
 
-def test_vehicle_state():
-  params = Params()
+def test_vehicle_state(tmp_path, monkeypatch):
+  monkeypatch.setattr(vehicle_module, "SHARED_PARAMS", str(tmp_path))
+  params, shared_params = Params(), Params(str(tmp_path))
+  now = int(time.clock_gettime(time.CLOCK_BOOTTIME))
+  shared_params.put("InPark", now)
   assert get_vehicle_state(params) == OFF
   params.put_bool("IsOnroad", True)
-  assert get_vehicle_state(params) == DRIVE
-  params.put_bool("InPark", True)
   assert get_vehicle_state(params) == PARK
+
+  # the UI stopped, or it's from something else
+  for wrong in (now - 10, now + 100, 0):
+    shared_params.put("InPark", wrong)
+    assert get_vehicle_state(params) == DRIVE
+  shared_params.remove("InPark")
+  assert get_vehicle_state(params) == DRIVE
 
 
 def test_everything_needs_a_login(client):

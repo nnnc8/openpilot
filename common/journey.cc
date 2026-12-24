@@ -18,6 +18,7 @@ namespace {
 const double MIN_TRIP_DISTANCE = 100.;    // m
 const double MAX_STOP_TIME = 30. * 60.;   // s, a longer stop splits the trip
 const double MAX_SAMPLE_GAP = 2.;         // s
+const double MAX_SPEED = 100.;            // m/s, anything else is not a measurement
 
 // same as system/fleetmanager/indexer.py, so that both pages count the same events
 const double HARD_BRAKE_ACCEL = -2.5;     // m/s^2
@@ -89,6 +90,7 @@ std::optional<JourneyTrip> JourneyTracker::update(const JourneySample &sample) {
   if (active() && sample.t - last_move > MAX_STOP_TIME) {
     finished = finish();
   }
+  if (!(std::abs(sample.v_ego) < MAX_SPEED)) return finished;  // also when it's NaN
 
   const bool moving = !sample.standstill && sample.v_ego > 0.1;
   if (moving) {

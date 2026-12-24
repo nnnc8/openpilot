@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 
@@ -109,6 +110,17 @@ TEST_CASE("journey: a gap in the data adds no distance") {
   d.sample.t += 60.;
   d.run(100, 10.);
   REQUIRE(d.tracker.trip().distance() == Approx(2000.).margin(2.));
+}
+
+TEST_CASE("journey: a speed that can't be real is skipped") {
+  Drive d;
+  d.run(100, 10.);
+  for (double v_ego : {INFINITY, -INFINITY, NAN, 1000.f}) {
+    d.run(1, v_ego, -10.);
+    d.run(1, 10.);
+  }
+  REQUIRE(d.tracker.trip().distance() == Approx(1080.).margin(1.));
+  REQUIRE(d.tracker.trip().hard_brakes == 0);
 }
 
 TEST_CASE("journey: takeovers") {

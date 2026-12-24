@@ -69,11 +69,11 @@ def selector(cache_root, tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def car(vehicle):  # noqa: F811
+def car(vehicle, monkeypatch):  # noqa: F811
   def set_state(state):
     vehicle(state)
+    monkeypatch.setattr(models, "get_vehicle_state", lambda params: state)
     Params().put_bool("IsOnroad", state != OFF)
-    Params().put_bool("InPark", state == PARK)
   set_state(OFF)
   return set_state
 
@@ -141,7 +141,7 @@ def test_openpilot_is_not_restarted_while_driving(user, car, selector):  # noqa:
   car(PARK)
   selector("sys.stdin.read(); time.sleep(0.5)")
   assert user.post("/api/models", json={"id": "Fast"}).status_code == 200
-  Params().put_bool("InPark", False)
+  car(DRIVE)
   assert finish()["restarting"] is False
   assert not Params().get_bool("OnroadCycleRequested")
 

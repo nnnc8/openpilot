@@ -116,17 +116,21 @@ void ui_live_update_params(UIState *s) {
 }
 
 // The web server can't subscribe to carState itself, since msgq only has room for 15 subscribers.
+// This is repeated while the car is in park, because it only counts for a few seconds.
 static void update_in_park(UIState *s) {
-  static Params params;
+  static Params params(Path::shm_path() + "/params");
   static int prev = -1;
   SubMaster &sm = *(s->sm);
   const bool recent = (sm.frame - sm.rcv_frame("carState")) < UI_FREQ;
   const bool in_park = s->scene.started && recent &&
                        sm["carState"].getCarState().getGearShifter() == cereal::CarState::GearShifter::PARK;
-  if (in_park != prev) {
-    params.putBoolNonBlocking("InPark", in_park);
-    prev = in_park;
+  const bool changed = in_park != prev;
+  if (in_park && (changed || sm.frame % UI_FREQ == 0)) {
+    params.putInt("InPark", seconds_since_boot());
+  } else if (!in_park && changed) {
+    params.remove("InPark");
   }
+  prev = in_park;
 }
 
 void UIState::updateStatus() {

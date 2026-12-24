@@ -64,9 +64,9 @@ QString format_share(double part, double whole) {
 // percentages that add up to 100, by rounding up the ones that lose the most from rounding down
 std::array<int, 3> split_shares(const JourneyTrip &trip) {
   const double total = trip.distance();
-  if (total <= 0.) return {};
+  if (total <= 0. || !std::isfinite(total)) return {};
 
-  const std::array<double, 3> exact = {100. * trip.full_distance / total, 100. * trip.steer_distance / total, 100. * trip.manual_distance / total};
+  const std::array<double, 3> exact = {100. * (trip.full_distance / total), 100. * (trip.steer_distance / total), 100. * (trip.manual_distance / total)};
   std::array<int, 3> shares = {(int)exact[0], (int)exact[1], (int)exact[2]};
   std::array<size_t, 3> order = {0, 1, 2};
   std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return exact[a] - shares[a] > exact[b] - shares[b]; });

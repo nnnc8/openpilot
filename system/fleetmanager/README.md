@@ -22,7 +22,7 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 | lock and unlock the doors, only while the car is on, and when it is turned on in the settings | | ✓ |
 | delete trips, except for the one that is being recorded | | ✓ |
 
-`vehicle.py` decides this from the params `IsOnroad` and `InPark`. The UI writes `InPark`, because msgq only has room for 15 readers of `carState`. Everything that is still running gets stopped as soon as it isn't allowed anymore.
+`vehicle.py` decides this from the params `IsOnroad` and `InPark`. The UI writes `InPark`, because msgq only has room for 15 readers of `carState`. It does that every second, in shared memory. After 5 seconds without it, for example because the UI crashed, the car counts as driving. Everything that is still running gets stopped as soon as it isn't allowed anymore.
 
 ## On the home screen of a phone
 

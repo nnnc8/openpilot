@@ -22,7 +22,6 @@ from opendbc.car.toyota.values import RADAR_ACC_CAR, TSS2_CAR, ToyotaFlags
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
 from openpilot.selfdrive.car.car_specific import MockCarState
-from openpilot.selfdrive.car import key_probe
 from openpilot.selfdrive.car.door_locks import DoorLocks, is_supported as door_locks_supported
 
 REPLAY = "REPLAY" in os.environ
@@ -99,9 +98,6 @@ class Car:
 
       alpha_long_allowed = self.params.get_bool("AlphaLongitudinalEnabled")
       num_pandas = len(messaging.recv_one_retry(self.sm.sock['pandaStates']).pandaStates)
-
-      if key_probe.is_requested(self.params):
-        key_probe.run(self.params, *self.can_callbacks, self.sm)
 
       cached_params = None
       cached_params_raw = self.params.get("CarParamsCache")

@@ -166,6 +166,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"FleetManagerPid", {PERSISTENT, INT}},
     {"DoorLockRequest", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION | CLEAR_ON_OFFROAD_TRANSITION, JSON}},
     {"DoorLockState", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION | CLEAR_ON_OFFROAD_TRANSITION, JSON}},
+    {"BeepTest", {PERSISTENT, BOOL, "0"}},
     {"KeyProbeRequest", {CLEAR_ON_MANAGER_START, FLOAT}},  // has to survive the restart that it asks for
     {"KeyProbeState", {CLEAR_ON_MANAGER_START, JSON}},
     {"InPark", {CLEAR_ON_MANAGER_START, INT}},  // only in shared memory, see system/fleetmanager/vehicle.py

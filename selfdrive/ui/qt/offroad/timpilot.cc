@@ -10,6 +10,7 @@
 #include <QMap>
 #include <QDir>
 #include <QScroller>
+#include <QSet>
 #include <QListWidget>
 #include <QProcess>
 #include <QTextStream>
@@ -41,9 +42,13 @@ void DrivingModelSelectorControl::showEvent(QShowEvent *event) {
   QFrame::showEvent(event);
 }
 
-void DrivingModelSelectorControl::refresh() {
+QString DrivingModelSelectorControl::modelInUse() {
   const QString name = QString::fromStdString(params.get("DrivingModelNameV5"));
-  setValue(name.isEmpty() ? tr("Stock") : name);
+  return name.isEmpty() ? tr("Stock") : name;
+}
+
+void DrivingModelSelectorControl::refresh() {
+  setValue(modelInUse());
   setDescription(tr("Source: happymaj11r/openpilot-models\nManifest and cache status are checked offroad."));
 }
 
@@ -247,12 +252,13 @@ void DrivingModelSelectorControl::handleProgressLine(const QByteArray &line) {
 }
 
 QStringList DrivingModelSelectorControl::speedText() const {
-  QStringList text;
-  if (install_speed.size() == 2) {
-    if (install_speed[0].toDouble() > install_speed[1].toDouble()) {
-      text << tr("Too slow, don't drive with this model.");
-    }
-    text << tr("One frame takes %1 ms on this device, the limit is %2 ms.").arg(install_speed[0], install_speed[1]);
+  if (install_speed.size() != 3) {
+    return {};
+  }
+  const double speed = install_speed[0].toDouble();
+  QStringList text = {tr("One frame takes %1 ms on this device, the limit is %2 ms.").arg(install_speed[0], install_speed[1])};
+  if (speed > install_speed[2].toDouble() && speed <= install_speed[1].toDouble()) {
+    text << tr("That is close to the limit. Models below %1 ms are recommended for driving.").arg(install_speed[2]);
   }
   return text;
 }
@@ -265,6 +271,7 @@ QString DrivingModelSelectorControl::errorText() const {
     {"memory", tr("The device ran out of memory while preparing the model. Restart it and try again.")},
     {"unsupported", tr("This model doesn't work with this version of openpilot.")},
     {"compile", tr("The model could not be compiled for this device.")},
+    {"slow", tr("This model is too slow on this device, so it isn't used.")},
     {"busy", tr("Another model is still being installed.")},
   };
   return texts.value(error_reason, tr("Something unexpected went wrong."));
@@ -331,6 +338,7 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
     QStringList labels = {stock_label};
     QMap<QString, QString> ids_by_label = {{stock_label, ""}};
     QMap<QString, QString> names_by_label = {{stock_label, stock_label}};
+    QSet<QString> too_slow;
     QString current_label = stock_label;
     const QString current_id = QString::fromStdString(params.get("DrivingModelV5"));
     for (const QJsonValue &value : models) {
@@ -341,7 +349,8 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
       const QString added_at = model["added_at"].toString();
       const bool compiled = model["compiled"].toBool();
       const bool cached = model["cached"].toBool();
-      const QString state = compiled ? tr("offline ready") : cached ? tr("downloaded") : tr("online");
+      const bool slow = model["too_slow"].toBool();
+      const QString state = slow ? tr("too slow") : compiled ? tr("offline ready") : cached ? tr("downloaded") : tr("online");
       QString label = QString("%1 (%2, %3 MB, %4)").arg(name, added_at, size_mb, state);
       if (ids_by_label.contains(label)) {
         label += QString(" [%1]").arg(id);
@@ -349,6 +358,9 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
       labels.append(label);
       ids_by_label[label] = id;
       names_by_label[label] = name;
+      if (slow) {
+        too_slow.insert(label);
+      }
       if (id == current_id || model["active"].toBool()) {
         current_label = label;
       }
@@ -363,8 +375,12 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
 
     const QString model_id = ids_by_label.value(selection);
     const QString model_name = names_by_label.value(selection);
-    const QString prompt = model_id.isEmpty() ? tr("Go back to the built-in model? openpilot will restart.")
-                                              : tr("Install %1? openpilot will restart after installation.").arg(model_name);
+    QString prompt = tr("Install %1? openpilot will restart after installation.").arg(model_name);
+    if (model_id.isEmpty()) {
+      prompt = tr("Go back to the built-in model? openpilot will restart.");
+    } else if (too_slow.contains(selection)) {
+      prompt = tr("%1 was too slow on this device. Compile it and measure it again?").arg(model_name);
+    }
     if (!ConfirmationDialog::confirm(prompt, model_id.isEmpty() ? tr("Select") : tr("Install"), this)) {
       refresh();
       return;
@@ -383,7 +399,7 @@ void DrivingModelSelectorControl::processFinished(int exit_code, QProcess::ExitS
       setValue(tr("Failed"));
       const QString version = QString::fromStdString(params.get("GitBranch") + " " + params.get("GitCommit").substr(0, 7));
       ConfirmationDialog::rich(resultText(tr("%1 could not be installed").arg(pending_model_name),
-                                          {errorText(), tr("The model that you were using is still selected.")},
+                                          QStringList{errorText()} + speedText() + QStringList{tr("Model in use: %1").arg(modelInUse())},
                                           QStringList{version} + error_lines), this);
     }
   }

@@ -4,6 +4,7 @@
 #include <string>
 
 #include <QButtonGroup>
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QLabel>
 #include <QPushButton>
@@ -64,6 +65,8 @@ private:
   ButtonControl *resetCalibBtn;
   ButtonControl *flashPandaBtn;
   SettingsWindow *parentWindow;
+  int serial_taps = 0;
+  QElapsedTimer last_serial_tap;
 };
 
 class TogglesPanel : public ListWidget {

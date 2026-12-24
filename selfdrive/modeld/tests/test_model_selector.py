@@ -155,7 +155,7 @@ class TestModelSelector(unittest.TestCase):
     with redirect_stdout(output):
       print_benchmark(31.5)
       print_benchmark(None)
-    self.assertEqual(output.getvalue(), "MODEL_SPEED 31.5 40\n")
+    self.assertEqual(output.getvalue(), "MODEL_SPEED 31.5 40 35\n")
 
   def test_verify_manifest_signature_accepts_valid_manifest(self):
     manifest, public_key = signed_manifest()
@@ -428,7 +428,7 @@ class TestModelSelector(unittest.TestCase):
     self.assertEqual(download.call_count, 1)
     self.assertEqual(compile_model.call_count, 2)
 
-  def install(self, cache_root: Path, **mocks) -> tuple[int, list[str]]:
+  def install(self, cache_root: Path, speed: float = 30.0, **mocks) -> tuple[int, list[str]]:
     """Runs what the settings run. Returns the exit code and the lines that the settings show."""
     content = b"onnx"
     spec = file_spec(len(content), hashlib.sha256(content).hexdigest())
@@ -439,7 +439,7 @@ class TestModelSelector(unittest.TestCase):
     def rebuild(_repo_root, models_dir: Path, *_args, **_kwargs):
       for suffix in ("metadata", "tinygrad"):
         (models_dir / f"driving_supercombo_{suffix}.pkl").write_bytes(b"compiled")
-      return 30.0
+      return speed
 
     steps = {
       "MIN_MODEL_BYTES": 0, "CACHE_MIN_FREE_BYTES": 0,
@@ -449,7 +449,7 @@ class TestModelSelector(unittest.TestCase):
     }
     output = io.StringIO()
     with patch.multiple("openpilot.tools.model_selector", **steps), redirect_stdout(output), redirect_stderr(io.StringIO()), \
-         patch("sys.argv", ["model_selector.py", "--cache-root", str(cache_root), "install", "cheddar", "--no-param"]):
+         patch("sys.argv", ["model_selector.py", "--cache-root", str(cache_root), "install", "cheddar"]):
       exit_code = main()
     self.assertEqual(list((cache_root / CACHE_TMP_DIR).glob("bundle-*")), [])
     return exit_code, [line for line in output.getvalue().splitlines() if line.startswith(("MODEL_SPEED", "MODEL_ERROR"))]
@@ -488,9 +488,42 @@ class TestModelSelector(unittest.TestCase):
 
       # the model is there already, it only has to be compiled
       download = Mock(side_effect=RuntimeError("no internet"))
-      self.assertEqual(self.install(cache_root, stage_model_files=download), (0, ["MODEL_SPEED 30.0 40"]))
+      self.assertEqual(self.install(cache_root, stage_model_files=download), (0, ["MODEL_SPEED 30.0 40 35"]))
       download.assert_not_called()
       self.assertIsNotNone(active_bundle_target(cache_root))
+
+  def test_model_that_is_too_slow_is_refused(self):
+    params = Params()
+    with tempfile.TemporaryDirectory() as temp_dir:
+      cache_root = Path(temp_dir)
+      in_use = cache_root / CACHE_BUNDLES_DIR / "in-use"
+      in_use.mkdir(parents=True)
+      activate_bundle(cache_root, in_use)
+      set_current_model_param("in-use", "In use")
+
+      for _ in range(2):  # the second time, it's in the cache
+        self.assertEqual(self.install(cache_root, speed=40.1), (1, [
+          "MODEL_SPEED 40.1 40 35", "MODEL_ERROR slow", "MODEL_ERROR_LINE the test runs took 40.1 ms, the limit is 40 ms"]))
+        self.assertEqual(active_bundle_target(cache_root), in_use.resolve())
+        self.assertEqual((params.get("DrivingModelV5"), params.get("DrivingModelNameV5")), ("in-use", "In use"))
+
+      # one bad measurement isn't the end: it's measured again, without another download
+      download = Mock(side_effect=RuntimeError("no internet"))
+      self.assertEqual(self.install(cache_root, speed=40.0, stage_model_files=download), (0, ["MODEL_SPEED 40.0 40 35"]))
+      self.assertNotEqual(active_bundle_target(cache_root), in_use.resolve())
+      self.assertEqual(params.get("DrivingModelNameV5"), "cheddar")
+
+  def test_slow_model_that_was_selected_before(self):
+    """Older versions only warned about it. Refusing it must not mean that it's still in use."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+      cache_root = Path(temp_dir)
+      self.assertEqual(self.install(cache_root, speed=50.0, MODEL_MAX_MS=1000.0)[0], 0)
+      self.assertIsNotNone(active_bundle_target(cache_root))
+
+      exit_code, lines = self.install(cache_root, speed=50.0)
+      self.assertEqual((exit_code, lines[1]), (1, "MODEL_ERROR slow"))
+      self.assertIsNone(active_bundle_target(cache_root))
+      self.assertIsNone(Params().get("DrivingModelNameV5"))
 
   def test_only_one_installation_at_a_time(self):
     with tempfile.TemporaryDirectory() as temp_dir:

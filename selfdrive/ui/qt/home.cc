@@ -11,7 +11,6 @@
 #include "selfdrive/ui/qt/offroad/journey_board.h"
 #include "selfdrive/ui/qt/tesla_theme.h"
 #include "selfdrive/ui/qt/util.h"
-#include "selfdrive/ui/qt/widgets/myqrcodes.h"
 
 namespace {
 
@@ -290,13 +289,7 @@ QWidget *OffroadHome::createSummary() {
   QObject::connect(model_item, &QPushButton::clicked, [=]() { emit openSettings(0, "SoftwarePanel"); });
   mode_item = new HomeItem("駕駛模式");
   QObject::connect(mode_item, &QPushButton::clicked, [=]() { emit openSettings(2, "ExperimentalMode"); });
-  HomeItem *footage_item = new HomeItem("行車紀錄");
-  footage_item->setValue("用手機看");
-  QObject::connect(footage_item, &QPushButton::clicked, [=]() {
-    MyFootagePopup popup(this);
-    popup.exec();
-  });
-  for (HomeItem *item : {model_item, mode_item, footage_item}) {
+  for (HomeItem *item : {model_item, mode_item}) {
     items->addWidget(item, 1);
   }
   layout->addLayout(items);

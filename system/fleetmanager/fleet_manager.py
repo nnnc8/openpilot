@@ -8,7 +8,7 @@ import time
 import traceback
 from urllib.parse import quote
 
-from flask import Flask, Response, jsonify, redirect, render_template, request, send_file, url_for
+from flask import Flask, Request, Response, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.serving import make_server
 
 from openpilot.common.params import Params
@@ -19,7 +19,8 @@ from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_
 
 PORT = 8082
 FILES_PORT = 8083  # the same website, see startDownload in common.js
-OPEN_ENDPOINTS = {"login", "api_login", "app_page", "manifest", "ping", "static"}
+OPEN_ENDPOINTS = {"login", "api_login", "app_page", "download_page", "manifest", "ping", "static"}
+DOWNLOADS = {"api_clip", "api_full", "api_job_file", "api_evidence", "api_signals", "api_load", "api_report", "api_settings_backup"}
 COOKIE = "fleetmanager"
 COOKIE_MAX_AGE = 365 * 24 * 3600
 NEVER = "Tue, 01 Jan 2036 00:00:00 GMT"
@@ -84,11 +85,19 @@ def json_body() -> dict:
   return body
 
 
+def show_error(message: str, status: int):
+  if "ticket" in request.args:  # opened by a person, not by a script
+    return render_template("error.html", error=message), status
+  return jsonify({"error": message}), status
+
+
 def is_logged_in() -> bool:
-  if auth.check_token(request.cookies.get(COOKIE, "")):
-    return True
-  # a download in the browser that opens on top of the app doesn't have the cookie
-  return request.method == "GET" and auth.check_token(request.args.get("ticket", ""))
+  return auth.check_token(request.cookies.get(COOKIE, ""))
+
+
+def get_download(download: Request) -> tuple:
+  """What a ticket is for: the file, and which part of it."""
+  return download.path, tuple(item for item in download.args.items(multi=True) if item[0] != "ticket")
 
 
 def log_in(response: Response) -> Response:
@@ -101,6 +110,10 @@ def log_in(response: Response) -> Response:
 def require_login():
   if request.endpoint in OPEN_ENDPOINTS or is_logged_in():
     return None
+  if request.endpoint in DOWNLOADS and "ticket" in request.args:
+    if auth.check_ticket(request.args["ticket"], get_download(request)):
+      return None
+    return show_error("這個下載連結失效了。請按「完成」回到 DSF，再按一次下載。", 403)
   if request.path.startswith(("/api/", "/video/")):
     return jsonify({"error": "請重新登入"}), 401
   return redirect("/login")
@@ -127,7 +140,7 @@ def layout_values() -> dict:
   # the address of the device that this browser can reach
   connection = request.environ.get("werkzeug.socket")
   host = connection.getsockname()[0] if connection else "127.0.0.1"
-  return {"pages": pages, "ticket": auth.get_token(), "files_url": f"http://{host}:{FILES_PORT}"}
+  return {"pages": pages, "login_key": auth.get_token(), "files_url": f"http://{host}:{FILES_PORT}"}
 
 
 @app.route("/ping")
@@ -166,14 +179,25 @@ def api_login():
   return log_in(jsonify({"ok": True}))
 
 
+@app.route("/api/tickets", methods=["POST"])
+def api_add_ticket():
+  body = json_body()
+  try:
+    auth.add_ticket(str(body.get("ticket")), get_download(Request.from_values(str(body.get("path")))))
+  except ValueError:
+    raise ApiError("invalid request", 400) from None
+  return jsonify({"ok": True})
+
+
 @app.route("/download")
 def download_page():
+  """For the browser that opens on top of the app. Everything it needs is behind the # of the address, which isn't sent to the device."""
   return render_template("download.html")
 
 
 @app.errorhandler(ApiError)
 def api_error(error):
-  return jsonify({"error": error.message}), error.status
+  return show_error(error.message, error.status)
 
 
 @app.errorhandler(500)
@@ -181,7 +205,7 @@ def internal_error(_):
   tberror = traceback.format_exc()
   cloudlog.error(f"fleetmanager: {tberror}")
   if request.path.startswith(("/api/", "/video/")):
-    return jsonify({"error": "裝置處理失敗，請再試一次"}), 500
+    return show_error("裝置處理失敗，請再試一次", 500)
   return render_template("error.html", error=tberror), 500
 
 

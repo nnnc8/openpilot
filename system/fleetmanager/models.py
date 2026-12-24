@@ -39,6 +39,7 @@ ERRORS = {
   "memory": "準備模型時記憶體不足，請重新啟動裝置後再試一次。",
   "unsupported": "這個模型和目前的 openpilot 版本不相容。",
   "compile": "這個模型無法在這台裝置上編譯。",
+  "slow": "這個模型在這台裝置上太慢，所以沒有啟用。",
   "busy": "另一個模型還在安裝中，請稍候再試。",
   "other": "發生未預期的錯誤。",
 }
@@ -79,12 +80,13 @@ def _load(cache_root: Path) -> list[dict[str, Any]]:
 def _describe(model: dict[str, Any], cache_root: Path) -> dict[str, Any]:
   """Reads all files of a model that was downloaded before, so this can take a second."""
   summary = model_selector.model_summary(model, cache_root)
-  speed = model_selector.cached_benchmark_ms(model_selector.bundle_dir_for_model(cache_root, model))
+  speed, slow = summary["benchmark_ms"], summary["too_slow"]
   return {
     **{key: summary[key] for key in ("id", "name", "added_at", "size", "size_mb", "cached", "active")},
-    "ready": summary["compiled"] and speed is not None,  # the others get compiled again
+    "ready": summary["compiled"] and speed is not None and not slow,  # the others get compiled and measured again
     "speed": speed,
-    "slow": speed is not None and speed > model_selector.MODEL_MAX_MS,
+    "slow": slow,
+    "close": speed is not None and not slow and speed > model_selector.MODEL_GOOD_MS,
   }
 
 
@@ -195,8 +197,8 @@ class Installer:
           self._set_step("downloading")
           with self.lock:
             self.status["percent"] = min(100, 100 * int(words[1]) // max(1, int(words[2])))
-        elif kind == "MODEL_SPEED" and len(words) == 2:
-          result["speed"], result["limit"] = float(words[0]), float(words[1])
+        elif kind == "MODEL_SPEED" and len(words) == 3:
+          result |= zip(("speed", "limit", "good"), map(float, words), strict=True)
         elif kind == "MODEL_ERROR":
           error = text
         elif kind == "MODEL_ERROR_LINE":
@@ -213,7 +215,7 @@ class Installer:
       result = {"state": "stopped", "error": self.stop_reason}
     else:
       cloudlog.error(f"fleetmanager: a model could not be installed: {error} {details}")
-      result = {"state": "failed", "error": ERRORS.get(error, ERRORS["other"]), "details": details}
+      result |= {"state": "failed", "error": ERRORS.get(error, ERRORS["other"]), "details": details}
     with self.lock:
       self.process = None
       self.status = {"name": self.status["name"], **result}

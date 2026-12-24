@@ -1,6 +1,8 @@
 # Fleet Manager
 
-Fleet Manager shows the recordings of the comma device in a browser on the same network. Turn it on with "Enable Local File Server", and scan the QR code under "DashCam footage" to log in, or open http://IP_ADDRESS:8082 and enter the password that is shown there.
+Fleet Manager shows the recordings of the comma device in a browser on the same network.
+
+Nothing on the screen of the device shows that this page exists, because the owner wants to be the only one who knows. To log in, open Settings > Device and tap "Serial" five times in a row. That shows a QR code, the password for http://IP_ADDRESS:8082, and the switches for this page and for the door locks. A new password logs out every phone. The login page doesn't tell how to get there, but the pages behind the login do.
 
 The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 
@@ -31,7 +33,7 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 - An app on the home screen doesn't share the login of Safari, so the address of the icon has a key. It stops working when the password changes.
 - A hotspot can give the device another address every time. `mdns.py` answers for `dsf.local`, so that the icon can use a name instead. `/app` tests whether the phone finds that name, and otherwise the icon remembers the current address.
 - The phone keeps a copy of `/app`, and shows it with some hints when it can't reach the device. It also looks for the device at the other addresses that the hotspot of an iPhone can give out.
-- iOS shows a downloaded file on top of the whole app, without a way back. That's why the app opens downloads from port 8083. It's the same website, but another address opens in a small browser that can be closed. The link has a ticket instead of the login, which is only good for reading.
+- iOS shows a downloaded file on top of the whole app, without a way back. That's why the app opens downloads from port 8083. It's the same website, but another address opens in a small browser that can be closed. The link has a ticket instead of the login, which only opens that one file, for 15 minutes.
 
 ## The map
 
@@ -72,7 +74,7 @@ Without a comma power, the device turns off together with the car. Nothing can w
 - `reports.py` packs what is needed to find out what went wrong at one moment. `rlog.zst` has the 1 or 2 minutes before it and 30 seconds after it, with everything that has to do with driving, about 7 MB per minute. `info.json` has the note of the user, the `logMonoTime` of the moment, the version and the settings, both at the start of that trip and now. `errors.txt` has the errors of those segments and the last crashes. `video.mp4` is the small video of the road camera, unless the user leaves it out. The page says that a video shows places. Otherwise the same things are left out as in the smaller logs, except for the settings.
 - `settings_backup.py` exports and restores the settings. Only the settings that are listed there are written to the file or accepted from it. When the power is lost during a restore, the manager finishes it at the next start.
 - `settings_page.py` describes the same settings for the page, with the texts of the device. The page can only change what `settings_backup.py` lists, so the doors, the password and SSH can only be turned on at the device. Changes are applied all at once, and never while driving or while openpilot is engaged. In park, openpilot restarts then, like it does for the toggles on the device, so that no setting changes the driving in the middle of a trip. When the car is off, they take effect at the next start.
-- `models.py` runs `tools/model_selector.py` like the settings on the device do, one at a time, and only with models of its signed list. Compiling a model needs the GPU and a lot of memory, so that is only possible while the car is off. When the car is turned on in the meantime, it is stopped within a second, together with everything it started. For the model selector that is the same as losing its power: the selected model stays the same, and what was downloaded is used the next time. The built-in model can always be selected, also without the list.
+- `models.py` runs `tools/model_selector.py` like the settings on the device do, one at a time, and only with models of its signed list. Compiling a model needs the GPU and a lot of memory, so that is only possible while the car is off. When the car is turned on in the meantime, it is stopped within a second, together with everything it started. For the model selector that is the same as losing its power: the selected model stays the same, and what was downloaded is used the next time. The built-in model can always be selected, also without the list. A model that takes more than 40 ms for a frame can't keep up with the cameras, so the model selector refuses it, and the one in use stays selected. Installing it again also measures it again.
 - `updates.py` asks `updated` to check and to download, with the same signals as the settings on the device, and shows what it writes to its params. The branch can only be changed on the device.
 - `doors.py` asks `card` to lock or unlock the doors, because only `card` may send CAN messages. `card` checks again that the car is in park and at standstill, sends the command once, and answers when the car reports the new state. See `selfdrive/car/door_locks.py`.
 

@@ -15,6 +15,7 @@ class MyFootageQRWidget : public QWidget {
 public:
   explicit MyFootageQRWidget(QWidget* parent = 0);
   void paintEvent(QPaintEvent*) override;
+  void refresh();
 
 private:
   QPixmap img;
@@ -23,17 +24,14 @@ private:
   void showEvent(QShowEvent *event) override;
   void hideEvent(QHideEvent *event) override;
   WifiManager *wifi = nullptr;
-
-private slots:
-  void refresh();
 };
 
 
-// footage popup widget
-class MyFootagePopup : public DialogBase {
+// Everything about the web page for the phone: its QR code, password and settings
+class PhonePagePopup : public DialogBase {
   Q_OBJECT
 
 public:
-  explicit MyFootagePopup(QWidget* parent);
+  explicit PhonePagePopup(QWidget* parent);
 };
 

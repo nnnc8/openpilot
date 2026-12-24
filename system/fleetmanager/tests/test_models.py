@@ -28,7 +28,8 @@ def manifest_model(model_id, added_at, content=FILE, **values):
 
 
 MODELS = [manifest_model("Old", "2026-01-01"), manifest_model("New", "2026-12-01"), manifest_model("Fast", "2026-11-01"),
-          manifest_model("Slow", "2026-10-01"), manifest_model("Future", "2026-12-24", minimum_selector_version=99)]
+          manifest_model("Close", "2026-10-02"), manifest_model("Slow", "2026-10-01"),
+          manifest_model("Future", "2026-12-24", minimum_selector_version=99)]
 
 
 def add_bundle(cache_root, model, compiled=True, **bundle):
@@ -48,9 +49,10 @@ def cache_root(tmp_path, monkeypatch):
   monkeypatch.setenv("OPENPILOT_MODEL_CACHE", str(root))
   monkeypatch.setattr(model_selector, "load_cached_manifest", lambda _: {"models": MODELS})
   monkeypatch.setattr(fleet_manager, "installer", models.Installer())
-  old, _, fast, slow, _ = MODELS
+  old, _, fast, close, slow, _ = MODELS
   add_bundle(root, old, compiled=False)
   add_bundle(root, fast, benchmark_ms=31.5)
+  add_bundle(root, close, benchmark_ms=37.)
   add_bundle(root, slow, benchmark_ms=55.)
   model_selector.activate_bundle(root, model_selector.bundle_dir_for_model(root, slow))
   yield root
@@ -92,9 +94,12 @@ def finish():
 
 def test_list(user, car, cache_root):  # noqa: F811
   listed = user.get("/api/models").json
-  assert [model["name"] for model in listed] == ["New", "Fast", "Slow", "Old"]
-  assert [(model["ready"], model["cached"], model["active"], model["speed"], model["slow"]) for model in listed] == [
-    (False, False, False, None, False), (True, True, False, 31.5, False), (True, True, True, 55., True), (False, True, False, None, False)]
+  assert [tuple(model[key] for key in ("name", "ready", "cached", "active", "speed", "close", "slow")) for model in listed] == [
+    ("New", False, False, False, None, False, False),
+    ("Fast", True, True, False, 31.5, False, False),
+    ("Close", True, True, False, 37., True, False),
+    ("Slow", False, True, True, 55., False, True),
+    ("Old", False, True, False, None, False, False)]
 
 
 def test_nothing_while_driving(user, car, selector):  # noqa: F811
@@ -108,7 +113,7 @@ def test_nothing_while_driving(user, car, selector):  # noqa: F811
 
 def test_installing_needs_the_car_to_be_off(user, car, selector):  # noqa: F811
   car(PARK)
-  for model_id in ("New", "Old"):
+  for model_id in ("New", "Old", "Slow"):  # a slow one gets measured again
     response = user.post("/api/models", json={"id": model_id})
     assert response.status_code == 423 and "ACC" in response.json["error"]
   assert fleet_manager.installer.process is None
@@ -202,7 +207,7 @@ time.sleep(0.5)
 print("MODEL_STATUS compiling driving_supercombo", flush=True)
 print("something else, like MODEL_PROGRESS")
 time.sleep(0.5)
-print("MODEL_SPEED 33.3 40")
+print("MODEL_SPEED 33.3 40 35")
 """)
   user.post("/api/models", json={"id": "New"})
 
@@ -212,7 +217,7 @@ print("MODEL_SPEED 33.3 40")
   assert install()["step"] == "下載中"
   wait_for(lambda: install()["step"] == "編譯中")
   assert install() == {"state": "running", "name": "New", "step": "編譯中", "percent": None, "seconds": 0}
-  assert finish() == {"state": "done", "name": "New", "speed": 33.3, "limit": 40., "restarting": False}
+  assert finish() == {"state": "done", "name": "New", "speed": 33.3, "limit": 40., "good": 35., "restarting": False}
 
 
 @pytest.mark.parametrize("reason", [*models.ERRORS, "a new one"])
@@ -226,6 +231,12 @@ def test_failure(user, car, selector, reason):  # noqa: F811
   # it stays until the next one, also when the car drives in between
   fleet_manager.installer.check(DRIVE)
   assert fleet_manager.installer.get_status()["state"] == "failed"
+
+
+def test_too_slow(user, car, selector):  # noqa: F811
+  selector("print('MODEL_SPEED 45.2 40 35'); print('MODEL_ERROR slow'); sys.exit(1)")
+  user.post("/api/models", json={"id": "New"})
+  assert finish() == {"state": "failed", "name": "New", "speed": 45.2, "limit": 40., "good": 35., "error": models.ERRORS["slow"], "details": []}
 
 
 def test_one_at_a_time(user, car, selector):  # noqa: F811

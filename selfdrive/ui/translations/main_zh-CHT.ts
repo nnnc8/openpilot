@@ -458,14 +458,6 @@
         <translation>配對</translation>
     </message>
     <message>
-        <source>DashCam footage</source>
-        <translation>行車紀錄</translation>
-    </message>
-    <message>
-        <source>Watch and/or download recordings from comma device cameras</source>
-        <translation>用手機觀看或下載行車紀錄。</translation>
-    </message>
-    <message>
         <source>Disengage to Reset Calibration</source>
         <translation>請先解除控制，再重設校準</translation>
     </message>
@@ -540,10 +532,6 @@ Steering lag calibration is complete.</source>
     <message>
         <source>Disengage to Flash Panda</source>
         <translation>請先解除控制，再安裝韌體</translation>
-    </message>
-    <message>
-        <source>QR-Code</source>
-        <translation>開啟</translation>
     </message>
 </context>
 <context>
@@ -642,8 +630,8 @@ Manifest and cache status are checked offroad.</source>
         <translation>這台裝置處理一個畫面需要 %1 毫秒，上限是 %2 毫秒。</translation>
     </message>
     <message>
-        <source>Too slow, don&apos;t drive with this model.</source>
-        <translation>速度太慢，請不要用這個模型上路。</translation>
+        <source>That is close to the limit. Models below %1 ms are recommended for driving.</source>
+        <translation>已經接近上限，建議用 %1 毫秒以下的模型上路。</translation>
     </message>
     <message>
         <source>The download failed. Check the internet connection and try again.</source>
@@ -664,6 +652,10 @@ Manifest and cache status are checked offroad.</source>
     <message>
         <source>The model could not be compiled for this device.</source>
         <translation>這個模型無法在這台裝置上編譯。</translation>
+    </message>
+    <message>
+        <source>This model is too slow on this device, so it isn&apos;t used.</source>
+        <translation>這個模型在這台裝置上太慢，所以沒有啟用。</translation>
     </message>
     <message>
         <source>Another model is still being installed.</source>
@@ -706,6 +698,10 @@ Last sync error: %1</source>
 上次更新清單的錯誤：%1</translation>
     </message>
     <message>
+        <source>too slow</source>
+        <translation>太慢</translation>
+    </message>
+    <message>
         <source>offline ready</source>
         <translation>可離線使用</translation>
     </message>
@@ -724,6 +720,10 @@ Last sync error: %1</source>
     <message>
         <source>Go back to the built-in model? openpilot will restart.</source>
         <translation>要換回內建模型嗎？openpilot 會重新啟動。</translation>
+    </message>
+    <message>
+        <source>%1 was too slow on this device. Compile it and measure it again?</source>
+        <translation>%1 上次測得太慢。要重新編譯，再測一次嗎？</translation>
     </message>
     <message>
         <source>Install %1? openpilot will restart after installation.</source>
@@ -750,8 +750,8 @@ Last sync error: %1</source>
         <translation>%1 安裝失敗</translation>
     </message>
     <message>
-        <source>The model that you were using is still selected.</source>
-        <translation>目前仍使用原本的模型。</translation>
+        <source>Model in use: %1</source>
+        <translation>使用中的模型：%1</translation>
     </message>
     <message>
         <source>Unable to start model selector: %1</source>
@@ -906,29 +906,6 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     <message>
         <source>Cancel</source>
         <translation>取消</translation>
-    </message>
-</context>
-<context>
-    <name>MyFootagePopup</name>
-    <message>
-        <source>Watch and/or download recordings from comma device cameras</source>
-        <translation>用手機看行車紀錄</translation>
-    </message>
-    <message>
-        <source>Connect your smartphone and comma device to the same Wi-Fi network</source>
-        <translation>手機和裝置連上同一個 Wi-Fi</translation>
-    </message>
-    <message>
-        <source>Scan the QR code on the right to log in. The password is %1</source>
-        <translation>掃描右側的 QR 碼，會自動登入。密碼是 %1</translation>
-    </message>
-    <message>
-        <source>Scan the QR code on the right to log in</source>
-        <translation>掃描右側的 QR 碼，會自動登入</translation>
-    </message>
-    <message>
-        <source>Password</source>
-        <translation>密碼</translation>
     </message>
 </context>
 <context>
@@ -1100,6 +1077,57 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     <message>
         <source>Enable</source>
         <translation>啟用</translation>
+    </message>
+</context>
+<context>
+    <name>PhonePagePopup</name>
+    <message>
+        <source>Phone Console</source>
+        <translation>手機控制台</translation>
+    </message>
+    <message>
+        <source>Connect this device to the hotspot of your phone, or both to the same Wi-Fi. Then scan the QR code to log in.</source>
+        <translation>讓裝置連上手機熱點，或兩者連同一個 Wi-Fi，再掃描右側的 QR 碼登入。</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>密碼</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>更換</translation>
+    </message>
+    <message>
+        <source>Recordings Web Page</source>
+        <translation>行車紀錄網頁</translation>
+    </message>
+    <message>
+        <source>Reboot the device if your phone still can&apos;t open it after you turn this on.</source>
+        <translation>打開後手機還是連不上，請重新開機。</translation>
+    </message>
+    <message>
+        <source>Lock Doors by Phone</source>
+        <translation>手機鎖車門</translation>
+    </message>
+    <message>
+        <source>Works while the car is on and in park. Try it with a window open first, and check that you can get back in.</source>
+        <translation>車子發動並打到 P 檔時才能用。第一次請先開著車窗試，確認自己開得回來。</translation>
+    </message>
+    <message>
+        <source>From the next start</source>
+        <translation>重新發動後生效</translation>
+    </message>
+    <message>
+        <source>No effect while the factory cruise control is used</source>
+        <translation>使用原廠跟車時沒有作用</translation>
+    </message>
+    <message>
+        <source>Needs the recordings web page</source>
+        <translation>需要先開啟「行車紀錄網頁」</translation>
+    </message>
+    <message>
+        <source>Make a new password? It logs out every phone. You need the new one to log in again.</source>
+        <translation>要換一組新密碼嗎？所有手機都會登出，要用新密碼重新登入。</translation>
     </message>
 </context>
 <context>
@@ -1517,22 +1545,6 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>定速 +/- 大級距</translation>
     </message>
     <message>
-        <source>Lock Doors by Phone</source>
-        <translation>手機鎖車門</translation>
-    </message>
-    <message>
-        <source>Lock and unlock the doors on the recordings web page while the car is on and in park. Try it with a window open first, and check that you can get back in.</source>
-        <translation>車子發動並打到 P 檔時，可以在行車紀錄網頁上鎖和解鎖。第一次請先開著車窗試，確認自己開得回來。</translation>
-    </message>
-    <message>
-        <source>Needs the recordings web page</source>
-        <translation>需要先開啟「行車紀錄網頁」</translation>
-    </message>
-    <message>
-        <source>Enable Local File Server</source>
-        <translation>行車紀錄網頁</translation>
-    </message>
-    <message>
         <source>Use Toyota Stock Longitudinal Control</source>
         <translation>使用原廠跟車</translation>
     </message>
@@ -1627,10 +1639,6 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     <message>
         <source>Turns the screen off while driving. It turns back on when you touch it or when there is a warning.</source>
         <translation>行駛中關閉螢幕，觸碰螢幕或出現警示時會亮起。</translation>
-    </message>
-    <message>
-        <source>Watch and download your recordings, and export your settings, in the browser of your phone. Scan the QR code in Device to open it.&lt;br&gt;If this was off when the device started, reboot the device after turning it on.</source>
-        <translation>用手機瀏覽器觀看和下載行車紀錄、匯出設定。到「裝置」頁掃描 QR 碼即可開啟。&lt;br&gt;如果裝置開機時這一項是關閉的，打開後需要重新開機。</translation>
     </message>
     <message>
         <source>Automatic</source>

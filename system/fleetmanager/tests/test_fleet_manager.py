@@ -1,12 +1,17 @@
 import io
 import json
 import os
+import re
+import threading
 import time
 import zipfile
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from flask.testing import FlaskClient
 
+from openpilot.common.basedir import BASEDIR
 from openpilot.common.params import Params
 from openpilot.system.fleetmanager import auth, fleet_manager
 from openpilot.system.fleetmanager import helpers as fleet
@@ -15,6 +20,8 @@ from openpilot.system.fleetmanager.tests.conftest import ROUTE, TAIPEI, index_al
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 from openpilot.system.loggerd.config import get_trash_root
 from openpilot.system.loggerd.deleter import empty_trash
+
+TICKET = "0123456789abcdef" * 2
 
 
 class Client(FlaskClient):
@@ -66,7 +73,7 @@ def test_vehicle_state(tmp_path, monkeypatch):
 
 def test_everything_needs_a_login(client):
   # these only have what anybody can know
-  open_endpoints = {"login", "api_login", "app_page", "manifest", "ping", "static"}
+  open_endpoints = {"login", "api_login", "app_page", "download_page", "manifest", "ping", "static"}
   assert fleet_manager.OPEN_ENDPOINTS == open_endpoints
   for rule in fleet_manager.app.url_map.iter_rules():
     if rule.endpoint in open_endpoints:
@@ -106,6 +113,25 @@ def test_changing_the_password_ends_sessions(user):
   assert user.get("/api/state").status_code == 401
 
 
+def test_the_device_does_not_show_that_this_page_exists():
+  """The owner wants to be the only one who knows. Everything about it is in PhonePagePopup, which has no button."""
+  secret = re.compile(r"網頁|手機控制台|手機鎖車門|用手機看|:808\d|RemoteDoorLocks|FleetManagerPassword|fleetmanager")
+  ui = Path(BASEDIR, "selfdrive/ui")
+  sources = [path for path in ui.glob("qt/**/*") if path.suffix in (".cc", ".h") and not path.name.startswith(("moc_", "myqrcodes."))]
+  assert len(sources) > 50
+  assert [path.name for path in sources if secret.search(path.read_text())] == []
+  texts = (ui / "translations/main_zh-CHT.ts").read_text()
+  start = texts.index("<name>PhonePagePopup</name>")
+  assert secret.search(texts, start)
+  assert not secret.search(texts[:start] + texts[texts.index("</context>", start):])
+
+
+def test_login_page_does_not_tell_where_the_password_is(client):
+  pages = [client.get(path) for path in ("/login", "/app", "/download")]
+  assert [page.status_code for page in pages] == [200] * 3
+  assert not any("序號" in page.text for page in pages)
+
+
 def test_app_on_the_home_screen(client):
   assert client.get("/ping").text == "DSF" and client.get("/ping").headers["Access-Control-Allow-Origin"] == "*"
   page = client.get(f"/app?key={auth.get_token()}")
@@ -126,16 +152,109 @@ def test_app_on_the_home_screen(client):
   assert client.get("/api/state").status_code == 200
 
 
-def test_download_ticket(client, vehicle, add_segment):
-  """For the browser on top of the app, which doesn't have the login"""
+@pytest.fixture
+def small_browser(vehicle, add_segment, monkeypatch):
+  """Opens on top of the app, and doesn't have its login"""
   add_segment(0)
+  monkeypatch.setattr(auth, "TICKET_WAIT_SEC", 0.)
+  monkeypatch.setattr(auth, "_tickets", {})
+  return Client(fleet_manager.app)
+
+
+def test_download_ticket(user, small_browser):
+  path = f"/api/trips/{ROUTE}/load.zip?start=0&end=30"
+  assert user.post("/api/tickets", json={"ticket": TICKET, "path": path}).status_code == 200
+  for _ in range(2):  # a phone can ask more than once
+    response = small_browser.get(f"{path}&ticket={TICKET}")
+    assert response.status_code == 200 and response.mimetype == "application/zip" and "Set-Cookie" not in response.headers
+
+  # nothing else
+  for other in (f"/api/trips/{ROUTE}/load.zip?start=0&end=60", f"/api/trips/{ROUTE}/load.zip?start=0&end=30&end=60",
+                f"/api/trips/{ROUTE}/signals.zip?start=0&end=30", "/api/settings/backup.json?"):
+    assert small_browser.get(f"{other}&ticket={TICKET}").status_code == 403, other
+  for other in ("/api/trips", f"/api/trips/{ROUTE}/track", "/api/settings", f"/video/{ROUTE}--0/qcamera.mp4"):
+    user.post("/api/tickets", json={"ticket": TICKET, "path": other})
+    assert small_browser.get(f"{other}?ticket={TICKET}").status_code == 401, other
+  assert small_browser.get(f"/?ticket={TICKET}").location == "/login"
+  assert small_browser.post(f"/api/trips/delete?ticket={TICKET}", json={"trips": [ROUTE]}).status_code == 401
+  assert small_browser.post(f"/api/tickets?ticket={TICKET}", json={"ticket": TICKET, "path": path}).status_code == 401
+
+
+def test_ticket_is_not_a_login(user, small_browser):
   path = f"/api/trips/{ROUTE}/evidence.zip"
-  assert client.get(f"{path}?ticket=wrong").status_code == 401
-  response = client.get(f"{path}?ticket={auth.get_token()}")
-  assert response.status_code == 200 and "Set-Cookie" not in response.headers
-  assert "ticket" in client.get(f"/download?ticket={auth.get_token()}").text
-  # but not for changing something
-  assert client.post(f"/api/trips/delete?ticket={auth.get_token()}", json={"trips": [ROUTE]}).status_code == 401
+  user.post("/api/tickets", json={"ticket": TICKET, "path": path})
+  assert small_browser.post("/api/login", json={"key": TICKET}).status_code == 403
+  assert small_browser.get(f"/login?key={TICKET}").status_code == 403
+  assert small_browser.get(f"/app.webmanifest?key={TICKET}").get_json()["start_url"] == "/"
+  small_browser.set_cookie(fleet_manager.COOKIE, TICKET)
+  assert small_browser.get("/api/state").status_code == 401
+  # and the login isn't a ticket, or on a page that opens without it
+  assert small_browser.get(f"{path}?ticket={auth.get_token()}").status_code == 403
+  for page in ("/download", "/login", f"{path}?ticket=wrong"):
+    assert auth.get_token() not in small_browser.get(page).text, page
+  assert auth.get_token() in user.get("/").text  # for the icon on the home screen
+
+
+def test_tickets_end(user, small_browser, monkeypatch):
+  path = f"/api/trips/{ROUTE}/evidence.zip"
+
+  def get():
+    return small_browser.get(f"{path}?ticket={TICKET}")
+  assert get().status_code == 403 and "再按一次下載" in get().text and get().mimetype == "text/html"
+
+  now = time.monotonic()
+  monkeypatch.setattr(auth, "time", SimpleNamespace(monotonic=lambda: now))
+  user.post("/api/tickets", json={"ticket": TICKET, "path": path})
+  now += auth.TICKET_SEC - 1
+  assert get().status_code == 200
+  now += 2
+  assert get().status_code == 403
+
+  user.post("/api/tickets", json={"ticket": TICKET, "path": path})
+  assert get().status_code == 200
+  Params().put("FleetManagerPassword", "12345678")
+  assert get().status_code == 403
+
+
+def test_errors_of_a_download_are_readable(user, small_browser, vehicle):
+  path = f"/api/trips/{ROUTE}/signals.zip?start=0&end=30"
+  user.post("/api/tickets", json={"ticket": TICKET, "path": path})
+  vehicle(DRIVE)
+  response = small_browser.get(f"{path}&ticket={TICKET}")
+  assert response.status_code == 423 and response.mimetype == "text/html" and "打到 P 檔就能使用" in response.text
+
+
+def test_ticket_can_arrive_later(user, small_browser, monkeypatch):
+  monkeypatch.setattr(auth, "TICKET_WAIT_SEC", 10.)
+  path = f"/api/trips/{ROUTE}/evidence.zip"
+  thread = threading.Timer(0.3, user.post, ("/api/tickets",), {"json": {"ticket": TICKET, "path": path}})
+  thread.start()
+  assert small_browser.get(f"{path}?ticket={TICKET}").status_code == 200
+  thread.join()
+
+
+@pytest.mark.parametrize("ticket", ["", "1", None, TICKET[:-1], TICKET + "0", TICKET.upper(), ["0"] * 32])
+def test_tickets_that_could_be_guessed(user, small_browser, ticket):
+  path = f"/api/trips/{ROUTE}/evidence.zip"
+  assert user.post("/api/tickets", json={"ticket": ticket, "path": path}).status_code == 400
+  assert user.post("/api/tickets", data=json.dumps({"ticket": TICKET, "path": path})).status_code == 400  # what another website could send
+  assert not auth._tickets
+
+
+def test_number_of_tickets(user, small_browser):
+  for i in range(auth.MAX_TICKETS + 5):
+    user.post("/api/tickets", json={"ticket": f"{i:032x}", "path": f"/api/jobs/{i}/file"})
+  assert [int(ticket, 16) for ticket in auth._tickets] == list(range(5, auth.MAX_TICKETS + 5))
+
+
+def test_every_download_of_the_app_takes_a_ticket():
+  static = Path(fleet_manager.__file__).parent / "static"
+  scripts = "".join(script.read_text(encoding="utf-8") for script in static.glob("*.js"))
+  paths = re.findall(r'startDownload\(["`](/api/[^"`?]+)', scripts)
+  assert len(paths) == scripts.count("startDownload(") - 1  # the function itself
+  names = {name for path in paths for name in ([path] if "${name}" not in path else [path.replace("${name}", name) for name in ("signals", "load")])}
+  urls = fleet_manager.app.url_map.bind("")
+  assert {urls.match(re.sub(r"\$\{[^}]+\}", "x", name))[0] for name in names} == fleet_manager.DOWNLOADS
 
 
 def test_pages(user):

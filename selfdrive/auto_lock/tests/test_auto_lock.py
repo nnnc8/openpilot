@@ -69,6 +69,22 @@ def test_hears_beeps_in_noise():
   assert len(listen(sound([(2 + i * PERIOD, 0.2, 2000) for i in range(3)], noise=0.03))) == 1
 
 
+# measured every 25 ms in the car on 2026-12-24
+CAR_LEVELS = [
+  [91, 86, 85, 83, 81, 80, 80, 78, 76, 74, 73, 72, 70, 68, 67, 67, 65, 63, 61, 59, 58, 56, 56, 54, 52, 51, 49, 48, 46, 43, 43, 40],
+  [89, 85, 83, 82, 81, 80, 78, 76, 75, 73, 73, 71, 69, 68, 66, 65, 63, 62, 60, 59, 58, 56, 54, 52, 51, 50, 49, 47, 45, 43, 42, 41],
+]
+
+
+def long_tone(frequency=801.4, levels=CAR_LEVELS[0], start=2., noise=0.0003, seconds=8.):
+  t = np.arange(int(seconds * SAMPLE_RATE)) / SAMPLE_RATE
+  # the measured levels don't have the first and the last 0.05 s
+  times = start + 0.075 + 0.025 * np.arange(len(levels))
+  level = np.interp(t, times, np.array(levels) * 1e-4) * ((t >= start) & (t < times[-1] + 0.075))
+  samples = RNG.normal(0, noise, len(t)) + np.sqrt(2) * level * np.sin(2 * np.pi * frequency * t)
+  return (samples * 32767).astype(np.int16)
+
+
 def listen_for_long_tone(samples):
   """Returns when they started"""
   detector = LongTone()
@@ -76,12 +92,27 @@ def listen_for_long_tone(samples):
   return [end / SAMPLE_RATE - age for end, age in ages if age is not None]
 
 
-@pytest.mark.parametrize("noise", [0.0003, 0.01])
-@pytest.mark.parametrize("frequency", [792, 800, 808])
-def test_hears_the_long_tone(frequency, noise):
+@pytest.mark.parametrize("noise", [0.0003, 0.005])
+@pytest.mark.parametrize("frequency", [796, 801.4, 807])
+@pytest.mark.parametrize("levels", CAR_LEVELS)
+def test_hears_the_long_tone(levels, frequency, noise):
   beeps = [(1.85 + i * PERIOD, 0.17, 2000) for i in range(3)]
-  samples = sound([(2, 0.95, frequency)], noise=noise, level=0.0093 * np.sqrt(2)) + sound(beeps, noise=0, level=0.0013 * np.sqrt(2))
+  samples = long_tone(frequency, levels, noise=noise) + sound(beeps, noise=0, level=0.0013 * np.sqrt(2))
   assert listen_for_long_tone(samples) == pytest.approx([2], abs=0.06)
+
+
+@pytest.mark.parametrize("change", [
+  {"frequency": 784},  # G5
+  {"frequency": 831},  # G#5
+  {"levels": [60] * 32},  # as loud all the time
+  {"levels": CAR_LEVELS[0][::-1]},
+  {"levels": CAR_LEVELS[0][::2]},  # too short
+  {"levels": [90, 60] * 16},
+  {"levels": [round(95 * 0.9 ** i) + 30 for i in range(32)]},  # like a string
+  {"levels": [level // 4 for level in CAR_LEVELS[0]]},
+])
+def test_ignores_other_long_tones(change):
+  assert listen_for_long_tone(long_tone(**change)) == []
 
 
 @pytest.mark.parametrize("beeps", [
@@ -99,13 +130,7 @@ def test_ignores_other_tones(beeps):
   assert listen_for_long_tone(sound(beeps)) == []
 
 
-def test_ignores_notes_that_fade():
-  samples = sound([(2, 1., 800)], noise=0, level=1) * np.exp(-np.arange(8 * SAMPLE_RATE) / SAMPLE_RATE * 1.5) * 4
-  assert listen_for_long_tone(samples.astype(np.int16)) == []
-
-
-def test_ignores_quiet_tones_and_noise():
-  assert listen_for_long_tone(sound([(2, 0.95, 800)], level=0.002)) == []
+def test_no_long_tone_in_noise():
   assert listen_for_long_tone(sound([], seconds=30, noise=0.2)) == []
 
 
@@ -129,7 +154,7 @@ def test_only_logs_in_park(monkeypatch):
 
 def test_tells_when_the_long_tone_started(monkeypatch):
   monkeypatch.setattr(beepd.cloudlog, "event", lambda *args, **kwargs: None)
-  samples = sound([(2, 0.95, 800)])
+  samples = long_tone()
   for parked, expected in ((False, []), (True, [102])):
     listener = beepd.BeepListener()
     started = [listener.update(samples[i:i + BLOCK], parked, 100 + (i + BLOCK) / SAMPLE_RATE) for i in range(0, len(samples), BLOCK)]

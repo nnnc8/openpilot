@@ -2,21 +2,23 @@
 Recognizes the long tone in the car when the driver has left with the key. It sounds together with the three beeps outside, which are
 seven times quieter in the car, and couldn't be heard in two out of four recordings.
 
-In all four, it was 800 Hz for 0.95 s with a level of 0.009, and started 0.7 to 1 s after the driver's door was closed.
+In all four, it was 800 Hz for 0.95 s with a level of 0.009, and started 0.7 to 1 s after the driver's door was closed. In the two that were
+measured more precisely it was 801.4 Hz, and got quieter in a straight line, from 0.0090 to 0.0041.
 """
 import numpy as np
 
 from openpilot.selfdrive.auto_lock.three_beeps import MAX_GAP, SAMPLE_RATE, STEP, WINDOW
 
-FREQUENCY = 800.  # Hz
+FREQUENCY = 801.4  # Hz
 MAX_FREQUENCY_ERROR = 30.  # at any moment
-MAX_MEDIAN_ERROR = 12.  # of the whole tone, the closest notes in music are 784 and 831 Hz
+MAX_MEDIAN_ERROR = 8.  # of the whole tone, the closest notes in music are 784 and 831 Hz
 MIN_FREQUENCY, MAX_FREQUENCY = 600., 1100.  # everything else is ignored
 MIN_LEVEL = 0.003  # RMS of the tone, 1 is the loudest that the microphone can record
 MIN_TONE_RATIO = 0.6  # how much of the sound in this range is the tone
 MIN_DURATION, MAX_DURATION = 0.8, 1.1  # s
-EDGE = 2  # steps at both ends of the tone, where it gets louder and quieter
-MAX_LEVEL_CHANGE = 2.  # between those, notes in music fade
+EDGE = 2  # steps at both ends of the tone, that are only partly in it
+MIN_FADE, MAX_FADE = 0.3, 0.65  # level at the end, compared to the start
+MAX_FADE_ERROR = 0.12  # RMS of the difference to the straight line, compared to the average level
 
 
 class LongTone:
@@ -50,7 +52,12 @@ class LongTone:
     if not MIN_DURATION <= self.end - self.start <= MAX_DURATION:
       return False
     frequencies, levels = np.array(self.tones[EDGE:-EDGE]).T
-    return bool(abs(np.median(frequencies) - FREQUENCY) <= MAX_MEDIAN_ERROR and levels.max() <= MAX_LEVEL_CHANGE * levels.min())
+    if abs(np.median(frequencies) - FREQUENCY) > MAX_MEDIAN_ERROR:
+      return False
+    steps = np.arange(len(levels))
+    line = np.polyval(np.polyfit(steps, levels, 1), steps)
+    error = np.sqrt(np.mean((levels - line) ** 2)) / levels.mean()
+    return bool(MIN_FADE <= line[-1] / line[0] <= MAX_FADE and error <= MAX_FADE_ERROR)
 
   def update(self, samples: np.ndarray) -> float | None:
     """Takes 16-bit audio. Right after the tone, returns how many seconds ago it started"""

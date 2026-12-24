@@ -529,7 +529,7 @@ def remote_page():
 @app.route("/api/remote")
 def api_remote():
   state = vehicle_state()
-  return jsonify({"state": state, **remote_access.get_status(Params(), state == OFF)})
+  return jsonify({"state": state, **remote_access.get_status(Params(), state != DRIVE)})
 
 
 @app.route("/api/remote", methods=["POST"])

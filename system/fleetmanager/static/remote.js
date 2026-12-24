@@ -3,7 +3,7 @@
 let busy = false;
 
 const HINTS = {
-  off: () => "開啟後，C3 會從 Tailscale 官網下載約 35 MB 的程式，只下載一次。請保持 ACC，不要熄火。",
+  off: () => "開啟後，C3 會從 Tailscale 官網下載約 38 MB 的程式，只下載一次。請保持 ACC，不要熄火。",
   paused: () => "已開啟。車子發動時會自動中斷，切到 ACC（未發動）就會恢復。",
   network: () => "等 C3 連上網路。",
   download: ({percent}) => `下載中 ${percent}%`,

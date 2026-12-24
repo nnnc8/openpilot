@@ -1,6 +1,8 @@
 # Fleet Manager
 
-Fleet Manager shows the recordings of the comma device in a browser on the same network. Turn it on with "Enable Local File Server", and scan the QR code under "DashCam footage" to log in, or open http://IP_ADDRESS:8082 and enter the password that is shown there.
+Fleet Manager shows the recordings of the comma device in a browser on the same network.
+
+Nothing on the screen of the device shows that this page exists, because the owner wants to be the only one who knows. To log in, open Settings > Device and tap "Serial" five times in a row. That shows a QR code, the password for http://IP_ADDRESS:8082, and the switches for this page and for the door locks. A new password logs out every phone. The login page doesn't tell how to get there, but the pages behind the login do.
 
 The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 

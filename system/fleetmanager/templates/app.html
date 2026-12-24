@@ -59,7 +59,7 @@
 
     <section id="expired" hidden>
       <h1>要重新登入</h1>
-      <p>C3 的密碼已經改過，這個圖示的登入失效了。</p>
+      <p>C3 的密碼換過了。輸入新密碼後，這個圖示就能繼續用。</p>
       <a class="button" href="/login">輸入密碼</a>
     </section>
   </main>
@@ -99,7 +99,11 @@
           await request(location.href, 2000, {cache: "reload"});  // a new version of this page for the next time
           return location.replace("/");
         }
-        if (response?.status === 403) return show("expired");
+        if (response?.status === 403) {
+          // the key of this icon is too old, but somebody can have entered the new password since then
+          if ((await request("/api/state", 4000))?.ok) return location.replace("/");
+          return show("expired");
+        }
         const found = await search();
         if (found) {
           document.getElementById("found").href = `${found}/app${location.search}`;

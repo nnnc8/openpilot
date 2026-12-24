@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 from flask.testing import FlaskClient
 
+from openpilot.common.basedir import BASEDIR
 from openpilot.common.params import Params
 from openpilot.system.fleetmanager import auth, fleet_manager
 from openpilot.system.fleetmanager import helpers as fleet
@@ -101,6 +102,25 @@ def test_changing_the_password_ends_sessions(user):
   assert user.get("/api/state").status_code == 200
   Params().put("FleetManagerPassword", "12345678")
   assert user.get("/api/state").status_code == 401
+
+
+def test_the_device_does_not_show_that_this_page_exists():
+  """The owner wants to be the only one who knows. Everything about it is in PhonePagePopup, which has no button."""
+  secret = re.compile(r"網頁|手機控制台|手機鎖車門|用手機看|:808\d|RemoteDoorLocks|FleetManagerPassword|fleetmanager")
+  ui = Path(BASEDIR, "selfdrive/ui")
+  sources = [path for path in ui.glob("qt/**/*") if path.suffix in (".cc", ".h") and not path.name.startswith(("moc_", "myqrcodes."))]
+  assert len(sources) > 50
+  assert [path.name for path in sources if secret.search(path.read_text())] == []
+  texts = (ui / "translations/main_zh-CHT.ts").read_text()
+  start = texts.index("<name>PhonePagePopup</name>")
+  assert secret.search(texts, start)
+  assert not secret.search(texts[:start] + texts[texts.index("</context>", start):])
+
+
+def test_login_page_does_not_tell_where_the_password_is(client):
+  pages = [client.get(path) for path in ("/login", "/app", "/download")]
+  assert [page.status_code for page in pages] == [200] * 3
+  assert not any("序號" in page.text for page in pages)
 
 
 def test_app_on_the_home_screen(client):

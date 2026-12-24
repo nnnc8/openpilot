@@ -109,8 +109,13 @@ public:
     label.setText(text);
     label.setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     hlayout->addWidget(&label);
+    QObject::connect(title_label, &QPushButton::clicked, this, &LabelControl::clicked);
+    QObject::connect(&label, &ElidedLabel::clicked, this, &LabelControl::clicked);
   }
   void setText(const QString &text) { label.setText(text); }
+
+signals:
+  void clicked();
 
 private:
   ElidedLabel label;

@@ -60,7 +60,7 @@ async function load() {
   rows = [];
   $("groups").replaceChildren(...groups.map((group) => element("section", {}, [
     element("h2", {textContent: group.name}), ...group.settings.map(settingRow),
-    ...(group.name === "提示與其他" ? [element("p", {className: "muted", textContent: "「手機鎖車門」只能在車機上開啟。"})] : []),
+    ...(group.name === "提示與其他" ? [element("p", {className: "muted", textContent: "「手機鎖車門」、密碼和 QR 碼在 C3 的隱藏頁面：到「設定 > 裝置」，連點「序號」5 下。"})] : []),
   ])));
   render();
 }

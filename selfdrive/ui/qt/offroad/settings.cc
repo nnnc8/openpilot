@@ -232,17 +232,20 @@ void TogglesPanel::updateToggles() {
 }
 
 DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent), parentWindow(parent) {
-  auto footagePopup = new MyFootagePopup(this);
-  auto qrcodeBtn = new ButtonControl(tr("DashCam footage"), tr("QR-Code"),
-                                     tr("Watch and/or download recordings from comma device cameras"),
-                                     "../assets/icons/friday_dashcam.svg", this);
-  connect(qrcodeBtn, &ButtonControl::clicked, [=] {
-      footagePopup->exec();
-    });
-  addItem(qrcodeBtn);
-
   addItem(new LabelControl(tr("Dongle ID"), getDongleId().value_or(tr("N/A")), "", "../assets/icons/friday_dongle.svg", this));
-  addItem(new LabelControl(tr("Serial"), params.get("HardwareSerial").c_str(), "", "../assets/icons/friday_serial.svg", this));
+
+  // Nothing on the screen shows that there is a web page for the phone, because only the owner should know about it.
+  // Tapping the serial number five times in a row opens its QR code.
+  auto serial = new LabelControl(tr("Serial"), params.get("HardwareSerial").c_str(), "", "../assets/icons/friday_serial.svg", this);
+  connect(serial, &LabelControl::clicked, [=]() {
+    serial_taps = last_serial_tap.isValid() && last_serial_tap.elapsed() < 1000 ? serial_taps + 1 : 1;
+    last_serial_tap.start();
+    if (serial_taps == 5) {
+      PhonePagePopup popup(this);
+      popup.exec();
+    }
+  });
+  addItem(serial);
 
   const bool lite = getenv("LITE");
   pair_device = new ButtonControl(tr("Pair Device"), tr("PAIR"),

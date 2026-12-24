@@ -3,7 +3,7 @@
 let busy = false;
 
 function hint({state, enabled, available}) {
-  if (!enabled) return "先到車機的「設定 > DSF」開啟「手機鎖車門」。";
+  if (!enabled) return "先在 C3 的「設定 > 裝置」連點「序號」5 下，再開啟「手機鎖車門」。";
   if (state === "off") return "車子發動著才能使用。";
   if (state === "drive") return "打到 P 檔就能使用。";
   if (!available) return "下次發動後才能使用。如果一直不行，請確認沒有開啟「使用原廠跟車」。";

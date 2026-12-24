@@ -50,7 +50,7 @@ A trip shows the track of the car next to the video. Dragging the point along th
 
 `remote_access.py` lets the owner reach SSH of the device from another network, with [Tailscale](https://tailscale.com). It's off by default, and turned on at 「設定」 > 「遠端連線」, where the owner also logs in.
 
-- It only runs while the car is off, and is stopped within about a second when the car is turned on. It has the lowest priority, like everything here, and openpilot doesn't wait for it.
+- It only runs while the car is off and this page is turned on, and is stopped within about a second when the car is turned on. It has the lowest priority, like everything here, and openpilot doesn't wait for it.
 - The programs are downloaded from Tailscale once, about 38 MB, and only used when they have the hash in the source. To update them, change `VERSION` and `SHA256` together.
 - Everything is in `/data/tailscale`, so it stays after an update. The login is in `tailscaled.state` there, which only the user of the device can read. It is never logged, and isn't part of the reports or the settings file.
 - It runs without root and without a network interface of its own, so it can't change the network of the device. Connections from the tailnet arrive at `127.0.0.1`, at every port. That's only for the devices that the owner lets into the tailnet, SSH still asks for a key, and this page for its password.

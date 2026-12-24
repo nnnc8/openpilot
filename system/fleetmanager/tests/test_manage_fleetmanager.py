@@ -1,7 +1,11 @@
 import os
+import signal
 import subprocess
 import time
 
+import pytest
+
+from openpilot.common.params import Params
 from openpilot.system.fleetmanager import manage_fleetmanager
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK
 
@@ -51,3 +55,41 @@ def test_recordings_are_written_to_the_disk(monkeypatch):
       syncer.update(state)
       now += 1.
   assert synced == [DRIVE] * 4 + [PARK] * 5 + [OFF]
+
+
+@pytest.mark.parametrize("page, remote_access, state, expected", [
+  (True, True, OFF, True),
+  (True, True, PARK, False),
+  (True, True, DRIVE, False),
+  (True, False, OFF, False),
+  (False, True, OFF, False),  # nobody could turn it off
+])
+def test_remote_access_only_runs_while_the_car_is_off(monkeypatch, page, remote_access, state, expected):
+  running = {}
+
+  class FakeChild:
+    def __init__(self, name):
+      self.name = name
+
+    def update(self, should_run):
+      running[self.name] = bool(should_run)
+
+    def stop(self):
+      pass
+
+  def end(_):
+    raise SystemExit
+
+  monkeypatch.setattr(manage_fleetmanager, "Child", FakeChild)
+  monkeypatch.setattr(manage_fleetmanager, "get_vehicle_state", lambda params: state)
+  monkeypatch.setattr(manage_fleetmanager, "set_core_affinity", lambda cores: None)
+  monkeypatch.setattr(os, "nice", lambda increment: None)
+  monkeypatch.setattr(signal, "signal", lambda signalnum, handler: None)
+  monkeypatch.setattr(os, "sync", lambda: None)
+  monkeypatch.setattr(time, "sleep", end)
+  params = Params()
+  params.put_bool("fleetmanager", page)
+  params.put_bool("RemoteAccess", remote_access)
+  with pytest.raises(SystemExit):
+    manage_fleetmanager.main()
+  assert running == {"fleet_manager": page, "indexer": page, "remote_access": expected}

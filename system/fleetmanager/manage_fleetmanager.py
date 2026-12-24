@@ -101,8 +101,8 @@ def main() -> None:
       server.update(enabled)
       indexer.update(enabled)
       state = get_vehicle_state(params)
-      # never while the car is on, so that nobody can change anything during a drive
-      remote.update(params.get_bool("RemoteAccess") and state == OFF)
+      # never while the car is on, so that nobody can change anything during a drive. The page is the only place to turn it off again
+      remote.update(enabled and params.get_bool("RemoteAccess") and state == OFF)
       if enabled:
         syncer.update(state)
       time.sleep(POLL_INTERVAL)

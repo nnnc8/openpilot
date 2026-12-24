@@ -22,6 +22,7 @@ from opendbc.car.toyota.values import RADAR_ACC_CAR, TSS2_CAR, ToyotaFlags
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
 from openpilot.selfdrive.car.car_specific import MockCarState
+from openpilot.selfdrive.car.auto_lock import AutoLock
 from openpilot.selfdrive.car.door_locks import DoorLocks, is_supported as door_locks_supported
 
 REPLAY = "REPLAY" in os.environ
@@ -209,7 +210,11 @@ class Car:
     self.experimental_mode = self.params.get_bool("ExperimentalMode")
     self.reverse_acc_change = False
 
-    self.door_locks = DoorLocks() if self.params.get_bool("RemoteDoorLocks") and door_locks_supported(self.CP) else None
+    can_lock = door_locks_supported(self.CP)
+    self.remote_door_locks = can_lock and self.params.get_bool("RemoteDoorLocks")
+    self.auto_lock = AutoLock() if can_lock and self.params.get_bool("AutoLockDoors") else None
+    self.door_locks = DoorLocks() if self.remote_door_locks or self.auto_lock is not None else None
+    self.auto_lock_request: float | None = None
     self.door_request: dict | None = None
     self.door_state: dict | None = None
 
@@ -229,6 +234,8 @@ class Car:
 
     if self.door_locks is not None:
       self.door_locks.update_can(can_list)
+    if self.auto_lock is not None:
+      self.auto_lock.update_can(can_list, time.monotonic())
 
     # Update radar tracks from CAN
     RD: structs.RadarDataT | None = self.RI.update(can_list)
@@ -300,7 +307,10 @@ class Car:
       now_nanos = self.can_log_mono_time if REPLAY else int(time.monotonic() * 1e9)
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos)
       if self.door_locks is not None:
-        can_sends = [*can_sends, *self.door_locks.update(self.door_request, CS)]
+        door_request = self.door_request
+        if self.auto_lock is not None:
+          door_request = self.auto_lock.update(self.auto_lock_request, self.door_locks, CS, time.monotonic()) or door_request
+        can_sends = [*can_sends, *self.door_locks.update(door_request, CS)]
       self.pm.send('sendcan', can_list_to_can_capnp(can_sends, msgtype='sendcan', valid=CS.canValid))
 
       self.CC_prev = CC
@@ -331,7 +341,9 @@ class Car:
     while not evt.is_set():
       self.is_metric = self.params.get_bool("IsMetric")
       self.experimental_mode = self.params.get_bool("ExperimentalMode") and self.CP.openpilotLongitudinalControl
-      if self.door_locks is not None:
+      if self.auto_lock is not None:
+        self.auto_lock_request = self.params.get("AutoLockRequest")
+      if self.remote_door_locks:
         self.door_request = self.params.get("DoorLockRequest")
       time.sleep(0.1)
 

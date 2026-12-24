@@ -38,6 +38,7 @@ GROUPS = {
     "LeadDepartureAlert": "停車等待時，前車開走會發出提示音。只提醒，不會讓車子起步。請自行確認號誌和路況。",
     "GreenLightAlert": "停在第一台時，駕駛模型判斷可以前進就發出提示音。它不能直接辨識燈號，可能誤報或沒響。只提醒，不會讓車子起步。請自行確認號誌和路況。",
     "DashChime": "短提示音改由車子的儀表板發出。連續或緊急的警示，以及啟用和解除的聲音，仍由這台裝置播放。",
+    "AutoLockDoors": "P 檔、車子發動著時，你下車關好門，車子因為鑰匙不在而響三聲，就會自動上鎖。沒聽到三聲就不會上鎖，離開前請自行確認。車上還有其他人時也會上鎖。請不要把小孩單獨留在車上。",
     "QuietDrive": "關閉啟用和解除時的提示音，其他警示音照常發出。",
     "MeterBrightness": "開大燈使儀表板變暗時，這個螢幕也會立刻變暗，並跟隨儀表板的亮度調整。",
     "OnroadScreenOff": "行駛中關閉螢幕，觸碰螢幕或出現警示時會亮起。",
@@ -65,6 +66,7 @@ NOTES = {
   "HighSpeedGap": [("Dynamic_Follow", False, "「動態跟車距離」關閉時沒有作用"), STOCK_LONG],
   "BrakeHoldGuarded": [NO_BRAKE_HOLD, ("BrakeHoldOnPress", True, "「踩深才啟動」開啟時沒有作用")],
   "BrakeHoldOnPress": [NO_BRAKE_HOLD],
+  "AutoLockDoors": [STOCK_LONG],
   **dict.fromkeys(("Dynamic_Follow", "EarlyLeadBraking", "CoastMode", "SmoothStops", "SmartCruiseControlVision", "ReverseAccChange",
                    "ExperimentalMode", "LongitudinalPersonality", "AccelPersonality"), [STOCK_LONG]),
 }

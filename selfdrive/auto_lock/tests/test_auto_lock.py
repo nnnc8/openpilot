@@ -11,6 +11,7 @@ from openpilot.selfdrive.auto_lock.three_beeps import SAMPLE_RATE, ThreeBeeps
 
 RNG = np.random.default_rng(0)
 BLOCK = 800  # like micd
+PERIOD = 1.13
 
 
 def sound(beeps, seconds=8., noise=0.001, level=0.05):
@@ -28,21 +29,24 @@ def listen(samples):
   return [i / SAMPLE_RATE for i in range(0, len(samples), BLOCK) if detector.update(samples[i:i + BLOCK])]
 
 
-@pytest.mark.parametrize("frequency", [1000, 2000, 2730, 4100])
-@pytest.mark.parametrize("duration, period", [(0.1, 0.25), (0.15, 0.4), (0.3, 0.7), (0.5, 1.)])
-def test_hears_three_beeps(frequency, duration, period):
-  heard = listen(sound([(2 + i * period, duration, frequency) for i in range(3)]))
-  assert len(heard) == 1 and 2 + 2 * period < heard[0] < 2 + 4.5 * period
+@pytest.mark.parametrize("frequency", [1960, 2000, 2040])
+@pytest.mark.parametrize("duration", [0.13, 0.2])
+def test_hears_three_beeps(frequency, duration):
+  heard = listen(sound([(2 + i * PERIOD, duration, frequency) for i in range(3)]))
+  assert len(heard) == 1 and 2 + 3 * PERIOD < heard[0] < 2 + 4 * PERIOD
 
 
 @pytest.mark.parametrize("beeps", [
   [],
-  [(2, 0.2, 2000)],
-  [(2 + i * 0.5, 0.2, 2000) for i in range(2)],
-  [(2 + i * 0.5, 0.2, 2000) for i in range(4)],
-  [(0.5 + i * 0.5, 0.2, 2000) for i in range(14)],  # a door that is open
-  [(2, 0.2, 2000), (2.3, 0.2, 2000), (3.5, 0.2, 2000)],  # not even
-  [(2 + i * 0.5, 0.2, 2000 + 300 * i) for i in range(3)],  # another pitch
+  [(2, 0.17, 2000)],
+  [(2 + i * PERIOD, 0.17, 2000) for i in range(2)],
+  [(1 + i * PERIOD, 0.17, 2000) for i in range(4)],
+  [(0.5 + i * PERIOD, 0.17, 2000) for i in range(6)],
+  [(2 + i * 0.5, 0.17, 2000) for i in range(3)],  # too fast
+  [(2, 0.17, 2000), (3.05, 0.17, 2000), (4.35, 0.17, 2000)],  # not even
+  [(2 + i * PERIOD, 0.17, 1900 + 100 * i) for i in range(3)],  # another pitch each time
+  [(2 + i * PERIOD, 0.17, 2300) for i in range(3)],
+  [(2 + i * PERIOD, 0.6, 2000) for i in range(3)],  # too long
   [(1, 6, 2000)],
 ])
 def test_ignores_other_sounds(beeps):
@@ -51,7 +55,7 @@ def test_ignores_other_sounds(beeps):
 
 def test_hears_the_car():
   """The levels and times are from a recording of 2026-12-24, with a tone after the first beep"""
-  beeps = sound([(2 + i * 1.13, 0.13, 2000) for i in range(3)], noise=0.0003, level=0.0013 * np.sqrt(2))
+  beeps = sound([(2 + i * PERIOD, 0.17, 2000) for i in range(3)], noise=0.0003, level=0.0013 * np.sqrt(2))
   chime = sound([(2.14, 0.92, 800)], noise=0, level=0.0093 * np.sqrt(2))
   assert len(listen(beeps + chime)) == 1
 
@@ -61,14 +65,14 @@ def test_ignores_loud_noise():
 
 
 def test_hears_beeps_in_noise():
-  assert len(listen(sound([(2 + i * 0.5, 0.2, 2730) for i in range(3)], noise=0.03))) == 1
+  assert len(listen(sound([(2 + i * PERIOD, 0.2, 2000) for i in range(3)], noise=0.03))) == 1
 
 
 def test_only_logs_in_park(monkeypatch):
   events = []
   monkeypatch.setattr(beepd.cloudlog, "event", lambda name, **values: events.append((name, values)))
-  test = beepd.BeepTest()
-  samples = sound([(2 + i * 0.5, 0.2, 2730) for i in range(3)])
+  test = beepd.BeepListener()
+  samples = sound([(2 + i * PERIOD, 0.2, 2000) for i in range(3)])
   blocks = [samples[i:i + BLOCK] for i in range(0, len(samples), BLOCK)]
   for i, block in enumerate(blocks):
     test.update(block, False, 100 + i * 0.05)
@@ -78,15 +82,15 @@ def test_only_logs_in_park(monkeypatch):
     test.update(block, True, 100 + (i + 1) * 0.05)
   assert [name for name, _ in events] == ["beep test: parked"] + 3 * ["beep test: beep"] + ["beep test: three beeps"]
   for i, (_, beep) in enumerate(events[1:4]):
-    assert beep["start"] == pytest.approx(102 + i * 0.5, abs=0.06) and beep["duration"] == pytest.approx(0.2, abs=0.06)
-    assert beep["frequency"] == pytest.approx(2730, abs=20) and beep["level"] == pytest.approx(0.05 / np.sqrt(2), rel=0.1)
+    assert beep["start"] == pytest.approx(102 + i * PERIOD, abs=0.06) and beep["duration"] == pytest.approx(0.2, abs=0.06)
+    assert beep["frequency"] == pytest.approx(2000, abs=20) and beep["level"] == pytest.approx(0.05 / np.sqrt(2), rel=0.1)
 
 
 def test_does_not_fill_the_log(monkeypatch):
   events = []
   monkeypatch.setattr(beepd.cloudlog, "event", lambda name, **values: events.append(name))
   monkeypatch.setattr(beepd, "MAX_BEEPS", 5)
-  test = beepd.BeepTest()
+  test = beepd.BeepListener()
   samples = sound([(0.5 + i * 0.5, 0.2, 2000) for i in range(14)])
   for i in range(0, len(samples), BLOCK):
     test.update(samples[i:i + BLOCK], True, i / SAMPLE_RATE)
@@ -156,14 +160,14 @@ def test_recorded_audio(tmp_path):
     return "rawAudioData", fill
 
   # the three beeps go on in the next segment
-  samples = sound([(2 + i * 0.5, 0.2, 2730) for i in range(3)])
+  samples = sound([(2 + i * PERIOD, 0.2, 2000) for i in range(3)])
   events = [(100 + (i + BLOCK) / SAMPLE_RATE, *audio(samples[i:i + BLOCK])) for i in range(0, len(samples), BLOCK)]
   for number, part in enumerate((events[:50], events[50:])):
     write_log(tmp_path / f"a--{number}" / "qlog.zst", [(1, *car_state("park")), (2, *car_state("park", door_open=True))])
     write_log(tmp_path / f"a--{number}" / "rlog.zst", [(part[0][0], *car_state("park")), *part])
   beeps = [beep for item in collect(tmp_path) if "details" in item for beep in item["details"].get("recorded_beeps", [])]
   assert [beep["event"] for beep in beeps] == 3 * ["beep"] + ["three beeps"]
-  assert [beep["start"] for beep in beeps[:3]] == pytest.approx([102, 102.5, 103], abs=0.06)
+  assert [beep["start"] for beep in beeps[:3]] == pytest.approx([102, 103.13, 104.26], abs=0.06)
 
   write_log(tmp_path / "a--1" / "rlog.zst", [(102.5, *car_state("drive")), *events[50:]])
   write_log(tmp_path / "a--0" / "rlog.zst", [(100, *car_state("drive")), *events[:50]])

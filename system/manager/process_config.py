@@ -55,8 +55,8 @@ def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started
 
-def beep_test(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return started and params.get_bool("BeepTest")
+def listen_for_beeps(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return started and (params.get_bool("AutoLockDoors") or params.get_bool("BeepTest"))
 
 def or_(*fns):
   return lambda *args: operator.or_(*(fn(*args) for fn in fns))
@@ -114,7 +114,7 @@ procs = [
   PythonProcess("feedbackd", "selfdrive.ui.feedback.feedbackd", only_onroad, enabled=not os.getenv("LITE")),
 
   # TOP
-  PythonProcess("beepd", "selfdrive.auto_lock.beepd", beep_test, enabled=not os.getenv("LITE")),
+  PythonProcess("beepd", "selfdrive.auto_lock.beepd", listen_for_beeps, enabled=not os.getenv("LITE")),
   # A daemon is not part of managerState, so a crash of this optional web server can't disengage openpilot
   DaemonProcess("fleetmanager", "system.fleetmanager.manage_fleetmanager", "FleetManagerPid"),
 

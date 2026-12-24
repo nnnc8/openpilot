@@ -36,7 +36,7 @@ def is_supported(CP) -> bool:
 class DoorLocks:
   def __init__(self) -> None:
     self.locked: bool | None = None  # not known until the car says so
-    self.last_id: str | None = None
+    self.seen_ids: set[str | None] = set()
     self.pending: dict[str, Any] | None = None
     self.sent_at = 0.
     self.result: dict[str, str] | None = None
@@ -58,13 +58,12 @@ class DoorLocks:
         self._finish("unconfirmed")
       return []
 
-    if not request or request.get("id") == self.last_id:
+    if not request or request.get("id") in self.seen_ids:
       return []
     action, sent = request.get("action"), request.get("time")
+    self.seen_ids.add(request.get("id"))
     if action not in COMMANDS or not isinstance(sent, int | float) or not 0 <= now - sent <= REQUEST_TIMEOUT:
-      self.last_id = request.get("id")
       return []
-    self.last_id = request["id"]
     self.pending = request
     if CS.gearShifter != GearShifter.park or not CS.standstill:
       self._finish("not_parked")

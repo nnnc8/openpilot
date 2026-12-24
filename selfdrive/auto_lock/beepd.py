@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-A test, to find out how often the three beeps of the car can be recognized when the driver leaves with the key. It only runs with the
-param BeepTest, and it never locks anything.
+Listens for the three beeps of the car when the driver leaves with the key. With AutoLockDoors it tells card about them, which decides
+whether to lock the doors, see selfdrive/car/auto_lock.py. With only BeepTest, it does nothing but log them.
 
 While the car is in park, it writes the pitch, the loudness and the time of every beep to the log. The sound itself isn't kept. The log
 also has the doors and the driver monitoring, so collect.py can compare all of them later on.
@@ -19,15 +19,16 @@ from openpilot.system.fleetmanager.vehicle import PARK, get_vehicle_state
 MAX_BEEPS = 1000  # in the log, each time the car is parked. Music has a lot of them
 
 
-class BeepTest:
+class BeepListener:
   def __init__(self) -> None:
     self.beeps: ThreeBeeps | None = None
     self.logged = 0
 
-  def update(self, samples: np.ndarray, parked: bool, now: float) -> None:
+  def update(self, samples: np.ndarray, parked: bool, now: float) -> bool:
+    """Returns True once, after three beeps"""
     if not parked:
       self.beeps = None
-      return
+      return False
     if self.beeps is None:
       self.beeps = ThreeBeeps()
       self.logged = 0
@@ -42,11 +43,13 @@ class BeepTest:
                        frequency=round(frequency), level=round(level, 5))
     if heard:
       cloudlog.event("beep test: three beeps", time=round(now, 3))
+    return heard
 
 
 def main():
   params = Params()
-  test = BeepTest()
+  listener = BeepListener()
+  auto_lock = params.get_bool("AutoLockDoors")
   audio = messaging.sub_sock("rawAudioData", timeout=1000)
   parked, checked_at = False, -1e9
   while True:
@@ -56,7 +59,9 @@ def main():
       parked, checked_at = get_vehicle_state(params) == PARK, now
     for msg in messages:
       if msg.rawAudioData.sampleRate == SAMPLE_RATE:
-        test.update(np.frombuffer(msg.rawAudioData.data, dtype=np.int16), parked, now)
+        heard = listener.update(np.frombuffer(msg.rawAudioData.data, dtype=np.int16), parked, now)
+        if heard and auto_lock:
+          params.put("AutoLockRequest", now)
 
 
 if __name__ == "__main__":

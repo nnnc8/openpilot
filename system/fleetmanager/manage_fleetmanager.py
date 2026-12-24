@@ -16,6 +16,7 @@ from openpilot.system.manager.process import launcher
 RESTART_DELAY = 10.
 POLL_INTERVAL = 1.
 DRIVING_SYNC_INTERVAL = 5.
+REMOTE_ACCESS_DELAY = 30.
 
 
 def run_child(name: str) -> None:
@@ -83,6 +84,20 @@ class Syncer:
     self.state = state
 
 
+class OffTimer:
+  """Whether the car has been off for a while. It also looks off for a moment when the device starts together with the car."""
+  def __init__(self) -> None:
+    self.since: float | None = None
+
+  def update(self, state: str) -> bool:
+    if state != OFF:
+      self.since = None
+      return False
+    if self.since is None:
+      self.since = time.monotonic()
+    return time.monotonic() - self.since >= REMOTE_ACCESS_DELAY
+
+
 def main() -> None:
   # everything here is optional, so it always gives way to driving
   try:
@@ -95,6 +110,7 @@ def main() -> None:
   params = Params()
   installed = importlib.util.find_spec("flask") is not None
   server, indexer, remote, syncer = Child("fleet_manager"), Child("indexer"), Child("remote_access"), Syncer()
+  off_timer = OffTimer()
   try:
     while True:
       enabled = installed and params.get_bool("fleetmanager")
@@ -102,7 +118,8 @@ def main() -> None:
       indexer.update(enabled)
       state = get_vehicle_state(params)
       # never while the car is on, so that nobody can change anything during a drive. The page is the only place to turn it off again
-      remote.update(enabled and params.get_bool("RemoteAccess") and state == OFF)
+      is_off = off_timer.update(state)
+      remote.update(enabled and params.get_bool("RemoteAccess") and is_off)
       if enabled:
         syncer.update(state)
       time.sleep(POLL_INTERVAL)

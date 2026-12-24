@@ -59,7 +59,7 @@ def server(monkeypatch):
 
   class Response:
     headers = {"Content-Length": str(len(data))}
-    body, error = data, None
+    body, error, requests = data, None, 0
 
     def __enter__(self):
       return self
@@ -76,8 +76,30 @@ def server(monkeypatch):
         raise self.error
 
   response = Response()
-  monkeypatch.setattr(remote_access.requests, "get", lambda url, **_: response)
+  def get(url, **_):
+    response.requests += 1
+    return response
+  monkeypatch.setattr(remote_access.requests, "get", get)
   return response
+
+
+def run_main(monkeypatch, sleeps: int) -> list[float]:
+  """Returns how long it waited after each problem"""
+  waits: list[float] = []
+
+  def sleep(seconds):
+    waits.append(seconds)
+    if len(waits) >= sleeps:
+      raise SystemExit
+  monkeypatch.setattr(remote_access.time, "sleep", sleep)
+  monkeypatch.setattr(remote_access, "system_time_valid", lambda: True)
+  umask = os.umask(0o022)
+  try:
+    with pytest.raises(SystemExit):
+      remote_access.main()
+  finally:
+    os.umask(umask)
+  return waits
 
 
 def test_install(root, server):
@@ -97,9 +119,10 @@ def test_install(root, server):
 
 def test_only_the_official_file_is_installed(root, server):
   official, server.body = server.body, server.body + b"\0"
-  with pytest.raises(remote_access.RemoteAccessError):
+  with pytest.raises(remote_access.DownloadStopped):
     remote_access.install()
   assert not remote_access.get_programs().exists()
+  remote_access._get_downloads_path().unlink()
 
   # the connection or the power is lost in the middle
   server.body, server.error = official[:50], requests.ConnectionError()
@@ -110,6 +133,67 @@ def test_only_the_official_file_is_installed(root, server):
   server.body, server.error = official, None
   remote_access.install()
   assert remote_access.get_programs().exists()
+
+
+def test_a_wrong_file_is_only_downloaded_once(root, server, monkeypatch):
+  server.body += b"\0"
+  for _ in range(3):  # also after a restart
+    run_main(monkeypatch, 5)
+  assert server.requests == 1 and "不符" in json.loads(remote_access.STATUS.read_text())["error"]
+  assert json.loads(remote_access.STATUS.read_text())["step"] == "stopped"
+
+  # another version is another file
+  monkeypatch.setattr(remote_access, "SHA256", "0" * 64)
+  run_main(monkeypatch, 1)
+  assert server.requests == 2
+
+
+def test_downloads_that_are_cut_off_are_limited(root, server, monkeypatch):
+  official = server.body
+  server.body, server.error = official[:50], requests.ConnectionError()
+  for _ in range(3):
+    run_main(monkeypatch, 8)
+  assert server.requests == remote_access.MAX_DOWNLOADS
+  # requests doesn't always notice it
+  remote_access._get_downloads_path().unlink()
+  server.error = None
+  run_main(monkeypatch, 8)
+  assert server.requests == 2 * remote_access.MAX_DOWNLOADS and not remote_access.read_downloads()["wrong"]
+
+  # until the owner turns it on again
+  server.body = official
+  remote_access.set_enabled(Params(), True)
+  remote_access.install()
+  assert remote_access.get_programs().exists() and not remote_access._get_downloads_path().exists()
+
+
+def test_without_a_connection_it_waits_longer_each_time(root, server, monkeypatch):
+  def fail(url, **_):
+    raise requests.ConnectionError
+  monkeypatch.setattr(remote_access.requests, "get", fail)
+  assert run_main(monkeypatch, 7) == [10, 20, 40, 80, 160, 300, 300]
+  assert remote_access.read_downloads()["count"] == 0
+
+
+def test_nothing_is_downloaded_without_enough_space(root, server, monkeypatch):
+  monkeypatch.setattr(remote_access.shutil, "disk_usage", lambda _: type("Usage", (), {"free": remote_access.NEEDED_BYTES - 1}))
+  run_main(monkeypatch, 5)
+  assert server.requests == 0 and "空間" in json.loads(remote_access.STATUS.read_text())["error"]
+
+
+def test_expired_login_can_be_renewed(root, monkeypatch):
+  monkeypatch.setattr(remote_access, "UP_INTERVAL", 0.05)
+  monkeypatch.setattr(remote_access, "LOGIN_CHECK_INTERVAL", 0.)
+  add_program("tailscaled", DAEMON.replace("600", "1.5"))
+  add_program("tailscale", f"""#!/bin/sh
+case "$*" in
+  *status*) echo '{{"BackendState": "NeedsLogin"}}';;
+  *) echo up >> {root}/ups;;
+esac
+""")
+  with pytest.raises(remote_access.RemoteAccessError):
+    remote_access.run()
+  assert len((root / "ups").read_text().split()) > 1
 
 
 def test_damaged_login_is_removed(root):
@@ -161,7 +245,8 @@ def test_status(user, vehicle, root):  # noqa: F811
     ({"BackendState": "NeedsLogin", "AuthURL": "https://example.test/a/1"}, {"step": "connecting"}),
     ({"BackendState": "NeedsMachineAuth"}, {"step": "approval"}),
     ({"BackendState": "Running", "Self": {"Online": False, "TailscaleIPs": None}}, {"step": "connecting"}),
-    ({"BackendState": "Running", "Self": {"Online": True, "TailscaleIPs": ["100.64.0.1", "fd7a::1"]}}, {"step": "connected", "address": "100.64.0.1"}),
+    ({"BackendState": "Running", "User": {"7": {"LoginName": "owner@example.test"}}, "Self": {"Online": True, "UserID": 7, "TailscaleIPs": ["100.64.0.1", "fd7a::1"]}},
+     {"step": "connected", "address": "100.64.0.1", "account": "owner@example.test"}),
   ):
     add_connection(connection)
     status = user.get("/api/remote").json

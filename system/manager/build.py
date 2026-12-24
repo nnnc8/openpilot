@@ -22,31 +22,34 @@ CACHE_DIR = Path("/data/scons_cache" if AGNOS else "/tmp/scons_cache")
 UNFINISHED_BUILD = ".build_unfinished"
 CLEANED_BUILD = ".build_cleaned"
 
-COMPILE_ERROR = re.compile(rb"([^\s:]+):\d+:\d+: (fatal )?error: ")
+COMPILE_ERROR = re.compile(rb"([^\s:\0]+):\d+:\d+: (fatal )?error: ")
 
 TOTAL_SCONS_NODES = 2280
 MAX_BUILD_PROGRESS = 100
 
-def prepare_after_power_loss() -> None:
+def prepare_after_power_loss() -> bool:
+  """Returns whether an earlier build of this version didn't finish."""
   # scons doesn't check what it finds in its cache, and an empty config or lock in there even makes every build fail
   for f in CACHE_DIR.rglob('*'):
     if f.is_file() and f.stat().st_size == 0:
       f.unlink()
 
   unfinished = Path(BASEDIR) / UNFINISHED_BUILD
-  if unfinished.exists():
+  was_unfinished = unfinished.exists()
+  if was_unfinished:
     # without this file, scons takes the finished files from its cache, instead of trusting the ones in the tree
     (Path(BASEDIR) / ".sconsign.dblite").unlink(missing_ok=True)
   unfinished.touch()
+  return was_unfinished
 
 def is_code_wrong(compile_output: list[bytes]) -> bool:
-  """Whether the compiler didn't accept a file from git. The other files are generated, so a power loss can damage them."""
-  paths = {os.path.normpath(os.fsdecode(match[1])) for line in compile_output if (match := COMPILE_ERROR.match(line))}
-  paths = {path for path in paths if not path.startswith(("/", ".."))}
+  """Whether the compiler only complained about files from git. A damaged file that was generated also causes errors in those."""
+  paths = {os.path.normpath(os.path.join(BASEDIR, os.fsdecode(match[1]))) for line in compile_output if (match := COMPILE_ERROR.match(line))}
+  paths = {os.path.relpath(path, BASEDIR) for path in paths if path.startswith(f"{BASEDIR}/")}  # the others are from the operating system
   if not paths:
     return False
   known = subprocess.run(["git", "ls-files", "--recurse-submodules", "--", *paths], cwd=BASEDIR, capture_output=True, encoding="utf8")
-  return not paths.isdisjoint(known.stdout.splitlines())
+  return paths <= set(known.stdout.splitlines())
 
 def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
   env = os.environ.copy()
@@ -61,7 +64,7 @@ def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
     HARDWARE.set_power_save(False)
     os.sched_setaffinity(0, range(8))  # ensure we can use the isolcpus cores
 
-  prepare_after_power_loss()
+  was_unfinished = prepare_after_power_loss()
   cleaned = Path(BASEDIR) / CLEANED_BUILD
 
   # building with all cores can result in using too
@@ -72,7 +75,7 @@ def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
       # A damaged file could be the reason, so start over once. This takes long, so it's not repeated on every boot.
       if not AGNOS or cleaned.exists():
         break
-      if is_code_wrong(compile_output) and previous_version.find_previous() is not None:
+      if not was_unfinished and is_code_wrong(compile_output) and previous_version.find_previous() is not None:
         break
       cleaned.touch()
       shutil.rmtree(CACHE_DIR, ignore_errors=True)

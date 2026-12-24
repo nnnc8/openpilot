@@ -9,7 +9,8 @@ starts, so a new version that can't be built can still trade places with it. The
 Then the launch script starts over with the version that's there now. If that one is too old to know about the failure, it
 installs the same update again, which makes room again right away.
 
-build.py uses this before the params are built, so they can't be used in here.
+build.py uses this before the params are built, so they can't be used in here. When something goes wrong in here, it's as if
+there was no previous version: openpilot can't start when an exception gets out.
 """
 import ctypes
 import json
@@ -71,7 +72,7 @@ def build_succeeded() -> None:
     failed = get_failed_build()
     if failed is None or failed.previous != _git(BASEDIR, "rev-parse", "HEAD"):
       forget_failed_build()
-  except (OSError, subprocess.CalledProcessError):
+  except Exception:
     cloudlog.exception("failed to forget what couldn't be built")
 
 
@@ -86,12 +87,15 @@ def find_previous() -> str | None:
     if failed is not None and failed.commit == previous:
       return None
     # what somebody changed here would be deleted together with this version
-    if _git(BASEDIR, "status", "--porcelain", "--untracked-files=no"):
+    if _git_status(BASEDIR):
+      return None
+    # updated deletes it, and that can be interrupted too
+    if any("D" in line[:2] for line in _git_status(PREVIOUS)):
       return None
     # it would replace the operating system first
     needs_os = _run(["bash", "-c", "unset AGNOS_VERSION; source ./launch_env.sh; echo $AGNOS_VERSION"], PREVIOUS)
     return previous if needs_os == HARDWARE.get_os_version() else None
-  except (OSError, subprocess.CalledProcessError):
+  except Exception:
     cloudlog.exception("failed to check the previous version")
     return None
 
@@ -106,7 +110,7 @@ def replace_failed_build(output: str) -> bool:
     commit, branch = _git(BASEDIR, "rev-parse", "HEAD"), _git(BASEDIR, "rev-parse", "--abbrev-ref", "HEAD")
     failed = FailedBuild(commit, branch, previous, _find_errors(output))
     _write_record(failed)
-  except (OSError, subprocess.CalledProcessError):
+  except Exception:
     cloudlog.exception("failed to write down what couldn't be built")
     return False
   _write_log(failed, output)
@@ -128,7 +132,7 @@ def replace_known_failure() -> bool:
     if previous != failed.previous:
       failed.previous = previous
       _write_record(failed)
-  except (OSError, subprocess.CalledProcessError):
+  except Exception:
     cloudlog.exception("failed to check what couldn't be built")
     return False
   return _trade_places(failed, NEXT_NOTICE)
@@ -139,7 +143,7 @@ def _trade_places(failed: FailedBuild, notice_seconds: int) -> bool:
   _show_notice(failed, notice_seconds)
   try:
     _exchange(Path(BASEDIR), PREVIOUS)
-  except (OSError, AttributeError):
+  except Exception:
     cloudlog.exception("failed to return to the previous version")
     return False
   os.sync()
@@ -157,7 +161,7 @@ def _show_notice(failed: FailedBuild, seconds: int) -> None:
   """It closes by itself. Nothing depends on it."""
   try:
     subprocess.run(["./failed_build.py", str(seconds), str(failed)], cwd=os.path.join(BASEDIR, "system", "ui"), timeout=seconds + 20)
-  except (OSError, subprocess.TimeoutExpired):
+  except Exception:
     cloudlog.exception("failed to show what couldn't be built")
 
 
@@ -173,14 +177,16 @@ def _write_log(failed: FailedBuild, output: str) -> None:
   try:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     (LOG_DIR / datetime.now().strftime("%Y-%m-%d--%H-%M-%S.log")).write_text(text)
-  except OSError:
+  except Exception:
     cloudlog.exception("failed to save the output of the build")
 
 
 def _find_errors(output: str) -> list[str]:
-  lines = [line.strip()[:SHOWN_CHARACTERS] for line in output.splitlines() if line.strip()]
+  lines = [line.strip() for line in output.splitlines() if line.strip()]
   errors = [line for line in lines if " error: " in line or "undefined " in line or line.startswith("scons: ***")]
-  return errors[:SHOWN_ERRORS] or lines[-SHOWN_ERRORS:]
+  shown = errors[:SHOWN_ERRORS] or lines[-SHOWN_ERRORS:]
+  # the compiler also shows what it found in a damaged file
+  return ["".join(c if c.isprintable() else " " for c in line[:SHOWN_CHARACTERS]) for line in shown]
 
 
 def _run(cmd: list[str], cwd: Path | str) -> str:
@@ -189,3 +195,7 @@ def _run(cmd: list[str], cwd: Path | str) -> str:
 
 def _git(path: Path | str, *args: str) -> str:
   return _run(["git", *args], path)
+
+
+def _git_status(path: Path | str) -> list[str]:
+  return _git(path, "status", "--porcelain", "--untracked-files=no").splitlines()

@@ -110,10 +110,12 @@ class TestBuild:
     monkeypatch.setattr(build_module, "AGNOS", False)
     assert run_build(tree) == (False, ["-j8", "-j4", "-j1"])
 
-  @pytest.mark.parametrize("path, code_is_wrong", [
-    ("ui/known.cc", True), ("./ui/known.cc", True), ("ui/generated.h", False), ("../ui/known.cc", False), ("/usr/include/some.h", False),
+  @pytest.mark.parametrize("paths, code_is_wrong", [
+    (["ui/known.cc"], True), (["./ui/known.cc"], True), (["{tree}/ui/known.cc"], True), (["/usr/include/some.h", "ui/known.cc"], True),
+    (["ui/generated.h"], False), (["ui/generated.h", "ui/known.cc"], False), (["../ui/known.cc"], False), (["/usr/include/some.h"], False),
+    (["ui/kn\0wn.cc"], False),
   ])
-  def test_goes_back_to_the_previous_version(self, tree, previous, path, code_is_wrong):
+  def test_goes_back_to_the_previous_version(self, tree, previous, paths, code_is_wrong):
     (tree / "ui").mkdir()
     (tree / "ui/known.cc").touch()
     for command in (["init", "-q"], ["add", "ui/known.cc"]):
@@ -121,11 +123,19 @@ class TestBuild:
 
     # a file that was damaged by a power loss is tried again, but starting over can't help when the code is wrong
     tries = ["-j8", "-j4", "-j1"]
-    error = f"{path}:12:34: error: not like this"
-    (tree / "output").write_text(f"In file included from ui/known.cc:1:\n{error}\n")
+    errors = [f"{path.format(tree=tree)}:12:34: error: not like this" for path in paths]
+    (tree / "output").write_text("\n".join(("In file included from ui/known.cc:1:", *errors, "")))
     assert run_build(tree) == (False, tries if code_is_wrong else [*tries, "-c", "-j4"])
     previous.assert_called_once()
-    assert error in previous.call_args.args[0]
+    assert all(error in previous.call_args.args[0] for error in errors)
+
+  def test_starts_over_after_a_power_loss(self, tree, previous, mocker):
+    mocker.patch.object(build_module, "is_code_wrong", return_value=True)
+    (tree / build_module.UNFINISHED_BUILD).touch()
+    tries = ["-j8", "-j4", "-j1"]
+    assert run_build(tree) == (False, [*tries, "-c", "-j4"])
+    assert run_build(tree) == (False, tries)
+    assert previous.call_count == 2
 
   def test_nothing_to_go_back_to(self, tree, mocker):
     code_is_wrong = mocker.patch.object(build_module, "is_code_wrong", return_value=True)

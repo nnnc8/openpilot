@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -84,6 +85,9 @@ def no_previous(device):
 def previous_not_built(device):
   (device.previous / "selfdrive/ui/ui").unlink()
 
+def previous_incomplete(device):
+  shutil.rmtree(device.previous / "system/ui")
+
 def previous_failed_too(device):
   previous_version._write_record(previous_version.FailedBuild(device.old_commit, "some-branch", device.new_commit, []))
 
@@ -97,7 +101,9 @@ def broken_repository(device):
   (device.previous / ".git/HEAD").write_text("")
 
 
-@pytest.mark.parametrize("problem", [no_previous, previous_not_built, previous_failed_too, other_os, local_changes, broken_repository])
+@pytest.mark.parametrize("problem", [
+  no_previous, previous_not_built, previous_incomplete, previous_failed_too, other_os, local_changes, broken_repository,
+])
 def test_only_a_version_that_works_can_take_over(device, problem):
   problem(device)
   record = device.record()
@@ -151,6 +157,12 @@ def test_forgotten_after_a_build_that_worked(device):
   assert previous_version.get_failed_build() is None
 
 
+def test_works_when_the_notice_cannot_start(device, mocker):
+  mocker.patch.object(previous_version.FailedBuild, "__str__", side_effect=ValueError)
+  assert previous_version.replace_failed_build(OUTPUT)
+  assert device.versions() == ("old", "new")
+
+
 @pytest.mark.parametrize("notice", ["exit 1", "sleep 100", None])
 def test_works_without_the_notice(device, monkeypatch, mocker, notice):
   monkeypatch.setattr(previous_version, "FIRST_NOTICE", -19.5)  # gives it half a second
@@ -164,10 +176,22 @@ def test_works_without_the_notice(device, monkeypatch, mocker, notice):
   assert device.versions() == ("old", "new")
 
 
-@pytest.mark.parametrize("function", ["_write_record", "_exchange"])
-def test_disk_error(device, mocker, function):
-  mocker.patch.object(previous_version, function, side_effect=OSError)
+def test_damaged_file_in_the_output(device):
+  assert previous_version.replace_failed_build("some.h:1:2: error: unknown type name '\0\x1b\ufffd'\n")
+  assert device.versions() == ("old", "new")
+  assert device.record()["errors"] == ["some.h:1:2: error: unknown type name '  \ufffd'"]
+  assert (device.previous / "notice").exists()
+
+
+@pytest.mark.parametrize("error", [OSError, RuntimeError])
+@pytest.mark.parametrize("function", ["_write_record", "_exchange", "_find_errors", "_git"])
+def test_nothing_gets_out(device, mocker, function, error):
+  previous_version._write_record(previous_version.FailedBuild(device.new_commit, "some-branch", "another commit", ERRORS))
+  mocker.patch.object(previous_version, function, side_effect=error)
   assert not previous_version.replace_failed_build(OUTPUT)
+  if function != "_find_errors":
+    assert not previous_version.replace_known_failure()
+  previous_version.build_succeeded()
   assert device.versions() == ("new", "old")
 
 

@@ -1,4 +1,5 @@
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,8 @@ FAKE_SCONS = """#!/bin/sh
 echo "$1" >> calls
 if [ "$1" = "-c" ]; then [ -f cleaning_helps ] && touch works; exit 0; fi
 touch .sconsign.dblite
+[ -f output ] && cat output >&2
+[ -f killed ] && kill -9 $$
 [ -f works ]
 """
 
@@ -33,6 +36,13 @@ def tree(tmp_path, monkeypatch, mocker):
   mocker.patch.object(build_module.os, "cpu_count", return_value=8)
   mocker.patch.object(build_module.os, "sched_setaffinity")
   return tree
+
+
+@pytest.fixture
+def previous(mocker):
+  """There is a version to go back to"""
+  mocker.patch.object(build_module.previous_version, "find_previous", return_value="its commit")
+  return mocker.patch.object(build_module.previous_version, "replace_failed_build", return_value=True)
 
 
 class NoSpinner(Spinner):
@@ -99,3 +109,38 @@ class TestBuild:
   def test_only_the_device_starts_over(self, tree, monkeypatch):
     monkeypatch.setattr(build_module, "AGNOS", False)
     assert run_build(tree) == (False, ["-j8", "-j4", "-j1"])
+
+  @pytest.mark.parametrize("path, code_is_wrong", [
+    ("ui/known.cc", True), ("./ui/known.cc", True), ("ui/generated.h", False), ("../ui/known.cc", False), ("/usr/include/some.h", False),
+  ])
+  def test_goes_back_to_the_previous_version(self, tree, previous, path, code_is_wrong):
+    (tree / "ui").mkdir()
+    (tree / "ui/known.cc").touch()
+    for command in (["init", "-q"], ["add", "ui/known.cc"]):
+      subprocess.check_call(["git", *command], cwd=tree)
+
+    # a file that was damaged by a power loss is tried again, but starting over can't help when the code is wrong
+    tries = ["-j8", "-j4", "-j1"]
+    error = f"{path}:12:34: error: not like this"
+    (tree / "output").write_text(f"In file included from ui/known.cc:1:\n{error}\n")
+    assert run_build(tree) == (False, tries if code_is_wrong else [*tries, "-c", "-j4"])
+    previous.assert_called_once()
+    assert error in previous.call_args.args[0]
+
+  def test_nothing_to_go_back_to(self, tree, mocker):
+    code_is_wrong = mocker.patch.object(build_module, "is_code_wrong", return_value=True)
+    assert run_build(tree) == (False, ["-j8", "-j4", "-j1", "-c", "-j4"])
+    code_is_wrong.assert_called_once()
+
+  def test_stopped_build(self, tree, previous):
+    (tree / "killed").touch()
+    assert not run_build(tree)[0]
+    previous.assert_not_called()
+
+  def test_failure_is_over_after_a_build(self, tree, mocker):
+    build_succeeded = mocker.patch.object(build_module.previous_version, "build_succeeded")
+    run_build(tree)
+    build_succeeded.assert_not_called()
+    (tree / "works").touch()
+    run_build(tree)
+    build_succeeded.assert_called_once()

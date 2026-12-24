@@ -117,6 +117,14 @@ function launch {
       if ./build.py && [ -n "$current_commit" ]; then
         printf '%s\n' "$current_commit" > "$build_stamp"
       fi
+
+      # When this version can't be built, build.py puts the previous one in its place, see system/updated/previous_version.py
+      if [ ! ../.. -ef "$DIR" ]; then
+        echo "Starting the previous version"
+        cd "$DIR"
+        unset AGNOS_VERSION
+        exec ./launch_chffrplus.sh
+      fi
     fi
   fi
   ./manager.py

@@ -32,6 +32,7 @@ def get_update(params: Params) -> dict[str, Any]:
     "current": _describe(params.get("UpdaterCurrentDescription")),
     "new": _describe(params.get("UpdaterNewDescription")) if params.get_bool("UpdateAvailable") else None,
     "available": params.get_bool("UpdaterFetchAvailable"),
+    "build_failed": params.get_bool("UpdaterBuildFailed"),  # the newest version, see system/updated/previous_version.py
     "branch": params.get("UpdaterTargetBranch"),  # can only be changed on the device
     "checked": checked.replace(tzinfo=dt.UTC).timestamp() if checked else None,
     "error": (params.get("LastUpdateException") or "")[-SHOWN_ERROR_CHARACTERS:].strip() if params.get("UpdateFailedCount") else None,

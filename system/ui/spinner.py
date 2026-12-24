@@ -102,9 +102,12 @@ class PixelFont:
   def width(self, text: str) -> float:
     return rl.measure_text_ex(self._font, text, self._load_size, 0).x  # noqa: TID251
 
-  def draw_centered(self, text: str, x: float, y: float, color: rl.Color) -> None:
+  def draw(self, text: str, x: float, y: float, color: rl.Color) -> None:
     # draw_text_ex applies a scale that is meant for Inter
-    rl.draw_text_ex(self._font, text, rl.Vector2(round(x - self.width(text) / 2), round(y)), self._load_size / FONT_SCALE, 0, color)
+    rl.draw_text_ex(self._font, text, rl.Vector2(round(x), round(y)), self._load_size / FONT_SCALE, 0, color)
+
+  def draw_centered(self, text: str, x: float, y: float, color: rl.Color) -> None:
+    self.draw(text, x - self.width(text) / 2, y, color)
 
   def wrap(self, text: str, max_width: float) -> list[str]:
     self.require(text)

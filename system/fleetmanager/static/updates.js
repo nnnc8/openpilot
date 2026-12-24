@@ -106,7 +106,7 @@ function renderInstall({state, name, step, percent, seconds, speed, limit, resta
 
 // ---- updates ----
 
-function updateText({step, current, new: next, available, branch, checked, error}) {
+function updateText({step, current, new: next, available, build_failed: buildFailed, branch, checked, error}) {
   if (status.state !== "off") return "切到 ACC（未發動）才能檢查和安裝更新。";
   if (step) return `${step}…`;
   if (error) return "上次檢查或下載失敗，請確認 C3 能上網後再試一次。";
@@ -115,6 +115,7 @@ function updateText({step, current, new: next, available, branch, checked, error
     return `已下載新版本：${next.branch}，${next.date}（${next.commit}）。${effect}`;
   }
   if (available) return `有新版本可以下載${branch && branch !== current?.branch ? `，在另一個分支 ${branch}` : ""}。`;
+  if (buildFailed) return "最新版在 C3 上編譯失敗，所以換回了原本的版本。下一版推出後會自動下載。原因在「錯誤日誌」。";
   if (!checked) return "尚未檢查。";
   const {month, day, time} = taiwan(checked);
   return `已是最新，上次檢查：${month}/${day} ${time}`;

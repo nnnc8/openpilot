@@ -225,6 +225,9 @@ void SoftwarePanel::updateLabels() {
     if (failed) {
       downloadBtn->setText(tr("CHECK"));
       downloadBtn->setValue(tr("failed to check for update"));
+    } else if (params.getBool("UpdaterBuildFailed")) {
+      downloadBtn->setText(tr("CHECK"));
+      downloadBtn->setValue(tr("the newest version can't be built"));
     } else if (params.getBool("UpdaterFetchAvailable")) {
       downloadBtn->setText(tr("DOWNLOAD"));
       downloadBtn->setValue(tr("update available"));

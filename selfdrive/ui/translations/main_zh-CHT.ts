@@ -1010,6 +1010,14 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <source>DSF detected a change in the device&apos;s mounting position. Ensure the device is fully seated in the mount and the mount is firmly secured to the windshield.</source>
         <translation>DSF 偵測到裝置安裝位置發生變化。請確認裝置已完全卡入支架，且支架已牢固固定在擋風玻璃上。</translation>
     </message>
+    <message>
+        <source>The new version can&apos;t be built on this device, so the previous version is running again. The next version will be downloaded automatically.
+
+%1</source>
+        <translation>新版在 C3 上編譯失敗，已經自動換回原本的版本，可以照常使用。下一版推出後會自動下載。
+
+%1</translation>
+    </message>
 </context>
 <context>
     <name>OffroadHome</name>
@@ -1395,6 +1403,10 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     <message>
         <source>finalizing update...</source>
         <translation>整理更新中</translation>
+    </message>
+    <message>
+        <source>the newest version can&apos;t be built</source>
+        <translation>最新版編譯失敗，等待下一版</translation>
     </message>
 </context>
 <context>

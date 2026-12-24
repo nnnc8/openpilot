@@ -4,11 +4,13 @@ import signal
 import time
 
 from cereal import car
+from openpilot.common.git import get_commit
 from openpilot.common.params import Params
 import openpilot.system.manager.manager as manager
 from openpilot.system.manager.process import DaemonProcess, ensure_running
 from openpilot.system.manager.process_config import managed_processes, procs
 from openpilot.system.hardware import HARDWARE
+from openpilot.system.updated import previous_version
 
 os.environ['FAKEUPLOAD'] = "1"
 
@@ -43,6 +45,15 @@ class TestManager:
     fleetmanager = managed_processes["fleetmanager"]
     assert isinstance(fleetmanager, DaemonProcess)
     assert not fleetmanager.get_process_state_msg().shouldBeRunning
+
+  def test_failed_build_is_shown(self, tmp_path, monkeypatch):
+    monkeypatch.setattr(previous_version, "RECORD", tmp_path / "failed_build.json")
+    monkeypatch.setattr(manager, "managed_processes", {})
+    for previous, extra in ((get_commit(), "some-branch 1234567\nerror: 1/0"), ("another version", None)):
+      previous_version._write_record(previous_version.FailedBuild("1234567890", "some-branch", previous, ["error: 1/0"]))
+      manager.manager_init()
+      alert = Params().get("Offroad_BuildFailed")
+      assert (alert and alert["extra"]) == extra
 
   def test_clear_legacy_top_params_removes_unknown_keys(self):
     params = Params()

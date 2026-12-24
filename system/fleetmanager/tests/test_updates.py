@@ -21,8 +21,8 @@ def commands(monkeypatch):
 
 def test_status(user, vehicle):  # noqa: F811
   params = Params()
-  assert user.get("/api/updates").json["update"] == {"step": None, "current": None, "new": None, "available": False, "branch": None,
-                                                     "checked": None, "error": None}
+  assert user.get("/api/updates").json["update"] == {"step": None, "current": None, "new": None, "available": False, "build_failed": False,
+                                                     "branch": None, "checked": None, "error": None}
 
   params.put("UpdaterState", "idle")
   params.put("UpdaterTargetBranch", "friday-test-c3")

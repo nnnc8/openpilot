@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,6 +11,7 @@ from openpilot.common.spinner import Spinner
 from openpilot.common.text_window import TextWindow
 from openpilot.common.swaglog import cloudlog, add_file_handler
 from openpilot.system.hardware import HARDWARE, AGNOS
+from openpilot.system.updated import previous_version
 from openpilot.system.version import get_build_metadata
 
 MAX_CACHE_SIZE = 4e9 if "CI" in os.environ else 2e9
@@ -19,6 +21,8 @@ CACHE_DIR = Path("/data/scons_cache" if AGNOS else "/tmp/scons_cache")
 # What was written in the seconds before that is often empty afterwards.
 UNFINISHED_BUILD = ".build_unfinished"
 CLEANED_BUILD = ".build_cleaned"
+
+COMPILE_ERROR = re.compile(rb"([^\s:]+):\d+:\d+: (fatal )?error: ")
 
 TOTAL_SCONS_NODES = 2280
 MAX_BUILD_PROGRESS = 100
@@ -34,6 +38,15 @@ def prepare_after_power_loss() -> None:
     # without this file, scons takes the finished files from its cache, instead of trusting the ones in the tree
     (Path(BASEDIR) / ".sconsign.dblite").unlink(missing_ok=True)
   unfinished.touch()
+
+def is_code_wrong(compile_output: list[bytes]) -> bool:
+  """Whether the compiler didn't accept a file from git. The other files are generated, so a power loss can damage them."""
+  paths = {os.path.normpath(os.fsdecode(match[1])) for line in compile_output if (match := COMPILE_ERROR.match(line))}
+  paths = {path for path in paths if not path.startswith(("/", ".."))}
+  if not paths:
+    return False
+  known = subprocess.run(["git", "ls-files", "--recurse-submodules", "--", *paths], cwd=BASEDIR, capture_output=True, encoding="utf8")
+  return not paths.isdisjoint(known.stdout.splitlines())
 
 def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
   env = os.environ.copy()
@@ -58,6 +71,8 @@ def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
     if clean:
       # A damaged file could be the reason, so start over once. This takes long, so it's not repeated on every boot.
       if not AGNOS or cleaned.exists():
+        break
+      if is_code_wrong(compile_output) and previous_version.find_previous() is not None:
         break
       cleaned.touch()
       shutil.rmtree(CACHE_DIR, ignore_errors=True)
@@ -94,8 +109,12 @@ def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
     add_file_handler(cloudlog)
     cloudlog.error("scons build failed\n" + error_s)
 
-    # Show TextWindow
     spinner.close()
+    # it's negative when something stopped scons, which says nothing about this version
+    if scons.returncode > 0 and previous_version.replace_failed_build(error_s):
+      exit(1)
+
+    # Show TextWindow
     if not os.getenv("CI"):
       with TextWindow("openpilot failed to build\n \n" + error_s) as t:
         t.wait_for_exit()
@@ -115,9 +134,13 @@ def build(spinner: Spinner, dirty: bool = False, minimal: bool = False) -> None:
   os.sync()
   for name in (UNFINISHED_BUILD, CLEANED_BUILD):
     (Path(BASEDIR) / name).unlink(missing_ok=True)
+  previous_version.build_succeeded()
 
 
 if __name__ == "__main__":
+  if previous_version.replace_known_failure():
+    exit(1)
+
   spinner = Spinner()
   spinner.update_progress(0, 100)
   build_metadata = get_build_metadata()

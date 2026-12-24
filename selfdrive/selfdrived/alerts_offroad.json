@@ -17,6 +17,11 @@
     "severity": 1,
     "_comment": "Set extra field to the failed reason."
   },
+  "Offroad_BuildFailed": {
+    "text": "The new version can't be built on this device, so the previous version is running again. The next version will be downloaded automatically.\n\n%1",
+    "severity": 0,
+    "_comment": "Set extra field to the version and the errors, see system/updated/previous_version.py"
+  },
   "Offroad_IsTakingSnapshot": {
     "text": "Taking camera snapshots. System won't start until finished.",
     "severity": 0

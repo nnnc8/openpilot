@@ -140,6 +140,80 @@ def test_stops(probe, change, result, when):
     assert not fake.sent
 
 
+DRIVE = {"gear": b"\x00\x00\x00\x00\x00\x30\x00\x00"}
+ROLLING = {"wheels": (key_probe.STANDSTILL_RAW + 200).to_bytes(2, "big") * 4}
+
+
+class SlowCar(FakeCar):
+  """Never finishes an answer: it keeps asking for more time, or it has 4095 bytes to say"""
+  def __init__(self, long_answer):
+    super().__init__({})
+    self.long_answer = long_answer
+    self.next_frame, self.index = 0., 0
+    self.on_step = self.step
+    self.change: dict = {}
+    self.change_at: float | None = None
+    self.sent_before = 0
+
+  def send(self, messages):
+    self.sent += messages
+    for _, dat, _ in messages:
+      if dat[1] != 0x30:
+        self.target, self.index = dat[:1], 0
+        self.next_frame = self.time + 0.05
+
+  def step(self, t):
+    if self.change_at is not None and t > self.change_at:
+      self.sent_before = len(self.sent)
+      self.__dict__.update(self.change)
+      self.change_at = None
+    if self.sent and self.time >= self.next_frame:
+      if not self.long_answer:
+        self.answer(self.target + b"\x03\x7f\x21\x78")
+        self.next_frame = self.time + 0.5
+      else:
+        first = self.index == 0
+        self.answer(self.target + (b"\x1f\xff\x61\x01\x00\x00\x00" if first else bytes([0x20 | self.index % 16]) + bytes(6)))
+        self.index += 1
+        self.next_frame = self.time + 0.09
+
+
+@pytest.mark.parametrize("long_answer", [False, True])
+def test_answers_that_never_end(probe, long_answer):
+  fake = SlowCar(long_answer)
+  end, _, _ = probe(fake)
+  assert end == "no_answer"
+  assert fake.time - 100 < key_probe.MAX_SCAN_TIME + key_probe.MAX_ANSWER_TIME + 1
+  questions = [i for i, msg in enumerate(fake.sent) if msg.dat[1] != 0x30]
+  assert len(questions) >= 6  # it went on with the next one
+
+
+@pytest.mark.parametrize("long_answer", [False, True])
+@pytest.mark.parametrize("change", [DRIVE, ROLLING])
+@pytest.mark.parametrize("when", [0.05, 1., 5.])  # 0.05 is before the first frame of a long answer
+def test_stops_during_an_answer(probe, long_answer, change, when):
+  fake = SlowCar(long_answer)
+  fake.change, fake.change_at = change, when
+  end, _, _ = probe(fake)
+  assert end == "not_parked"
+  assert fake.time - 100 < when + 0.05
+  assert len(fake.sent) == fake.sent_before
+
+
+def test_time_limit(probe, monkeypatch):
+  monkeypatch.setattr(key_probe, "MAX_TIME", 20.)
+  fake = FakeCar({(SMART_KEY, b"\x21\x05"): b"\x01"})
+  end, _, _ = probe(fake)
+  assert end == "timeout" and fake.time - 100 < 20.1
+
+
+def test_already_moving(probe):
+  fake = FakeCar({})
+  fake.__dict__.update(ROLLING)
+  end, _, _ = probe(fake)
+  assert end == "not_parked" and fake.time - 100 < 0.1 and not fake.sent
+
+
 def test_request_counts_once():
   params = Params()
   assert not key_probe.is_requested(params)

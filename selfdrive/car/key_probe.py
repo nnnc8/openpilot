@@ -44,6 +44,7 @@ PENDING = 0x78
 
 ANSWER_TIMEOUT = 0.1  # s
 PENDING_TIMEOUT = 1.
+MAX_ANSWER_TIME = 3.  # also when the ECU keeps asking for more time, or has a lot to say
 MIN_INTERVAL = 0.03  # s between two questions
 MAX_SILENT = 10  # in a row, the ECU doesn't answer this service then
 MAX_SCAN_TIME = 150.
@@ -52,6 +53,7 @@ SAVE_INTERVAL = 5.  # the device loses power together with the car
 
 REQUEST_TIMEOUT = 60.  # an old request must not start this later on
 START_TIMEOUT = 10.
+MAX_TIME = START_TIMEOUT + MAX_SCAN_TIME + WATCH_TIME + 20.  # openpilot can't start before this is over
 STALE = 0.5
 
 GEAR_ADDR = 0x127  # of the hybrid
@@ -126,6 +128,8 @@ class KeyProbe:
           self.answers.append(msg)
 
   def check(self) -> None:
+    if self.now() - self.start > MAX_TIME:
+      raise Stopped("timeout")
     if not self.car.is_parked():
       raise Stopped("not_parked")
     if not self.can_ask():
@@ -156,8 +160,9 @@ class KeyProbe:
     self.last_sent = self.now()
     deadline = self.last_sent + ANSWER_TIMEOUT
     expected = bytes([request[0] + 0x40]) + request[1:]
-    while self.now() < deadline:
+    while self.now() < min(deadline, self.last_sent + MAX_ANSWER_TIME):
       self.receive()
+      self.check()  # before the answer, since a long one gets a reply
       try:
         answer, in_progress = message.recv()
       except (AssertionError, IndexError):  # somebody else's answer in between
@@ -247,7 +252,7 @@ class KeyProbe:
     try:
       while not (self.car.is_parked() and self.can_ask()):
         self.receive()
-        if self.now() - self.start > START_TIMEOUT:
+        if self.car.moved or self.now() - self.start > START_TIMEOUT:
           self.check()
       end = self.now() + MAX_SCAN_TIME
       for target in TARGETS:

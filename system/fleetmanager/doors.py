@@ -1,4 +1,4 @@
-"""Asks card to lock or unlock the doors, see selfdrive/car/door_locks.py. Also starts the test in selfdrive/car/key_probe.py."""
+"""Asks card to lock or unlock the doors, see selfdrive/car/door_locks.py."""
 import threading
 import time
 import uuid
@@ -29,17 +29,6 @@ def read_state(params: Params) -> dict:
   """available is False when the setting was turned on after the car was started, or when the car can't do this"""
   state = params.get("DoorLockState")
   return {"available": state is not None, "locked": state["locked"] if state else None}
-
-
-def start_key_test(params: Params) -> None:
-  """openpilot restarts for this, and stays off until the test is over"""
-  if not is_enabled(params):
-    raise DoorError("車門鎖功能還沒啟用")
-  if params.get_bool("IsEngaged"):
-    raise DoorError("先解除 openpilot，再開始測試")
-  params.put("KeyProbeState", {"phase": "starting"})
-  params.put("KeyProbeRequest", time.monotonic())
-  params.put_bool("OnroadCycleRequested", True)
 
 
 def move(params: Params, action) -> str:

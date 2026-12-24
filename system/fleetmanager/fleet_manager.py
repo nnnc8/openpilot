@@ -13,7 +13,6 @@ from werkzeug.serving import make_server
 
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.selfdrive.car.key_probe import result_path
 from openpilot.system.fleetmanager import auth, doors, library, mdns, media, models, remote_access, reports, settings_backup, settings_page, signals, storage, updates
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
@@ -21,8 +20,7 @@ from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_
 PORT = 8082
 FILES_PORT = 8083  # the same website, see startDownload in common.js
 OPEN_ENDPOINTS = {"login", "api_login", "app_page", "download_page", "manifest", "ping", "static"}
-DOWNLOADS = {"api_clip", "api_full", "api_job_file", "api_evidence", "api_signals", "api_load", "api_report", "api_settings_backup",
-             "api_key_test_result"}
+DOWNLOADS = {"api_clip", "api_full", "api_job_file", "api_evidence", "api_signals", "api_load", "api_report", "api_settings_backup"}
 COOKIE = "fleetmanager"
 COOKIE_MAX_AGE = 365 * 24 * 3600
 NEVER = "Tue, 01 Jan 2036 00:00:00 GMT"
@@ -469,31 +467,6 @@ def api_move_doors():
     return jsonify({"message": doors.move(Params(), action)})
   except doors.DoorError as e:
     raise ApiError(str(e), 409) from None
-
-
-@app.route("/api/key-test")
-def api_key_test():
-  return jsonify({"test": Params().get("KeyProbeState"), "result": result_path().is_file()})
-
-
-@app.route("/api/key-test", methods=["POST"])
-def api_start_key_test():
-  json_body()
-  if vehicle_state() != PARK:
-    raise ApiError("車子要發動著，並打到 P 檔", 423)
-  try:
-    doors.start_key_test(Params())
-  except doors.DoorError as e:
-    raise ApiError(str(e), 409) from None
-  return jsonify({"ok": True})
-
-
-@app.route("/api/key-test/result")
-def api_key_test_result():
-  path = result_path()
-  if not path.is_file():
-    raise ApiError("還沒有測試結果", 404)
-  return send_file(path, mimetype="application/json", as_attachment=True, download_name="鑰匙測試.json", max_age=0)
 
 
 def apply_settings(settings: dict) -> Response:

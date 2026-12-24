@@ -642,8 +642,8 @@ Manifest and cache status are checked offroad.</source>
         <translation>這台裝置處理一個畫面需要 %1 毫秒，上限是 %2 毫秒。</translation>
     </message>
     <message>
-        <source>Too slow, don&apos;t drive with this model.</source>
-        <translation>速度太慢，請不要用這個模型上路。</translation>
+        <source>That is close to the limit. Models below %1 ms are recommended for driving.</source>
+        <translation>已經接近上限，建議用 %1 毫秒以下的模型上路。</translation>
     </message>
     <message>
         <source>The download failed. Check the internet connection and try again.</source>
@@ -664,6 +664,10 @@ Manifest and cache status are checked offroad.</source>
     <message>
         <source>The model could not be compiled for this device.</source>
         <translation>這個模型無法在這台裝置上編譯。</translation>
+    </message>
+    <message>
+        <source>This model is too slow on this device, so it isn&apos;t used.</source>
+        <translation>這個模型在這台裝置上太慢，所以沒有啟用。</translation>
     </message>
     <message>
         <source>Another model is still being installed.</source>
@@ -706,6 +710,10 @@ Last sync error: %1</source>
 上次更新清單的錯誤：%1</translation>
     </message>
     <message>
+        <source>too slow</source>
+        <translation>太慢</translation>
+    </message>
+    <message>
         <source>offline ready</source>
         <translation>可離線使用</translation>
     </message>
@@ -724,6 +732,10 @@ Last sync error: %1</source>
     <message>
         <source>Go back to the built-in model? openpilot will restart.</source>
         <translation>要換回內建模型嗎？openpilot 會重新啟動。</translation>
+    </message>
+    <message>
+        <source>%1 was too slow on this device. Compile it and measure it again?</source>
+        <translation>%1 上次測得太慢。要重新編譯，再測一次嗎？</translation>
     </message>
     <message>
         <source>Install %1? openpilot will restart after installation.</source>
@@ -750,8 +762,8 @@ Last sync error: %1</source>
         <translation>%1 安裝失敗</translation>
     </message>
     <message>
-        <source>The model that you were using is still selected.</source>
-        <translation>目前仍使用原本的模型。</translation>
+        <source>Model in use: %1</source>
+        <translation>使用中的模型：%1</translation>
     </message>
     <message>
         <source>Unable to start model selector: %1</source>

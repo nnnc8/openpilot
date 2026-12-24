@@ -52,6 +52,7 @@ CACHE_MAX_BYTES = 1024 * 1024 * 1024
 CACHE_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 DOWNLOAD_ATTEMPTS = 4
 MODEL_MAX_MS = 40.  # highest average that openpilot's own device test accepts (selfdrive/test/test_onroad.py)
+MODEL_GOOD_MS = 35.  # leaves time for the driver monitoring and the screen, which use the same GPU while driving
 SHOWN_ERROR_LINES = 7  # as many as fit in the dialog, so that one photo shows all of it
 OUT_OF_MEMORY = ("MemoryError", "Cannot allocate memory", "out of memory")
 
@@ -622,9 +623,10 @@ def prepare_bundle(
   plan = model_file_plan(model)
   bundle_dir = bundle_dir_for_model(cache_root, model)
 
-  # bundles from before the speed was measured are compiled again, that also measures it
+  # Compiling also measures the speed. That's done again when it isn't known, and when the model was too slow the last time.
   benchmark_ms = cached_benchmark_ms(bundle_dir)
-  if (skip_rebuild and bundle_files_are_valid(bundle_dir, plan)) or (benchmark_ms is not None and bundle_is_compiled(bundle_dir, plan)):
+  is_measured = benchmark_ms is not None and not is_too_slow(benchmark_ms)
+  if (skip_rebuild and bundle_files_are_valid(bundle_dir, plan)) or (is_measured and bundle_is_compiled(bundle_dir, plan)):
     print("MODEL_STATUS using_cached_bundle", flush=True)
     print_benchmark(benchmark_ms)
     layout = "top01013-supercombo" if any(item.install_name == "driving_supercombo.onnx" for item in plan) else "top01013-two-onnx"
@@ -767,10 +769,14 @@ def cached_benchmark_ms(bundle_dir: Path) -> float | None:
     return None
 
 
+def is_too_slow(benchmark_ms: float | None) -> bool:
+  return benchmark_ms is not None and benchmark_ms > MODEL_MAX_MS
+
+
 def print_benchmark(benchmark_ms: float | None) -> None:
-  """Printed for the result dialog in the settings, since a model that is too slow only shows up as lag while driving."""
+  """Printed for the result dialog in the settings: the speed, the limit, and what is good enough to drive with."""
   if benchmark_ms is not None:
-    print(f"MODEL_SPEED {benchmark_ms} {MODEL_MAX_MS:.0f}", flush=True)
+    print(f"MODEL_SPEED {benchmark_ms} {MODEL_MAX_MS:.0f} {MODEL_GOOD_MS:.0f}", flush=True)
 
 
 def open_params():
@@ -805,6 +811,14 @@ def restore_model_params(params, cache_root: Path) -> None:
     bundle = json.loads((active / "bundle.json").read_text(encoding="utf-8"))
     params.put("DrivingModelV5", bundle["id"])
     params.put("DrivingModelNameV5", bundle["name"])
+
+
+def select_built_in_model(cache_root: Path, update_params: bool = True) -> None:
+  activate_built_in_model(cache_root)
+  os.sync()
+  params = open_params() if update_params else None
+  if params is not None:
+    restore_model_params(params, cache_root)
 
 
 def manifest_for_install(manifest_source: str, cache_root: Path, offline: bool) -> dict:
@@ -852,6 +866,13 @@ def install_model(
       offline=offline,
       skip_rebuild=skip_rebuild,
     )
+    # it would only show up as lag while driving
+    benchmark_ms = cached_benchmark_ms(bundle_dir)
+    if is_too_slow(benchmark_ms):
+      if active_bundle_target(cache_root) == bundle_dir.resolve():  # selected by a version that didn't refuse it
+        select_built_in_model(cache_root, update_params)
+      raise InstallError("slow", f"the test runs took {benchmark_ms} ms, the limit is {MODEL_MAX_MS:.0f} ms")
+
     print("MODEL_STATUS activating", flush=True)
     previous_dir = activate_bundle(cache_root, bundle_dir)
     os.sync()
@@ -876,9 +897,12 @@ def model_summary(model: dict, cache_root: Path | None = None, manifest_status: 
     plan = model_file_plan(model)
     bundle_dir = bundle_dir_for_model(cache_root, model)
     active = active_bundle_target(cache_root)
+    benchmark_ms = cached_benchmark_ms(bundle_dir)
     summary.update({
       "cached": bundle_files_are_valid(bundle_dir, plan),
       "compiled": bundle_is_compiled(bundle_dir, plan),
+      "benchmark_ms": benchmark_ms,
+      "too_slow": is_too_slow(benchmark_ms),
       "active": active == bundle_dir.resolve() if active else False,
       "source": MANIFEST_URL,
       "manifest_updated_at": (manifest_status or {}).get("updated_at", ""),
@@ -962,11 +986,7 @@ def cmd_install(args: argparse.Namespace) -> int:
 
 
 def cmd_stock(args: argparse.Namespace) -> int:
-  cache_root = Path(args.cache_root).resolve()
-  activate_built_in_model(cache_root)
-  params = open_params()
-  if params is not None:
-    restore_model_params(params, cache_root)
+  select_built_in_model(Path(args.cache_root).resolve())
   print("Using the built-in model")
   return 0
 

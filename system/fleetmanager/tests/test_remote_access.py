@@ -6,6 +6,8 @@ import subprocess
 import tarfile
 import time
 from collections.abc import Callable
+from multiprocessing import Process
+from pathlib import Path
 
 import pytest
 import requests
@@ -86,6 +88,7 @@ def server(monkeypatch):
 
 def run_main(monkeypatch, sleeps: int, on_sleep: Callable[[int], None] = lambda count: None) -> list[float]:
   """Returns how long it waited after each problem"""
+  monkeypatch.setattr(remote_access, "_end_when_driving", lambda: None)  # it would end the tests
   waits: list[float] = []
 
   def sleep(seconds):
@@ -196,6 +199,34 @@ def test_nothing_is_downloaded_without_enough_space(root, server, monkeypatch):
   assert server.requests == 0 and "空間" in json.loads(remote_access.STATUS.read_text())["error"]
 
 
+def test_ends_itself_when_the_car_leaves_park(root, tmp_path, monkeypatch):
+  """manage_fleetmanager.py isn't there to stop it, as if it waits for the disk."""
+  state = tmp_path / "state"
+  state.write_text(PARK)
+  monkeypatch.setattr(remote_access, "get_vehicle_state", lambda params: state.read_text())
+  monkeypatch.setattr(remote_access, "PARK_CHECK_INTERVAL", 0.05)
+  monkeypatch.setattr(remote_access, "system_time_valid", lambda: True)
+  add_program("tailscaled", DAEMON.replace("time.sleep", f"open({str(tmp_path / 'pid')!r}, 'w').write(str(__import__('os').getpid())); time.sleep"))
+  add_program("tailscale", "#!/bin/sh\nsleep 600\n")
+  proc = Process(target=remote_access.main)
+  proc.start()
+  try:
+    pid = ""
+    end = time.monotonic() + 20
+    while not pid and time.monotonic() < end:
+      pid = (tmp_path / "pid").read_text() if (tmp_path / "pid").exists() else ""
+      time.sleep(0.05)
+    assert pid and proc.is_alive()
+    state.write_text(DRIVE)
+    proc.join(5)
+    assert proc.exitcode == 0
+    time.sleep(0.2)
+    stat = Path(f"/proc/{pid}/stat")
+    assert not stat.exists() or stat.read_text().split(" ")[2] == "Z"
+  finally:
+    proc.kill()
+
+
 def test_expired_login_can_be_renewed(root, monkeypatch):
   monkeypatch.setattr(remote_access, "UP_INTERVAL", 0.05)
   monkeypatch.setattr(remote_access, "LOGIN_CHECK_INTERVAL", 0.)
@@ -267,9 +298,10 @@ def test_status(user, vehicle, root):  # noqa: F811
     status = user.get("/api/remote").json
     assert expected.items() <= status.items()
 
-  for state in (PARK, DRIVE):
-    vehicle(state)
-    assert user.get("/api/remote").json["step"] == "paused"
+  vehicle(PARK)
+  assert user.get("/api/remote").json["step"] == "connected"
+  vehicle(DRIVE)
+  assert user.get("/api/remote").json["step"] == "paused"
 
 
 def test_control(user, vehicle, root):  # noqa: F811

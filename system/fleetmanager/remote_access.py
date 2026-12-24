@@ -1,6 +1,6 @@
 """Lets the owner reach SSH of this device from another network, with Tailscale.
 
-manage_fleetmanager.py only runs this while the car is off and it is turned on in the page. Everything is in ROOT, and nothing of
+manage_fleetmanager.py only runs this while the car is off or in park, and it is turned on in the page. Everything is in ROOT, and nothing of
 the system is changed: Tailscale runs without root, and without a network interface, routes or DNS settings of its own.
 """
 from __future__ import annotations
@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import tarfile
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -23,6 +24,7 @@ import requests
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.time_helpers import system_time_valid
+from openpilot.system.fleetmanager.vehicle import DRIVE, get_vehicle_state
 
 VERSION = "1.106.6"
 # of the official file, see https://pkgs.tailscale.com/stable. The device only runs a file with this hash
@@ -48,6 +50,7 @@ START_TIMEOUT = 30.
 UP_INTERVAL = 5.
 LOGIN_CHECK_INTERVAL = 30.
 COMMAND_TIMEOUT = 5.
+PARK_CHECK_INTERVAL = 1.
 LOGOUT_TIMEOUT = 15.
 
 
@@ -237,7 +240,16 @@ def run() -> None:
         process.wait()
 
 
+def _end_when_driving() -> None:
+  """manage_fleetmanager.py stops this too, but it can be stuck for a while when the disk is."""
+  params = Params()
+  while get_vehicle_state(params) != DRIVE:
+    time.sleep(PARK_CHECK_INTERVAL)
+  os._exit(0)  # whatever the main thread does. The programs end together with it
+
+
 def main() -> None:
+  threading.Thread(target=_end_when_driving, daemon=True).start()
   os.umask(0o077)  # the login is only for this user
   ROOT.mkdir(parents=True, exist_ok=True)
   delay = RETRY_DELAY
@@ -296,7 +308,7 @@ def _get_connection() -> dict[str, Any]:
   return {"step": "connecting"}
 
 
-def get_status(params: Params, is_off: bool) -> dict[str, Any]:
+def get_status(params: Params, is_parked: bool) -> dict[str, Any]:
   status: dict[str, Any] = {
     "enabled": params.get_bool("RemoteAccess"),
     "name": HOSTNAME,
@@ -306,7 +318,7 @@ def get_status(params: Params, is_off: bool) -> dict[str, Any]:
   }
   if not status["enabled"]:
     return status | {"step": "off"}
-  if not is_off:
+  if not is_parked:
     return status | {"step": "paused"}
   try:
     progress = json.loads(STATUS.read_text())
@@ -328,7 +340,7 @@ def log_out(params: Params) -> None:
     subprocess.run(tailscale("logout"), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                    timeout=LOGOUT_TIMEOUT, check=True)
   except (OSError, subprocess.SubprocessError):
-    raise RemoteAccessError("沒有登出。C3 要在 ACC 並連上網路") from None
+    raise RemoteAccessError("沒有登出。車子要停在 P 檔或 ACC，C3 也要連上網路") from None
   set_enabled(params, False)
 
 

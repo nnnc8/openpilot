@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keeps the web server and the indexer running, and the remote access while the car is off."""
+"""Keeps the web server and the indexer running, and the remote access while the car is parked."""
 import ctypes
 import importlib.util
 import os
@@ -84,13 +84,13 @@ class Syncer:
     self.state = state
 
 
-class OffTimer:
-  """Whether the car has been off for a while. It also looks off for a moment when the device starts together with the car."""
+class ParkedTimer:
+  """Whether the car has been off or in park for a while. It also looks off for a moment when the device starts together with the car."""
   def __init__(self) -> None:
     self.since: float | None = None
 
   def update(self, state: str) -> bool:
-    if state != OFF:
+    if state == DRIVE:
       self.since = None
       return False
     if self.since is None:
@@ -110,16 +110,16 @@ def main() -> None:
   params = Params()
   installed = importlib.util.find_spec("flask") is not None
   server, indexer, remote, syncer = Child("fleet_manager"), Child("indexer"), Child("remote_access"), Syncer()
-  off_timer = OffTimer()
+  parked_timer = ParkedTimer()
   try:
     while True:
       enabled = installed and params.get_bool("fleetmanager")
       server.update(enabled)
       indexer.update(enabled)
       state = get_vehicle_state(params)
-      # never while the car is on, so that nobody can change anything during a drive. The page is the only place to turn it off again
-      is_off = off_timer.update(state)
-      remote.update(enabled and params.get_bool("RemoteAccess") and is_off)
+      # never out of park, so that nobody can change anything during a drive. The page is the only place to turn it off again
+      is_parked = parked_timer.update(state)
+      remote.update(enabled and params.get_bool("RemoteAccess") and is_parked)
       if enabled:
         syncer.update(state)
       time.sleep(POLL_INTERVAL)

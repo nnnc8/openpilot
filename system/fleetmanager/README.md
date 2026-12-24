@@ -23,7 +23,7 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 | install another driving model, download and install an update, only while the car is off | | ✓ |
 | lock and unlock the doors, only while the car is on, and when it is turned on in the settings | | ✓ |
 | turn the remote access on or off | | ✓ |
-| use the remote access, only while the car is off | | ✓ |
+| use the remote access | | ✓ |
 | delete trips, except for the one that is being recorded | | ✓ |
 
 `vehicle.py` decides this from the params `IsOnroad` and `InPark`. The UI writes `InPark`, because msgq only has room for 15 readers of `carState`. It does that every second, in shared memory. After 5 seconds without it, for example because the UI crashed, the car counts as driving. Everything that is still running gets stopped as soon as it isn't allowed anymore.
@@ -50,7 +50,8 @@ A trip shows the track of the car next to the video. Dragging the point along th
 
 `remote_access.py` lets the owner reach SSH of the device from another network, with [Tailscale](https://tailscale.com). It's off by default, and turned on at 「設定」 > 「遠端連線」, where the owner also logs in.
 
-- It only runs while the car is off and this page is turned on, and is stopped within about a second when the car is turned on. It has the lowest priority, like everything here, and openpilot doesn't wait for it. It starts after the car has been off for 30 seconds, because the car also looks off while the device starts.
+- It only runs while the car is off or in park and this page is turned on, and is stopped within about two seconds when the car leaves park. It checks that itself too, in case `manage_fleetmanager.py` is waiting for the disk. It has the lowest priority, like everything here, and openpilot doesn't wait for it. It starts after the car has been parked for 30 seconds, because the car also looks off while the device starts. Turning on the car interrupts it too, until the UI has seen that the car is in park.
+- SSH itself is the one of the system, with its normal priority. Stopping the remote access closes the connections, but a command that doesn't read or write anything can go on. So while the car is on, only run short commands, and never anything that restarts openpilot.
 - The programs are downloaded from Tailscale once, about 38 MB, and only used when they have the hash in the source. To update them, change `VERSION` and `SHA256` together. A file with another hash, or three downloads that were cut off, stop it until the owner turns it off and on again, also after a restart, because the connection is usually the hotspot of a phone.
 - Everything is in `/data/tailscale`, so it stays after an update. The login is in `tailscaled.state` there, which only the user of the device can read. It is never logged, and isn't part of the reports or the settings file. The page shows the account, so that the owner can see when it isn't theirs.
 - It runs without root and without a network interface of its own, so it can't change the network of the device. Connections from the tailnet arrive at `127.0.0.1`, at every port. That's only for the devices that the owner lets into the tailnet, SSH still asks for a key, and this page for its password.

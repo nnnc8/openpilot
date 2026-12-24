@@ -8,9 +8,11 @@ SAMPLE_RATE = 16000
 WINDOW = 800  # 50 ms
 STEP = 400
 
-# TODO: these are guesses, until there is a recording of the car
+# A Corolla Hybrid with nothing else to hear in it: 2000 Hz, 0.13 s every 1.13 s, and a level of 0.0013. They start 0.9 s after the door is
+# closed. The first one is followed by a tone of 800 Hz for 0.92 s, with a level of 0.009
+# TODO: most of these are still guesses, until there are more recordings
 MIN_FREQUENCY, MAX_FREQUENCY = 700., 7000.
-MIN_LEVEL = 0.002  # RMS of the tone, 1 is the loudest that the microphone can record
+MIN_LEVEL = 0.0008  # RMS of the tone, 1 is the loudest that the microphone can record
 MIN_TONE_RATIO = 0.5  # how much of the sound in this range is the tone
 MIN_BEEP, MAX_BEEP = 0.05, 0.8  # s
 MIN_PERIOD, MAX_PERIOD = 0.2, 2.  # s, from one beep to the next

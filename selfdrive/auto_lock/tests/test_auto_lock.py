@@ -49,6 +49,13 @@ def test_ignores_other_sounds(beeps):
   assert listen(sound(beeps)) == []
 
 
+def test_hears_the_car():
+  """The levels and times are from a recording of 2026-12-24, with a tone after the first beep"""
+  beeps = sound([(2 + i * 1.13, 0.13, 2000) for i in range(3)], noise=0.0003, level=0.0013 * np.sqrt(2))
+  chime = sound([(2.14, 0.92, 800)], noise=0, level=0.0093 * np.sqrt(2))
+  assert len(listen(beeps + chime)) == 1
+
+
 def test_ignores_loud_noise():
   assert listen(sound([], seconds=30, noise=0.2)) == []
 
@@ -140,3 +147,24 @@ def test_collect(tmp_path):
   assert details["doors"] == [[1, 0], [2, 8], [3, 0]] and details["faces"] == [[3, 0.02, 0]]
   assert details["beeps"] == [{"log_time": 4, "event": "beep test: three beeps"}]
   assert "secret" not in str(items)
+
+
+def test_recorded_audio(tmp_path):
+  def audio(samples):
+    def fill(msg):
+      msg.rawAudioData.data, msg.rawAudioData.sampleRate = samples.tobytes(), SAMPLE_RATE
+    return "rawAudioData", fill
+
+  # the three beeps go on in the next segment
+  samples = sound([(2 + i * 0.5, 0.2, 2730) for i in range(3)])
+  events = [(100 + (i + BLOCK) / SAMPLE_RATE, *audio(samples[i:i + BLOCK])) for i in range(0, len(samples), BLOCK)]
+  for number, part in enumerate((events[:50], events[50:])):
+    write_log(tmp_path / f"a--{number}" / "qlog.zst", [(1, *car_state("park")), (2, *car_state("park", door_open=True))])
+    write_log(tmp_path / f"a--{number}" / "rlog.zst", [(part[0][0], *car_state("park")), *part])
+  beeps = [beep for item in collect(tmp_path) if "details" in item for beep in item["details"].get("recorded_beeps", [])]
+  assert [beep["event"] for beep in beeps] == 3 * ["beep"] + ["three beeps"]
+  assert [beep["start"] for beep in beeps[:3]] == pytest.approx([102, 102.5, 103], abs=0.06)
+
+  write_log(tmp_path / "a--1" / "rlog.zst", [(102.5, *car_state("drive")), *events[50:]])
+  write_log(tmp_path / "a--0" / "rlog.zst", [(100, *car_state("drive")), *events[:50]])
+  assert not any(item.get("details", {}).get("recorded_beeps") for item in collect(tmp_path))

@@ -82,6 +82,7 @@ def test_remote_access_only_runs_while_the_car_is_off(monkeypatch, page, remote_
 
   monkeypatch.setattr(manage_fleetmanager, "Child", FakeChild)
   monkeypatch.setattr(manage_fleetmanager, "get_vehicle_state", lambda params: state)
+  monkeypatch.setattr(manage_fleetmanager, "REMOTE_ACCESS_DELAY", 0.)
   monkeypatch.setattr(manage_fleetmanager, "set_core_affinity", lambda cores: None)
   monkeypatch.setattr(os, "nice", lambda increment: None)
   monkeypatch.setattr(signal, "signal", lambda signalnum, handler: None)
@@ -93,3 +94,14 @@ def test_remote_access_only_runs_while_the_car_is_off(monkeypatch, page, remote_
   with pytest.raises(SystemExit):
     manage_fleetmanager.main()
   assert running == {"fleet_manager": page, "indexer": page, "remote_access": expected}
+
+
+def test_remote_access_waits_until_the_car_is_really_off(monkeypatch):
+  now = 100.
+  monkeypatch.setattr(manage_fleetmanager.time, "monotonic", lambda: now)
+  timer, started = manage_fleetmanager.OffTimer(), []
+  for state, seconds in ((OFF, 20), (DRIVE, 5), (OFF, 31), (PARK, 1), (OFF, 29)):
+    for _ in range(seconds):
+      started.append(timer.update(state))
+      now += 1.
+  assert started == [False] * 55 + [True] + [False] * 30

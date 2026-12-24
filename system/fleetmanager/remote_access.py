@@ -30,7 +30,10 @@ SHA256 = "76acc25127c51ea02241030e996e986144d8b9e1097140bba84bd37853ed0c28"
 NAME = f"tailscale_{VERSION}_arm64"
 URL = f"https://pkgs.tailscale.com/stable/{NAME}.tgz"
 PROGRAMS = ("tailscale", "tailscaled")
-MAX_DOWNLOAD_BYTES = 100_000_000
+MAX_DOWNLOAD_BYTES = 50_000_000
+# The connection is usually the hotspot of a phone. An attempt counts when any of the file arrives, also when the power goes during it
+MAX_DOWNLOADS = 3
+NEEDED_BYTES = 500_000_000
 
 ROOT = Path("/data/tailscale")  # stays when openpilot is updated or changed to another branch
 SOCKET = Path("/tmp/dsf_tailscaled.sock")
@@ -39,14 +42,21 @@ HOSTNAME = "dsf-c3"
 LOGIN_PAGE = "https://login.tailscale.com/"
 
 RETRY_DELAY = 10.
+MAX_RETRY_DELAY = 300.
+LONG_RUN = 300.  # s, a problem after that is a new one
 START_TIMEOUT = 30.
 UP_INTERVAL = 5.
+LOGIN_CHECK_INTERVAL = 30.
 COMMAND_TIMEOUT = 5.
 LOGOUT_TIMEOUT = 15.
 
 
 class RemoteAccessError(Exception):
   """Has a text for the page."""
+
+
+class DownloadStopped(RemoteAccessError):
+  """Trying again would only use up more of the mobile data. The owner can turn it off and on again."""
 
 
 def write_status(step: str, **values: Any) -> None:
@@ -73,12 +83,48 @@ def _sync(path: Path) -> None:
     os.close(fd)
 
 
+def _get_downloads_path() -> Path:
+  return ROOT / "downloads.json"
+
+
+def read_downloads() -> dict[str, Any]:
+  """What was tried for this file, also before a restart. Another version starts from zero."""
+  try:
+    downloads = json.loads(_get_downloads_path().read_text())
+    if downloads["file"] == SHA256:
+      return {"file": SHA256, "count": int(downloads["count"]), "wrong": bool(downloads["wrong"])}
+  except (OSError, ValueError, KeyError, TypeError):
+    pass
+  return {"file": SHA256, "count": 0, "wrong": False}
+
+
+def write_downloads(downloads: dict[str, Any]) -> None:
+  temporary = ROOT / "downloads.tmp"
+  temporary.write_text(json.dumps(downloads))
+  _sync(temporary)
+  temporary.replace(_get_downloads_path())
+  _sync(ROOT)
+
+
+def check_downloads() -> dict[str, Any]:
+  downloads = read_downloads()
+  if downloads["wrong"]:
+    raise DownloadStopped("下載的檔案和官方版本不符，沒有安裝")
+  if downloads["count"] >= MAX_DOWNLOADS:
+    raise DownloadStopped(f"下載中斷了 {MAX_DOWNLOADS} 次，先停止以節省流量")
+  return downloads
+
+
 def download(target: Path, on_progress: Callable[[int], None]) -> None:
+  downloads = check_downloads()
   digest, size, shown = hashlib.sha256(), 0, -1
   with requests.get(URL, stream=True, timeout=20) as response, target.open("wb") as f:
     response.raise_for_status()
     total = int(response.headers.get("Content-Length", 0))
     for chunk in response.iter_content(256 * 1024):
+      if not size:
+        downloads["count"] += 1
+        write_downloads(downloads)
       size += len(chunk)
       if size > MAX_DOWNLOAD_BYTES:
         break
@@ -88,8 +134,11 @@ def download(target: Path, on_progress: Callable[[int], None]) -> None:
       if percent != shown:
         on_progress(percent)
         shown = percent
+  if size < total:
+    raise requests.ConnectionError("the download ended early")
   if digest.hexdigest() != SHA256:
-    raise RemoteAccessError("下載的檔案和官方版本不符，沒有安裝")
+    write_downloads(downloads | {"wrong": True})
+    check_downloads()
 
 
 def install() -> None:
@@ -98,6 +147,9 @@ def install() -> None:
     return
   temporary = ROOT / "download"
   shutil.rmtree(temporary, ignore_errors=True)
+  check_downloads()
+  if shutil.disk_usage(ROOT).free < NEEDED_BYTES:
+    raise RemoteAccessError("C3 的空間不足，沒有下載")
   programs = temporary / VERSION
   programs.mkdir(parents=True)
   archive = temporary / "tailscale.tgz"
@@ -115,6 +167,7 @@ def install() -> None:
   _sync(programs)
   programs.rename(get_programs())
   _sync(ROOT)
+  _get_downloads_path().unlink(missing_ok=True)
 
 
 def clean_up() -> None:
@@ -140,6 +193,15 @@ def _end_with_parent() -> None:
   ctypes.CDLL(None).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
 
 
+def _read_connection() -> dict[str, Any]:
+  try:
+    result = subprocess.run(tailscale("status", "--json"), capture_output=True, timeout=COMMAND_TIMEOUT, check=True)
+    status: dict[str, Any] = json.loads(result.stdout)
+    return status
+  except (OSError, subprocess.SubprocessError, ValueError):
+    return {}
+
+
 def run() -> None:
   """Returns when tailscaled ends, which it shouldn't."""
   SOCKET.unlink(missing_ok=True)
@@ -156,7 +218,12 @@ def run() -> None:
         raise RemoteAccessError("Tailscale 無法啟動")
       time.sleep(0.2)
     write_status("running")
+    checked = time.monotonic()
     while daemon.poll() is None:
+      if up is not None and up.poll() == 0 and time.monotonic() - checked >= LOGIN_CHECK_INTERVAL:
+        checked = time.monotonic()
+        if _read_connection().get("BackendState") == "NeedsLogin":  # it expired, or the device was removed from the account
+          up = None
       if up is None or up.poll():  # not again after it worked
         # waits for the login, and changes nothing when there already is one
         up = subprocess.Popen(tailscale("up", "--reset", f"--hostname={HOSTNAME}", "--accept-dns=false", "--accept-routes=false"),
@@ -173,7 +240,9 @@ def run() -> None:
 def main() -> None:
   os.umask(0o077)  # the login is only for this user
   ROOT.mkdir(parents=True, exist_ok=True)
+  delay = RETRY_DELAY
   while True:
+    started = time.monotonic()
     try:
       # the clock is wrong until there is a connection, and nothing can be verified before that
       if not system_time_valid():
@@ -185,6 +254,11 @@ def main() -> None:
       check_state()
       write_status("start")
       run()
+    except DownloadStopped as error:
+      cloudlog.error(f"remote access: {error}")
+      write_status("stopped", error=str(error))
+      while True:  # until it's turned off
+        time.sleep(60)
     except RemoteAccessError as error:
       cloudlog.error(f"remote access: {error}")
       write_status("error", error=str(error))
@@ -193,23 +267,25 @@ def main() -> None:
       write_status("error", error="下載失敗，請確認 C3 能上網")
     except (OSError, tarfile.TarError, KeyError):
       cloudlog.exception("remote access failed")
-      write_status("error", error="安裝失敗，可能是空間不足")
-    time.sleep(RETRY_DELAY)
+      write_status("error", error="安裝失敗")
+    if time.monotonic() - started >= LONG_RUN:
+      delay = RETRY_DELAY
+    time.sleep(delay)
+    delay = min(delay * 2, MAX_RETRY_DELAY)
 
 
 # ---- for the page ----
 
 def _get_connection() -> dict[str, Any]:
-  try:
-    result = subprocess.run(tailscale("status", "--json"), capture_output=True, timeout=COMMAND_TIMEOUT, check=True)
-    status = json.loads(result.stdout)
-  except (OSError, subprocess.SubprocessError, ValueError):
+  status = _read_connection()
+  if not status:
     return {"step": "start"}
   if status.get("BackendState") == "Running":
     device = status.get("Self") or {}
     addresses = device.get("TailscaleIPs") or []
+    account = (status.get("User") or {}).get(str(device.get("UserID"))) or {}
     return {"step": "connected" if device.get("Online") else "connecting", "address": addresses[0] if addresses else None,
-            "expires": device.get("KeyExpiry")}
+            "expires": device.get("KeyExpiry"), "account": account.get("LoginName")}
   login = status.get("AuthURL") or ""
   if login.startswith(LOGIN_PAGE):
     return {"step": "login", "login": login}
@@ -240,6 +316,7 @@ def get_status(params: Params, is_off: bool) -> dict[str, Any]:
 def set_enabled(params: Params, enabled: bool) -> None:
   if enabled and not params.get_bool("RemoteAccess"):
     STATUS.unlink(missing_ok=True)  # of the last time
+    _get_downloads_path().unlink(missing_ok=True)  # the owner asked for another try
   params.put_bool("RemoteAccess", enabled)
 
 

@@ -7,12 +7,13 @@ const HINTS = {
   paused: () => "已開啟。車子發動時會自動中斷，切到 ACC（未發動）就會恢復。",
   network: () => "等 C3 連上網路。",
   download: ({percent}) => `下載中 ${percent}%`,
-  start: () => "啟動中…",
+  start: () => "啟動中，未發動 30 秒後才會開始…",
   login: () => "請按下面的按鈕，用你的帳號登入。還沒有帳號的話，可以用 Apple 或 Google 帳號直接建立。",
   approval: () => "登入完成，還要在 Tailscale 的管理頁面核准這台裝置。",
   connecting: () => "連線中…",
   connected: () => "已連上 Tailscale。車子發動時會自動中斷。",
-  error: ({error}) => `${error}。10 秒後會自動再試。`,
+  error: ({error}) => `${error}。稍後會自動再試。`,
+  stopped: ({error}) => `${error}。要再試一次，請按「關閉遠端連線」，再重新開啟。`,
 };
 
 function sshText({ssh, keys}) {
@@ -22,7 +23,7 @@ function sshText({ssh, keys}) {
 }
 
 function render(status) {
-  const {state, enabled, step, percent, login, name, address, expires} = status;
+  const {state, enabled, step, percent, login, name, address, expires, account} = status;
   const allowed = state === "off" || state === "park";
   $("hint").textContent = HINTS[step](status);
   $("percent").hidden = step !== "download";
@@ -32,6 +33,7 @@ function render(status) {
   $("on").hidden = enabled;
   $("on").disabled = busy || !allowed;
   $("connect").hidden = step !== "connected";
+  $("account").textContent = account ? `登入的帳號：${account}。如果不是你的帳號，請按「登出 Tailscale」。` : "";
   $("command").textContent = `ssh comma@${name}\n\n找不到 ${name} 時：\nssh comma@${address}`;
   $("expires").textContent = expires ? `這次登入到 ${dayName(Date.parse(expires) / 1000)} 為止，之後要重新登入。在 Tailscale 的管理頁面對這台裝置選「Disable key expiry」，就不會到期。` : "";
   $("ssh").hidden = !enabled;

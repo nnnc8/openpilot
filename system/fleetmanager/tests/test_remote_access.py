@@ -5,6 +5,7 @@ import os
 import subprocess
 import tarfile
 import time
+from collections.abc import Callable
 
 import pytest
 import requests
@@ -83,12 +84,13 @@ def server(monkeypatch):
   return response
 
 
-def run_main(monkeypatch, sleeps: int) -> list[float]:
+def run_main(monkeypatch, sleeps: int, on_sleep: Callable[[int], None] = lambda count: None) -> list[float]:
   """Returns how long it waited after each problem"""
   waits: list[float] = []
 
   def sleep(seconds):
     waits.append(seconds)
+    on_sleep(len(waits))
     if len(waits) >= sleeps:
       raise SystemExit
   monkeypatch.setattr(remote_access.time, "sleep", sleep)
@@ -145,6 +147,19 @@ def test_a_wrong_file_is_only_downloaded_once(root, server, monkeypatch):
   # another version is another file
   monkeypatch.setattr(remote_access, "SHA256", "0" * 64)
   run_main(monkeypatch, 1)
+  assert server.requests == 2
+
+
+def test_turned_off_and_on_again_before_it_ended(root, server, monkeypatch):
+  server.body += b"\0"
+  params = Params()
+  remote_access.set_enabled(params, True)
+
+  def toggle(count):
+    if count == 2:
+      remote_access.set_enabled(params, False)
+      remote_access.set_enabled(params, True)
+  run_main(monkeypatch, 5, toggle)
   assert server.requests == 2
 
 

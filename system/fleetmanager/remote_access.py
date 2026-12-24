@@ -257,8 +257,10 @@ def main() -> None:
     except DownloadStopped as error:
       cloudlog.error(f"remote access: {error}")
       write_status("stopped", error=str(error))
-      while True:  # until it's turned off
-        time.sleep(60)
+      while _get_downloads_path().exists():  # until it's turned off, or on again before this was ended
+        time.sleep(1.)
+      delay = RETRY_DELAY
+      continue
     except RemoteAccessError as error:
       cloudlog.error(f"remote access: {error}")
       write_status("error", error=str(error))

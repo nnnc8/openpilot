@@ -7,6 +7,7 @@ import zstandard as zstd
 import cereal.messaging as messaging
 from openpilot.selfdrive.auto_lock import beepd
 from openpilot.selfdrive.auto_lock.collect import collect
+from openpilot.selfdrive.auto_lock.long_tone import LongTone
 from openpilot.selfdrive.auto_lock.three_beeps import SAMPLE_RATE, ThreeBeeps
 
 RNG = np.random.default_rng(0)
@@ -68,6 +69,39 @@ def test_hears_beeps_in_noise():
   assert len(listen(sound([(2 + i * PERIOD, 0.2, 2000) for i in range(3)], noise=0.03))) == 1
 
 
+def listen_for_long_tone(samples):
+  """Returns when they started"""
+  detector = LongTone()
+  ages = ((i + BLOCK, detector.update(samples[i:i + BLOCK])) for i in range(0, len(samples), BLOCK))
+  return [end / SAMPLE_RATE - age for end, age in ages if age is not None]
+
+
+@pytest.mark.parametrize("noise", [0.0003, 0.01])
+@pytest.mark.parametrize("frequency", [785, 800, 815])
+def test_hears_the_long_tone(frequency, noise):
+  beeps = [(1.85 + i * PERIOD, 0.17, 2000) for i in range(3)]
+  samples = sound([(2, 0.95, frequency)], noise=noise, level=0.0093 * np.sqrt(2)) + sound(beeps, noise=0, level=0.0013 * np.sqrt(2))
+  assert listen_for_long_tone(samples) == pytest.approx([2], abs=0.06)
+
+
+@pytest.mark.parametrize("beeps", [
+  [(2, 0.5, 800)],
+  [(2, 1.3, 800)],
+  [(1, 6, 800)],
+  [(2, 0.95, 720)],
+  [(2, 0.95, 900)],
+  [(2, 0.95, 800), (2, 0.95, 1000)],  # music
+  [(2, 0.4, 800), (2.55, 0.4, 800)],
+])
+def test_ignores_other_tones(beeps):
+  assert listen_for_long_tone(sound(beeps)) == []
+
+
+def test_ignores_quiet_tones_and_noise():
+  assert listen_for_long_tone(sound([(2, 0.95, 800)], level=0.002)) == []
+  assert listen_for_long_tone(sound([], seconds=30, noise=0.2)) == []
+
+
 def test_only_logs_in_park(monkeypatch):
   events = []
   monkeypatch.setattr(beepd.cloudlog, "event", lambda name, **values: events.append((name, values)))
@@ -84,6 +118,15 @@ def test_only_logs_in_park(monkeypatch):
   for i, (_, beep) in enumerate(events[1:4]):
     assert beep["start"] == pytest.approx(102 + i * PERIOD, abs=0.06) and beep["duration"] == pytest.approx(0.2, abs=0.06)
     assert beep["frequency"] == pytest.approx(2000, abs=20) and beep["level"] == pytest.approx(0.05 / np.sqrt(2), rel=0.1)
+
+
+def test_tells_when_the_long_tone_started(monkeypatch):
+  monkeypatch.setattr(beepd.cloudlog, "event", lambda *args, **kwargs: None)
+  samples = sound([(2, 0.95, 800)])
+  for parked, expected in ((False, []), (True, [102])):
+    listener = beepd.BeepListener()
+    started = [listener.update(samples[i:i + BLOCK], parked, 100 + (i + BLOCK) / SAMPLE_RATE) for i in range(0, len(samples), BLOCK)]
+    assert [t for t in started if t is not None] == pytest.approx(expected, abs=0.06)
 
 
 def test_does_not_fill_the_log(monkeypatch):

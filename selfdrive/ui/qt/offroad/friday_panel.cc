@@ -176,7 +176,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     "../assets/icons/friday_quiet.svg", next_start);
 
   FridayToggle *auto_lock = addToggle("AutoLockDoors", tr("Lock the Doors When You Leave"),
-    tr("In park with the car on, locks the doors when you have got out, all doors are closed and the car beeps three times because the key is gone. If it doesn't hear the beeps it won't lock, so check the doors before you leave. It also locks with other people inside. Never leave a child in the car."),
+    tr("In park with the car on, locks the doors when you have got out, all doors are closed and the car sounds its warning because the key is gone. If this device doesn't hear that it won't lock, so check the doors before you leave. It also locks with other people inside. Never leave a child in the car."),
     "../assets/icons/friday_car_select.svg", next_start);
 
   FridayToggle *meter_brightness = addToggle("MeterBrightness", tr("Dim the Screen with the Instrument Cluster"),

@@ -10,7 +10,7 @@ STEP = 400
 
 # A Corolla Hybrid with nothing else to hear in it: 2000 Hz, 0.13 s every 1.13 s, and a level of 0.0013. They start 0.9 s after the door is
 # closed. The first one is followed by a tone of 800 Hz for 0.92 s, with a level of 0.009
-# These are close to that, because a false alarm could lock the key in the car. Without the beeps the doors only stay unlocked
+# With the windows closed they can be too quiet to hear, so only long_tone.py locks the doors
 MIN_FREQUENCY, MAX_FREQUENCY = 1500., 2500.  # everything else is ignored
 BEEP_FREQUENCY = 2000.
 MIN_LEVEL = 0.0008  # RMS of the tone, 1 is the loudest that the microphone can record

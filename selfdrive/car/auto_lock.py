@@ -1,8 +1,8 @@
 """
-Decides whether to lock the doors after beepd heard the three beeps for a missing key, see selfdrive/auto_lock/beepd.py.
+Decides whether to lock the doors after beepd heard the warning for a missing key, see selfdrive/auto_lock/beepd.py.
 
-Only if the beeps came right after the driver's door was opened and closed in park, and all doors are closed. At most once each time
-that door closes, so it doesn't lock again after somebody unlocked the doors. Without the beeps the key can still be in the car.
+Only if the warning started right after the driver's door was opened and closed in park, and all doors are closed. At most once each time
+that door closes, so it doesn't lock again after somebody unlocked the doors. Without the warning the key can still be in the car.
 """
 from cereal import car
 from openpilot.selfdrive.car.door_locks import DoorLocks
@@ -11,10 +11,9 @@ GearShifter = car.CarState.GearShifter
 
 DOORS_ADDR = 0x620
 DRIVER_DOOR_OPEN = 0x20  # front left, in byte 5
-# s from closing the driver's door until beepd is sure that it were three. The car starts 0.9 s after the door, they take 2.4 s, and
-# then it waits 1.8 s for a fourth
-MIN_WAIT, MAX_WAIT = 3., 9.
-MAX_AGE = 2.  # s of the request
+MIN_WAIT, MAX_WAIT = 0.3, 2.5  # s from closing the driver's door to the start of the warning, it was 0.7 to 1 s
+LOCK_DELAY = 3.  # s after the start of the warning, the last of its beeps is 2.3 s after it
+MAX_AGE = 5.  # s after the start of the warning
 
 
 class AutoLock:
@@ -22,7 +21,7 @@ class AutoLock:
     self.door_open: bool | None = None
     self.opened_in_park = False
     self.closed_at: float | None = None
-    self.last_request: float | None = None
+    self.last_warning: float | None = None
 
   def update_can(self, can_list, now: float) -> None:
     for _, frames in can_list:
@@ -38,18 +37,18 @@ class AutoLock:
             self.opened_in_park = False
           self.door_open = door_open
 
-  def update(self, request: float | None, door_locks: DoorLocks, CS, now: float) -> dict | None:
-    """Returns a request for DoorLocks, once"""
+  def update(self, warning: float | None, door_locks: DoorLocks, CS, now: float) -> dict | None:
+    """Takes when the last warning started, and returns a request for DoorLocks, once"""
     if CS.gearShifter != GearShifter.park or not CS.standstill:
       self.opened_in_park = False
       self.closed_at = None
 
-    if request is None or request == self.last_request:
+    if warning is None or warning == self.last_warning or 0 <= now - warning < LOCK_DELAY:
       return None
-    self.last_request = request
-    if not 0 <= now - request <= MAX_AGE or self.closed_at is None or not MIN_WAIT <= request - self.closed_at <= MAX_WAIT:
+    self.last_warning = warning
+    if not 0 <= now - warning <= MAX_AGE or self.closed_at is None or not MIN_WAIT <= warning - self.closed_at <= MAX_WAIT:
       return None
     if CS.doorOpen or door_locks.locked is not False or door_locks.pending is not None:
       return None
     self.closed_at = None
-    return {"id": f"auto {request}", "action": "lock", "time": request}
+    return {"id": f"auto {warning}", "action": "lock", "time": now}

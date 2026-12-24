@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from cereal import car, log
+from openpilot.selfdrive.auto_lock.long_tone import LongTone
 from openpilot.selfdrive.auto_lock.three_beeps import SAMPLE_RATE, ThreeBeeps
 from openpilot.system.fleetmanager.logs import read_events
 from openpilot.system.hardware.hw import Paths
@@ -64,6 +65,7 @@ class Listener:
   """Finds the beeps in the recorded audio, while the car is parked. They can continue in the next segment"""
   def __init__(self) -> None:
     self.beeps: ThreeBeeps | None = None
+    self.long_tone = LongTone()
     self.last_time = 0.
 
   def update(self, samples: np.ndarray, t: float, parked: bool) -> Iterator[dict[str, Any]]:
@@ -74,6 +76,7 @@ class Listener:
       return
     if self.beeps is None:
       self.beeps = ThreeBeeps()
+      self.long_tone = LongTone()
     heard = self.beeps.update(samples)
     heard_until = self.beeps.position / SAMPLE_RATE
     for start, end, frequency, level in self.beeps.finished:
@@ -81,6 +84,8 @@ class Listener:
              "frequency": round(frequency), "level": round(level, 5)}
     if heard:
       yield {"event": "three beeps", "time": round(t, 2)}
+    if (age := self.long_tone.update(samples)) is not None:
+      yield {"event": "long tone", "start": round(t - age, 2)}
 
 
 def get_details(path: Path, listener: Listener) -> dict[str, Any]:

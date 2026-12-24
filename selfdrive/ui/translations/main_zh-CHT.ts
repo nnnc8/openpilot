@@ -1721,8 +1721,8 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>離車自動上鎖</translation>
     </message>
     <message>
-        <source>In park with the car on, locks the doors when you have got out, all doors are closed and the car beeps three times because the key is gone. If it doesn&apos;t hear the beeps it won&apos;t lock, so check the doors before you leave. It also locks with other people inside. Never leave a child in the car.</source>
-        <translation>P 檔、車子發動著時，你下車關好門，車子因為鑰匙不在而響三聲，就會自動上鎖。沒聽到三聲就不會上鎖，離開前請自行確認。車上還有其他人時也會上鎖。請不要把小孩單獨留在車上。</translation>
+        <source>In park with the car on, locks the doors when you have got out, all doors are closed and the car sounds its warning because the key is gone. If this device doesn&apos;t hear that it won&apos;t lock, so check the doors before you leave. It also locks with other people inside. Never leave a child in the car.</source>
+        <translation>P 檔、車子發動著時，你下車關好門，車子因為鑰匙不在而發出提示音，就會自動上鎖。這台裝置沒聽到就不會上鎖，離開前請自行確認。車上還有其他人時也會上鎖。請不要把小孩單獨留在車上。</translation>
     </message>
     <message>
         <source>Dim the Screen with the Instrument Cluster</source>

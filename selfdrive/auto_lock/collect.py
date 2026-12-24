@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Collects what the logs say about getting in and out of a car that is on: the doors, the driver monitoring, the loudness in the car, and
-the beeps that beepd heard. It only reads the logs, and prints one JSON object per line. It can run on the device, before anything is
+the beeps, from beepd or from the recorded audio if that's on. It only reads the logs, and prints one JSON object per line. It can run on the device, before anything is
 copied: nice -n 19 python3 selfdrive/auto_lock/collect.py > parked.jsonl
 
 There is no position, picture, sound or serial number in the output.
@@ -15,7 +15,11 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from cereal import car, log
+from openpilot.selfdrive.auto_lock.long_tone import LongTone
+from openpilot.selfdrive.auto_lock.three_beeps import SAMPLE_RATE, ThreeBeeps
 from openpilot.system.fleetmanager.logs import read_events
 from openpilot.system.hardware.hw import Paths
 
@@ -57,7 +61,34 @@ def summarize(path: Path) -> dict[str, Any]:
   return {"doors": doors, "door_open": bool(door_open), "parked": parked, "gears": sorted(gears), "driving": driving, "no_face": no_face}
 
 
-def get_details(path: Path) -> dict[str, Any]:
+class Listener:
+  """Finds the beeps in the recorded audio, while the car is parked. They can continue in the next segment"""
+  def __init__(self) -> None:
+    self.beeps: ThreeBeeps | None = None
+    self.long_tone = LongTone()
+    self.last_time = 0.
+
+  def update(self, samples: np.ndarray, t: float, parked: bool) -> Iterator[dict[str, Any]]:
+    if not parked or t - self.last_time > 1.:
+      self.beeps = None
+    self.last_time = t
+    if not parked:
+      return
+    if self.beeps is None:
+      self.beeps = ThreeBeeps()
+      self.long_tone = LongTone()
+    heard = self.beeps.update(samples)
+    heard_until = self.beeps.position / SAMPLE_RATE
+    for start, end, frequency, level in self.beeps.finished:
+      yield {"event": "beep", "start": round(t - heard_until + start, 2), "duration": round(end - start, 2),
+             "frequency": round(frequency), "level": round(level, 5)}
+    if heard:
+      yield {"event": "three beeps", "time": round(t, 2)}
+    if (age := self.long_tone.update(samples)) is not None:
+      yield {"event": "long tone", "start": round(t - age, 2)}
+
+
+def get_details(path: Path, listener: Listener) -> dict[str, Any]:
   """From the full log. All times are seconds since the device started, faces are left and right, loudness is in dB"""
   result: dict[str, Any] = defaultdict(list)
   last: dict[str, Any] = {}
@@ -67,7 +98,8 @@ def get_details(path: Path) -> dict[str, Any]:
       last[name] = value
       result[name].append([round(t, 2), value])
 
-  for event in read(path, {"can", "carState", "driverStateV2", "driverMonitoringState", "soundPressure", "logMessage"}):
+  for event in read(path, {"can", "carState", "driverStateV2", "driverMonitoringState", "soundPressure", "logMessage",
+                           "rawAudioData"}):
     which, t = event.which(), event.logMonoTime / 1e9
     result["end"] = round(t, 2)
     if which == "can":
@@ -88,6 +120,9 @@ def get_details(path: Path) -> dict[str, Any]:
       changed("isRHD", event.driverMonitoringState.isRHD, t)
     elif which == "soundPressure":
       result["loudness"].append([round(t, 2), round(event.soundPressure.soundPressureWeightedDb, 1)])
+    elif which == "rawAudioData" and event.rawAudioData.sampleRate == SAMPLE_RATE:
+      samples = np.frombuffer(event.rawAudioData.data, dtype=np.int16)
+      result["recorded_beeps"] += listener.update(samples, t, last.get("gear") == "park")
     elif which == "logMessage" and "beep test: " in event.logMessage:
       message = json.loads(event.logMessage)["msg"]
       result["beeps"].append({"log_time": round(t, 2), **message})
@@ -110,11 +145,12 @@ def collect(root: Path) -> Iterator[dict[str, Any]]:
   # somebody can stay away for some minutes
   wanted = {(route, number + i) for (route, number), summary in summaries.items() if summary["doors"] or (summary["parked"] and summary["door_open"])
             for i in (-1, 0, 1)}
+  listener = Listener()
   for route, number, path in segments:
     if (route, number) not in wanted or not (path / "rlog.zst").is_file() or (path / "rlog.lock").exists():
       continue
     try:
-      yield {"route": route, "segment": number, "details": get_details(path / "rlog.zst")}
+      yield {"route": route, "segment": number, "details": get_details(path / "rlog.zst", listener)}
     except Exception as e:
       print(f"{path.name}: {e}", file=sys.stderr)
 

@@ -45,6 +45,16 @@ def test_sends_once_and_waits_for_the_car(action, locked):
   assert locks.update(request(action), car_state(), 10.4) == []
 
 
+def test_sends_once_with_another_request_in_between():
+  locks = DoorLocks()
+  report(locks, True)
+  for id_, action, locked, now in (("a", "unlock", False, 10.), ("b", "lock", True, 10.5)):
+    assert len(locks.update(request(action, id_), car_state(), now)) == 1
+    report(locks, locked)
+    assert locks.update(request(action, id_), car_state(), now + 0.1) == []
+  assert locks.update(request("unlock", "a"), car_state(), 10.7) == []
+
+
 def test_no_answer_from_the_car():
   locks = DoorLocks()
   assert len(locks.update(request(), car_state(), 10.)) == 1

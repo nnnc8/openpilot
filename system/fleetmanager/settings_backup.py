@@ -36,6 +36,7 @@ TOGGLES = {
   "LeadDepartureAlert": "前車起步提醒",
   "GreenLightAlert": "綠燈提醒",
   "DashChime": "儀表板提示音",
+  "AutoLockDoors": "離車自動上鎖",
   "QuietDrive": "安靜模式",
   "MeterBrightness": "螢幕亮度跟隨儀表板",
   "OnroadScreenOff": "行車時關閉螢幕",

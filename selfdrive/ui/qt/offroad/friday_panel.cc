@@ -175,6 +175,10 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     tr("Short reminders beep from the car instead of this device. Repeating and urgent warnings, and engaging and disengaging, still sound here."),
     "../assets/icons/friday_quiet.svg", next_start);
 
+  FridayToggle *auto_lock = addToggle("AutoLockDoors", tr("Lock the Doors When You Leave"),
+    tr("In park with the car on, locks the doors when you have got out, all doors are closed and the car sounds its warning because the key is gone. If this device doesn't hear that it won't lock, so check the doors before you leave. It also locks with other people inside. Never leave a child in the car."),
+    "../assets/icons/friday_car_select.svg", next_start);
+
   FridayToggle *meter_brightness = addToggle("MeterBrightness", tr("Dim the Screen with the Instrument Cluster"),
     tr("Dims this screen right away when the headlights dim the instrument cluster, following its brightness dial."),
     "../assets/icons/friday_screen.svg", next_start);
@@ -206,7 +210,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
   addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause, early_steer_cut});
   addGroup(tr("Following and braking"), {stock_long, dynamic_follow, high_speed_gap, early_lead_braking, coast_mode, smooth_stops, vision_turns, brake_hold, brake_hold_guarded, brake_hold_on_press, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
-  addGroup(tr("Alerts and other"), {lead_departure, green_light, dash_chime, quiet, meter_brightness, screen_off, car});
+  addGroup(tr("Alerts and other"), {lead_departure, green_light, dash_chime, quiet, meter_brightness, screen_off, auto_lock, car});
   tabs_layout->addStretch(1);
   tabs->button(0)->setChecked(true);
 

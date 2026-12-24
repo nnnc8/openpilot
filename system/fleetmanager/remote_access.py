@@ -1,6 +1,6 @@
 """Lets the owner reach SSH of this device from another network, with Tailscale.
 
-manage_fleetmanager.py only runs this while the car is off and it is turned on in the page. Everything is in ROOT, and nothing of
+manage_fleetmanager.py only runs this while the car is off or in park, and it is turned on in the page. Everything is in ROOT, and nothing of
 the system is changed: Tailscale runs without root, and without a network interface, routes or DNS settings of its own.
 """
 from __future__ import annotations
@@ -296,7 +296,7 @@ def _get_connection() -> dict[str, Any]:
   return {"step": "connecting"}
 
 
-def get_status(params: Params, is_off: bool) -> dict[str, Any]:
+def get_status(params: Params, is_parked: bool) -> dict[str, Any]:
   status: dict[str, Any] = {
     "enabled": params.get_bool("RemoteAccess"),
     "name": HOSTNAME,
@@ -306,7 +306,7 @@ def get_status(params: Params, is_off: bool) -> dict[str, Any]:
   }
   if not status["enabled"]:
     return status | {"step": "off"}
-  if not is_off:
+  if not is_parked:
     return status | {"step": "paused"}
   try:
     progress = json.loads(STATUS.read_text())
@@ -328,7 +328,7 @@ def log_out(params: Params) -> None:
     subprocess.run(tailscale("logout"), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                    timeout=LOGOUT_TIMEOUT, check=True)
   except (OSError, subprocess.SubprocessError):
-    raise RemoteAccessError("沒有登出。C3 要在 ACC 並連上網路") from None
+    raise RemoteAccessError("沒有登出。車子要停在 P 檔或 ACC，C3 也要連上網路") from None
   set_enabled(params, False)
 
 

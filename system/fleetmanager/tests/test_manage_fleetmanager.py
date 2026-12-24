@@ -59,12 +59,13 @@ def test_recordings_are_written_to_the_disk(monkeypatch):
 
 @pytest.mark.parametrize("page, remote_access, state, expected", [
   (True, True, OFF, True),
-  (True, True, PARK, False),
+  (True, True, PARK, True),
   (True, True, DRIVE, False),
   (True, False, OFF, False),
+  (True, False, PARK, False),
   (False, True, OFF, False),  # nobody could turn it off
 ])
-def test_remote_access_only_runs_while_the_car_is_off(monkeypatch, page, remote_access, state, expected):
+def test_remote_access_only_runs_while_the_car_is_parked(monkeypatch, page, remote_access, state, expected):
   running = {}
 
   class FakeChild:
@@ -96,12 +97,12 @@ def test_remote_access_only_runs_while_the_car_is_off(monkeypatch, page, remote_
   assert running == {"fleet_manager": page, "indexer": page, "remote_access": expected}
 
 
-def test_remote_access_waits_until_the_car_is_really_off(monkeypatch):
+def test_remote_access_waits_until_the_car_is_really_parked(monkeypatch):
   now = 100.
   monkeypatch.setattr(manage_fleetmanager.time, "monotonic", lambda: now)
-  timer, started = manage_fleetmanager.OffTimer(), []
-  for state, seconds in ((OFF, 20), (DRIVE, 5), (OFF, 31), (PARK, 1), (OFF, 29)):
+  timer, started = manage_fleetmanager.ParkedTimer(), []
+  for state, seconds in ((OFF, 20), (DRIVE, 5), (PARK, 32), (OFF, 5), (PARK, 5), (DRIVE, 1), (PARK, 30)):
     for _ in range(seconds):
       started.append(timer.update(state))
       now += 1.
-  assert started == [False] * 55 + [True] + [False] * 30
+  assert started == [False] * 55 + [True] * 12 + [False] * 31

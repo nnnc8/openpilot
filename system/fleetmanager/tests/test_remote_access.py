@@ -267,9 +267,10 @@ def test_status(user, vehicle, root):  # noqa: F811
     status = user.get("/api/remote").json
     assert expected.items() <= status.items()
 
-  for state in (PARK, DRIVE):
-    vehicle(state)
-    assert user.get("/api/remote").json["step"] == "paused"
+  vehicle(PARK)
+  assert user.get("/api/remote").json["step"] == "connected"
+  vehicle(DRIVE)
+  assert user.get("/api/remote").json["step"] == "paused"
 
 
 def test_control(user, vehicle, root):  # noqa: F811

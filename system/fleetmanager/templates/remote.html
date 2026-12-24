@@ -1,0 +1,36 @@
+{% extends "layout.html" %}
+
+{% block title %}遠端連線{% endblock %}
+
+{% block main %}
+  <a class="back" href="/settings">← 設定</a>
+  <h1>遠端連線</h1>
+  <p id="hint" role="status">讀取中</p>
+  <progress id="percent" max="100" hidden></progress>
+  <a id="login" class="primary" target="_blank" rel="noreferrer" hidden>登入 Tailscale</a>
+  <button id="on" class="primary" hidden>開啟遠端連線</button>
+
+  <section id="connect" hidden>
+    <h2>在電腦上連線</h2>
+    <p>電腦也要安裝 Tailscale，並登入同一個帳號。然後在終端機輸入：</p>
+    <pre id="command" class="log"></pre>
+    <p id="expires" class="muted"></p>
+  </section>
+
+  <section id="ssh" hidden>
+    <h2>SSH 金鑰</h2>
+    <p id="ssh-text"></p>
+  </section>
+
+  <section id="stop" hidden>
+    <h2>關閉</h2>
+    <p class="muted">關閉後會保留登入，下次開啟就能直接用。登出會一起關閉，並把 C3 從你的 Tailscale 帳號移除。</p>
+    <button id="off" class="outline">關閉遠端連線</button>
+    <button id="logout" class="outline danger">登出 Tailscale</button>
+  </section>
+  <p id="error" role="alert"></p>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='remote.js') }}"></script>
+{% endblock %}

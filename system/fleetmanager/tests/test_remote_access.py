@@ -1,0 +1,203 @@
+import hashlib
+import io
+import json
+import os
+import subprocess
+import tarfile
+import time
+
+import pytest
+import requests
+
+from openpilot.common.params import Params
+from openpilot.system.fleetmanager import remote_access, settings_backup
+from openpilot.system.fleetmanager.tests.test_fleet_manager import client, user, vehicle  # noqa: F401
+from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK
+
+LOGIN = "https://login.tailscale.com/a/0123456789"
+
+# stands in for tailscaled: makes the socket, and waits
+DAEMON = """#!/usr/bin/env python3
+import sys, time
+open(next(a for a in sys.argv if a.startswith("--socket=")).removeprefix("--socket="), "w").close()
+time.sleep(600)
+"""
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+  monkeypatch.setattr(remote_access, "ROOT", tmp_path / "tailscale")
+  monkeypatch.setattr(remote_access, "SOCKET", tmp_path / "socket")
+  monkeypatch.setattr(remote_access, "STATUS", tmp_path / "status.json")
+  remote_access.ROOT.mkdir()
+  return remote_access.ROOT
+
+
+def add_program(name: str, text: str) -> None:
+  remote_access.get_programs().mkdir(exist_ok=True)
+  path = remote_access.get_programs() / name
+  path.write_text(text)
+  path.chmod(0o755)
+
+
+def add_connection(status: dict) -> None:
+  remote_access.write_status("running")
+  add_program("tailscale", f"#!/bin/sh\ncat <<'END'\n{json.dumps(status)}\nEND\n")
+
+
+@pytest.fixture
+def server(monkeypatch):
+  """Answers with an archive like the official one, which can be changed or cut off."""
+  buffer = io.BytesIO()
+  with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+    for name in (*remote_access.PROGRAMS, "systemd/tailscaled.service", "../../outside"):
+      info = tarfile.TarInfo(f"{remote_access.NAME}/{name}")
+      info.size = len(name)
+      tar.addfile(info, io.BytesIO(name.encode()))
+  data = buffer.getvalue()
+  monkeypatch.setattr(remote_access, "SHA256", hashlib.sha256(data).hexdigest())
+
+  class Response:
+    headers = {"Content-Length": str(len(data))}
+    body, error = data, None
+
+    def __enter__(self):
+      return self
+
+    def __exit__(self, *_):
+      pass
+
+    def raise_for_status(self):
+      pass
+
+    def iter_content(self, _):
+      yield self.body
+      if self.error:
+        raise self.error
+
+  response = Response()
+  monkeypatch.setattr(remote_access.requests, "get", lambda url, **_: response)
+  return response
+
+
+def test_install(root, server):
+  (root / "1.0.0").mkdir()
+  (root / "1.0.0" / "tailscaled").touch()
+  (root / "tailscaled.state").write_text("{}")
+  remote_access.install()
+  remote_access.clean_up()
+  assert sorted(path.name for path in root.iterdir()) == [remote_access.VERSION, "tailscaled.state"]
+  assert sorted(path.name for path in remote_access.get_programs().iterdir()) == sorted(remote_access.PROGRAMS)
+  assert all(os.access(remote_access.get_programs() / name, os.X_OK) for name in remote_access.PROGRAMS)
+  assert not (root.parent / "outside").exists()
+
+  server.body = b"not needed anymore"
+  remote_access.install()
+
+
+def test_only_the_official_file_is_installed(root, server):
+  official, server.body = server.body, server.body + b"\0"
+  with pytest.raises(remote_access.RemoteAccessError):
+    remote_access.install()
+  assert not remote_access.get_programs().exists()
+
+  # the connection or the power is lost in the middle
+  server.body, server.error = official[:50], requests.ConnectionError()
+  with pytest.raises(requests.ConnectionError):
+    remote_access.install()
+  assert not remote_access.get_programs().exists()
+
+  server.body, server.error = official, None
+  remote_access.install()
+  assert remote_access.get_programs().exists()
+
+
+def test_damaged_login_is_removed(root):
+  state = root / "tailscaled.state"
+  remote_access.check_state()
+  state.write_text('{"a": "b"}')
+  remote_access.check_state()
+  assert state.exists()
+  for damaged in (b"", b'{"a": ', b"\0" * 20):
+    state.write_bytes(damaged)
+    remote_access.check_state()
+    assert not state.exists()
+
+
+def test_run_ends_everything(root):
+  add_program("tailscaled", DAEMON.replace("600", "0.5"))
+  add_program("tailscale", "#!/bin/sh\nsleep 600\n")
+  with pytest.raises(remote_access.RemoteAccessError):
+    remote_access.run()
+  time.sleep(0.1)
+  assert subprocess.run(["pgrep", "-f", str(root)]).returncode == 1
+
+
+def test_run_without_a_working_program(root):
+  add_program("tailscaled", "#!/bin/sh\nexit 1\n")
+  with pytest.raises(remote_access.RemoteAccessError):
+    remote_access.run()
+
+
+def test_status(user, vehicle, root):  # noqa: F811
+  params = Params()
+  status = user.get("/api/remote").json
+  assert status["step"] == "off" and not status["enabled"] and not status["ssh"] and status["keys"] is None
+
+  params.put_bool("SshEnabled", True)
+  params.put("GithubUsername", "somebody")
+  assert user.get("/api/remote").json["keys"] is None  # without any keys
+  params.put("GithubSshKeys", "ssh-ed25519 SECRET")
+  assert user.post("/api/remote", json={"action": "on"}).status_code == 200
+  response = user.get("/api/remote")
+  assert response.json["step"] == "start" and response.json["ssh"] and response.json["keys"] == "somebody"
+  assert "SECRET" not in response.text
+
+  remote_access.write_status("download", percent=12)
+  assert user.get("/api/remote").json["percent"] == 12
+
+  for connection, expected in (
+    ({"BackendState": "NeedsLogin", "AuthURL": LOGIN}, {"step": "login", "login": LOGIN}),
+    ({"BackendState": "NeedsLogin", "AuthURL": "https://example.test/a/1"}, {"step": "connecting"}),
+    ({"BackendState": "NeedsMachineAuth"}, {"step": "approval"}),
+    ({"BackendState": "Running", "Self": {"Online": False, "TailscaleIPs": None}}, {"step": "connecting"}),
+    ({"BackendState": "Running", "Self": {"Online": True, "TailscaleIPs": ["100.64.0.1", "fd7a::1"]}}, {"step": "connected", "address": "100.64.0.1"}),
+  ):
+    add_connection(connection)
+    status = user.get("/api/remote").json
+    assert expected.items() <= status.items()
+
+  for state in (PARK, DRIVE):
+    vehicle(state)
+    assert user.get("/api/remote").json["step"] == "paused"
+
+
+def test_control(user, vehicle, root):  # noqa: F811
+  params = Params()
+  for body in ({}, {"action": "install"}, {"action": ["on"]}):
+    assert user.post("/api/remote", json=body).status_code == 400
+  assert user.post("/api/remote", data='{"action": "on"}').status_code == 400  # what another website could send
+  vehicle(DRIVE)
+  assert user.post("/api/remote", json={"action": "on"}).status_code == 423
+  assert not params.get_bool("RemoteAccess")
+
+  vehicle(OFF)
+  assert user.post("/api/remote", json={"action": "on"}).status_code == 200
+  assert params.get_bool("RemoteAccess")
+  assert user.post("/api/remote", json={"action": "logout"}).status_code == 409  # nothing is running
+  assert params.get_bool("RemoteAccess")
+  add_program("tailscale", "#!/bin/sh\nexit 0\n")
+  assert user.post("/api/remote", json={"action": "logout"}).status_code == 200
+  assert not params.get_bool("RemoteAccess")
+
+
+def test_needs_the_password(client, root):  # noqa: F811
+  assert client.get("/remote").status_code == 302
+  assert client.get("/api/remote").status_code == 401
+  assert client.post("/api/remote", json={"action": "on"}).status_code == 401
+  assert not Params().get_bool("RemoteAccess")
+
+
+def test_stays_out_of_the_settings_file():
+  assert not Params().get_bool("RemoteAccess")  # the default
+  assert "RemoteAccess" not in settings_backup.TOGGLES

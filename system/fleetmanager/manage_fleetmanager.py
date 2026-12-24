@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keeps the web server and the indexer running."""
+"""Keeps the web server and the indexer running, and the remote access while the car is off."""
 import ctypes
 import importlib.util
 import os
@@ -94,18 +94,22 @@ def main() -> None:
   signal.signal(signal.SIGTERM, lambda *_: exit(0))
   params = Params()
   installed = importlib.util.find_spec("flask") is not None
-  server, indexer, syncer = Child("fleet_manager"), Child("indexer"), Syncer()
+  server, indexer, remote, syncer = Child("fleet_manager"), Child("indexer"), Child("remote_access"), Syncer()
   try:
     while True:
       enabled = installed and params.get_bool("fleetmanager")
       server.update(enabled)
       indexer.update(enabled)
+      state = get_vehicle_state(params)
+      # never while the car is on, so that nobody can change anything during a drive
+      remote.update(params.get_bool("RemoteAccess") and state == OFF)
       if enabled:
-        syncer.update(get_vehicle_state(params))
+        syncer.update(state)
       time.sleep(POLL_INTERVAL)
   finally:
     server.stop()
     indexer.stop()
+    remote.stop()
     params.remove("FleetManagerPid")
 
 

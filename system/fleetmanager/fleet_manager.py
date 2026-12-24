@@ -13,7 +13,7 @@ from werkzeug.serving import make_server
 
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.fleetmanager import auth, doors, library, mdns, media, models, reports, settings_backup, settings_page, signals, storage, updates
+from openpilot.system.fleetmanager import auth, doors, library, mdns, media, models, remote_access, reports, settings_backup, settings_page, signals, storage, updates
 from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.vehicle import DRIVE, OFF, PARK, get_vehicle_state
 
@@ -519,6 +519,33 @@ def api_settings_preview():
 def api_settings_restore():
   require(OFF, PARK)
   return apply_settings(read_backup()[0])
+
+
+@app.route("/remote")
+def remote_page():
+  return render_template("remote.html")
+
+
+@app.route("/api/remote")
+def api_remote():
+  state = vehicle_state()
+  return jsonify({"state": state, **remote_access.get_status(Params(), state == OFF)})
+
+
+@app.route("/api/remote", methods=["POST"])
+def api_control_remote():
+  action = json_body().get("action")
+  if action not in ("on", "off", "logout"):
+    raise ApiError("invalid request", 400)
+  require(OFF, PARK)
+  if action != "logout":
+    remote_access.set_enabled(Params(), action == "on")
+    return jsonify({"ok": True})
+  try:
+    remote_access.log_out(Params())
+  except remote_access.RemoteAccessError as error:
+    raise ApiError(str(error), 409) from None
+  return jsonify({"ok": True})
 
 
 @app.route("/updates")

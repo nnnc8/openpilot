@@ -22,6 +22,8 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 | go back to the built-in driving model, or to one that was installed before | | ✓ |
 | install another driving model, download and install an update, only while the car is off | | ✓ |
 | lock and unlock the doors, only while the car is on, and when it is turned on in the settings | | ✓ |
+| turn the remote access on or off | | ✓ |
+| use the remote access, only while the car is off | | ✓ |
 | delete trips, except for the one that is being recorded | | ✓ |
 
 `vehicle.py` decides this from the params `IsOnroad` and `InPark`. The UI writes `InPark`, because msgq only has room for 15 readers of `carState`. It does that every second, in shared memory. After 5 seconds without it, for example because the UI crashed, the car counts as driving. Everything that is still running gets stopped as soon as it isn't allowed anymore.
@@ -43,6 +45,16 @@ A trip shows the track of the car next to the video. Dragging the point along th
 - Loading the video for every position would be too slow while dragging. `media.py` makes a sheet of small pictures of every segment instead, one picture for every 3 seconds, when the page asks for it.
 - The phone loads the base map from the [National Land Surveying and Mapping Center](https://maps.nlsc.gov.tw/), which sees what area is shown. The track itself is only sent from the device to the phone. Without an internet connection, the track is shown on an empty background.
 - On a phone, one finger on the map scrolls the page, and two fingers move the map.
+
+## Remote access
+
+`remote_access.py` lets the owner reach SSH of the device from another network, with [Tailscale](https://tailscale.com). It's off by default, and turned on at 「設定」 > 「遠端連線」, where the owner also logs in.
+
+- It only runs while the car is off, and is stopped within about a second when the car is turned on. It has the lowest priority, like everything here, and openpilot doesn't wait for it.
+- The programs are downloaded from Tailscale once, about 35 MB, and only used when they have the hash in the source. To update them, change `VERSION` and `SHA256` together.
+- Everything is in `/data/tailscale`, so it stays after an update. The login is in `tailscaled.state` there, which only the user of the device can read. It is never logged, and isn't part of the reports or the settings file.
+- It runs without root and without a network interface of its own, so it can't change the network of the device. Connections from the tailnet arrive at `127.0.0.1`, at every port. That's only for the devices that the owner lets into the tailnet, SSH still asks for a key, and this page for its password.
+- SSH and its keys can only be turned on at the device, so the password of this page isn't enough to get in.
 
 ## Losing power
 

@@ -173,6 +173,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"Offroad_TiciSupport", {CLEAR_ON_MANAGER_START, JSON}},
     {"OnroadScreenOff", {PERSISTENT, BOOL}},
     {"QuietDrive", {PERSISTENT, BOOL}},
+    {"RemoteAccess", {PERSISTENT, BOOL}},
     {"ReverseAccChange", {PERSISTENT, BOOL, "1"}},
     {"road_edge_detection", {PERSISTENT, BOOL, "1"}},
     {"TimSignals", {PERSISTENT, BOOL, "1"}},

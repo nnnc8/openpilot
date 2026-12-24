@@ -1,12 +1,16 @@
 """
 A test that is started by hand: does the car say whether the key is there, when it gets asked?
 
-It only reads. It first asks the smart key ECU and two others for every value in a few ranges, and then keeps asking for the ones
-that exist, while the driver walks away with the key. The answers go to a file.
+It only reads. It keeps asking for a few values while the driver walks away with the key, and the answers go to a file.
+
+The first test in the car read everything from the smart key, body and power source ECUs. Nothing there stays different while the
+key is gone, but every value was only read once in 4 to 8 s. So this one asks for fewer values, more often. It also looks for
+values in the meter, which shows the warning.
 
 This can't run next to openpilot. The panda only lets these questions through before it's told which car this is, so card does
 this before anything else. The car drives like it does without openpilot until then, and card carries on right after it.
 """
+import itertools
 import json
 import time
 from collections.abc import Callable
@@ -21,20 +25,35 @@ from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.system.hardware.hw import Paths
 
-REQUEST_ADDR = 0x750
-ANSWER_ADDR = 0x758
 BUS = 0
+ANSWER_OFFSET = 8
 
-# behind the gateway, the first byte of every message says who it's for
-SMART_KEY = 0xB5
-TARGETS = {SMART_KEY: "smart_key", 0x40: "body", 0xE9: "power_source"}
+# behind the gateway at 0x750, the first byte of every message says who it's for
+Target = tuple[int, int | None]
+SMART_KEY: Target = (0x750, 0xB5)
+BODY: Target = (0x750, 0x40)
+METER: Target = (0x7C0, None)
+TARGETS = {SMART_KEY: "smart_key", BODY: "body", METER: "meter"}
+ANSWER_ADDRS = {address + ANSWER_OFFSET for address, _ in TARGETS}
 
 # the only two services that are used, both of them just read a value
 READ_LOCAL_ID = 0x21  # KWP2000, one byte
 READ_DATA_ID = 0x22  # UDS, two bytes
-READS: dict[int, list[bytes]] = {
-  READ_LOCAL_ID: [bytes([READ_LOCAL_ID, i]) for i in range(0x100)],
-  READ_DATA_ID: [bytes([READ_DATA_ID, high, low]) for high in (0x01, 0x10, 0x20) for low in range(0x100)],
+READS = (READ_LOCAL_ID, READ_DATA_ID)
+
+# this one was on when the driver came back with the key and opened the door
+MAIN_VALUE = (SMART_KEY, b"\x21\xa1")
+# the rest of what the smart key ECU has, without its counters and its list of old events
+SMART_KEY_VALUES = bytes.fromhex("1112131932606465666768a0b1b3b4b5b6b7c0c1c2c3c4c5c6d1d2d3d4d5e0e2")
+BODY_VALUES = bytes.fromhex("a3aa")  # changed together with the door
+
+REQUESTS: dict[Target, dict[int, list[bytes]]] = {
+  SMART_KEY: {READ_LOCAL_ID: [MAIN_VALUE[1], *(bytes([READ_LOCAL_ID, i]) for i in SMART_KEY_VALUES)]},
+  BODY: {READ_LOCAL_ID: [bytes([READ_LOCAL_ID, i]) for i in BODY_VALUES]},
+  METER: {
+    READ_LOCAL_ID: [bytes([READ_LOCAL_ID, i]) for i in range(0x100)],
+    READ_DATA_ID: [bytes([READ_DATA_ID, high, low]) for high in (0x01, 0x10, 0x11, 0x12, 0x16) for low in range(0x100)],
+  },
 }
 FIRST_READS = {READ_LOCAL_ID: b"\x21\x01", READ_DATA_ID: b"\x22\x10\x01"}
 
@@ -113,8 +132,9 @@ class KeyProbe:
     self.answers: list[CanData] = []
     self.last_sent = -1e9
     self.phase = "scan"
-    self.values: dict[tuple[int, bytes], bytes] = {}
-    self.data: dict[str, Any] = {"version": 1, "ecus": {}, "others": [], "first": [], "changes": [], "doors": [], "end": None}
+    self.values: dict[tuple[Target, bytes], bytes] = {}
+    self.asked: dict[tuple[Target, bytes], float] = {}
+    self.data: dict[str, Any] = {"version": 2, "ecus": {}, "first": [], "changes": [], "doors": [], "end": None}
 
   def elapsed(self) -> float:
     return round(self.now() - self.start, 2)
@@ -124,7 +144,7 @@ class KeyProbe:
       for msg in packet:
         if self.car.update(msg):
           self.data["doors"].append([self.elapsed(), dict(self.car.doors)])
-        if msg.src == BUS and msg.address == ANSWER_ADDR:
+        if msg.src == BUS and msg.address in ANSWER_ADDRS:
           self.answers.append(msg)
 
   def check(self) -> None:
@@ -135,7 +155,7 @@ class KeyProbe:
     if not self.can_ask():
       raise Stopped("blocked")
 
-  def ask(self, target: int, request: bytes) -> bytes | int | None:
+  def ask(self, target: Target, request: bytes) -> bytes | int | None:
     """Returns the value, the code of a refusal, or None when nobody answers"""
     if request[0] not in READS:
       raise ValueError("this only reads")
@@ -144,18 +164,20 @@ class KeyProbe:
       if self.now() - self.last_sent >= MIN_INTERVAL:
         break
     self.check()
+    address, sub_address = target
 
     def send(addr: int, dat: bytes, bus: int) -> None:
       self.can_send([CanData(addr, dat, bus)])
 
     def receive() -> list[tuple[int, bytes, int]]:
       # the module that locks the doors uses the same address, and other ECUs do too
-      answers = [(msg.address, msg.dat, msg.src) for msg in self.answers if msg.dat[:1] == bytes([target])]
+      answers = [(msg.address, msg.dat, msg.src) for msg in self.answers
+                 if msg.address == address + ANSWER_OFFSET and (sub_address is None or msg.dat[:1] == bytes([sub_address]))]
       self.answers.clear()
       return answers
 
     self.answers.clear()
-    message = uds.IsoTpMessage(uds.CanClient(send, receive, REQUEST_ADDR, ANSWER_ADDR, BUS, sub_addr=target), timeout=0, separation_time=0.01)
+    message = uds.IsoTpMessage(uds.CanClient(send, receive, address, address + ANSWER_OFFSET, BUS, sub_addr=sub_address), timeout=0, separation_time=0.01)
     message.send(request)
     self.last_sent = self.now()
     deadline = self.last_sent + ANSWER_TIMEOUT
@@ -180,10 +202,10 @@ class KeyProbe:
       message.rx_dat, message.rx_done = b"", False  # not for this question
     return None
 
-  def scan(self, target: int, end: float) -> None:
+  def scan(self, target: Target, end: float) -> None:
     services: dict[str, str] = {}
     self.data["ecus"][TARGETS[target]] = services
-    for service, requests in READS.items():
+    for service, requests in REQUESTS[target].items():
       first = self.ask(target, FIRST_READS[service])
       if first is None:
         first = self.ask(target, FIRST_READS[service])
@@ -206,41 +228,30 @@ class KeyProbe:
       else:
         services[f"{service:02x}"] = f"{found} values"
 
-  def find_others(self, end: float) -> None:
-    """The smart key ECU may have another address in this car. One question each, to know which ones exist"""
-    for target in range(1, 0xFF):
-      if target in TARGETS:
-        continue
-      for request in FIRST_READS.values():
-        if self.now() > end:
-          return
-        if (answer := self.ask(target, request)) is not None:
-          self.data["others"].append([f"{target:02x}", request.hex(), f"refused {answer:02x}" if isinstance(answer, int) else answer.hex()])
-          break
-
   def watch(self) -> None:
     self.phase = "watch"
     self.data["watch_start"] = self.elapsed()
     end = self.now() + WATCH_TIME
     saved = -1e9
-    # the smart key ECU is asked before each of the others, since its answer matters most
-    own = [key for key in self.values if key[0] == SMART_KEY]
-    rest = [key for key in self.values if key[0] != SMART_KEY]
-    order = [key for i, other in enumerate(rest) for key in (*own[i % len(own):][:1], other)] if own else rest
-    order += [key for key in own if key not in order]
-    index = 0
+    # of every five questions, one is for the main value, three for the rest of the smart key ECU, and one for the others
+    main = itertools.cycle([key for key in self.values if key == MAIN_VALUE])
+    own = itertools.cycle([key for key in self.values if key[0] == SMART_KEY and key != MAIN_VALUE])
+    others = itertools.cycle([key for key in self.values if key[0] != SMART_KEY])
+    order = (key for values in itertools.cycle((main, own, own, own, others)) for key in itertools.islice(values, 1))
+    questions = 0
     while self.now() < end:
       if self.now() - saved > SAVE_INTERVAL:
         saved = self.now()
         self.save()
         self.report({"phase": "watch", "left": round(end - self.now())})
-      target, request = order[index % len(order)]
-      index += 1
+      target, request = key = next(order)
+      questions += 1
       value = self.ask(target, request)
+      before, self.asked[key] = self.asked.get(key), self.elapsed()
       if isinstance(value, bytes) and value != self.values[target, request]:
         self.values[target, request] = value
-        self.data["changes"].append([self.elapsed(), TARGETS[target], request.hex(), value.hex()])
-    self.data["rounds"] = round(index / len(order), 1)
+        self.data["changes"].append([self.elapsed(), TARGETS[target], request.hex(), value.hex(), before])  # it changed after before
+    self.data["questions"] = questions
 
   def save(self) -> None:
     self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -257,8 +268,6 @@ class KeyProbe:
       end = self.now() + MAX_SCAN_TIME
       for target in TARGETS:
         self.scan(target, end)
-      if "smart_key" in self.data["ecus"] and set(self.data["ecus"]["smart_key"].values()) == {"silent"}:
-        self.find_others(end)
       if self.values:
         self.watch()
         self.data["end"] = "done"

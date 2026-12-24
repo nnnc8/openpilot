@@ -101,6 +101,25 @@ class TestParams:
     assert q.get("CarParams") is None
     assert q.get("CarParams", True) == b"1"
 
+  def test_put_non_blocking_right_after_another(self):
+    def put(pause: float, *keys: str) -> float:
+      """Returns how long the writes took"""
+      params = Params()
+      start = time.perf_counter()
+      for i, key in enumerate(keys):
+        while time.perf_counter() - start < i * pause:
+          pass
+        params.put_nonblocking(key, b"test")
+      del params  # waits for the thread, and aborts if something isn't written
+      return time.perf_counter() - start
+
+    # the second one comes in when the thread that wrote the first one is about to finish
+    duration = sorted(put(0, "CarParams") for _ in range(101))[50]
+    for i in range(3000):
+      put(duration * (0.5 + i % 100 / 100), "CarParams", "CarParamsCache")
+      assert self.params.get("CarParamsCache") == b"test"
+      self.params.remove("CarParamsCache")
+
   def test_params_all_keys(self):
     keys = Params().all_keys()
 

@@ -23,7 +23,11 @@ class TestDeleter(UploaderTestCase):
     self.f_type = "fcamera.hevc"
     super().setup_method()
     self.fake_stats = Stats(f_bavail=0, f_blocks=10, f_frsize=4096)
-    deleter.os.statvfs = self.fake_statvfs
+
+  @pytest.fixture(autouse=True)
+  def use_fake_statvfs(self, monkeypatch):
+    # has to be restored, other tests in the same process need the free space
+    monkeypatch.setattr(deleter.os, "statvfs", self.fake_statvfs)
 
   def start_thread(self):
     self.end_event = threading.Event()

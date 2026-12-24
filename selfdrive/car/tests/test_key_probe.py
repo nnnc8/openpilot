@@ -11,7 +11,7 @@ from opendbc.safety.tests.libsafety import libsafety_py
 from openpilot.common.params import Params
 from openpilot.selfdrive.car import key_probe
 from openpilot.selfdrive.car.card import can_comm_callbacks
-from openpilot.selfdrive.car.key_probe import READS, SMART_KEY, KeyProbe
+from openpilot.selfdrive.car.key_probe import BODY, METER, REQUESTS, SMART_KEY, KeyProbe
 from openpilot.selfdrive.pandad import can_list_to_can_capnp
 
 PARKED = bytes(8)
@@ -40,32 +40,42 @@ class FakeCar:
     self.queue = []
     return [messages]
 
-  def answer(self, dat):
-    self.queue.append(CanData(0x758, dat.ljust(8, b"\x00"), 0))
+  def answer(self, dat, address=0x758):
+    self.queue.append(CanData(address, dat.ljust(8, b"\x00"), 0))
 
   def send(self, messages):
     self.sent += messages
     for address, dat, bus in messages:
-      assert (address, bus, len(dat)) == (0x750, 0, 8)
-      target = dat[:1]
-      if dat[1] == 0x30:
+      assert (bus, len(dat)) == (0, 8)
+      # the meter has an address of its own, without the byte in front
+      target = (address, dat[0]) if address == 0x750 else (address, None)
+      assert target in key_probe.TARGETS
+      prefix = dat[:1] if address == 0x750 else b""
+      dat = dat[len(prefix):]
+      size = 7 - len(prefix)  # of the data in a frame
+
+      def answer(frame, prefix=prefix, address=address):
+        self.answer(prefix + frame, address + 8)
+
+      if dat[0] == 0x30:
         for frame in self.rest:
-          self.answer(frame)
+          answer(frame)
         continue
-      request = dat[2:2 + dat[1]]
-      if target[0] in self.silent:
+      request = dat[1:1 + dat[0]]
+      if target in self.silent:
         continue
-      value = self.values.get((target[0], request))
+      value = self.values.get((target, request))
       if value is None:
         # KWP only, like the body ECU of the car
-        self.answer(target + bytes([3, 0x7F, request[0], 0x12 if request[0] == 0x21 else 0x11]))
+        answer(bytes([3, 0x7F, request[0], 0x12 if request[0] == 0x21 else 0x11]))
         continue
       full = bytes([request[0] + 0x40]) + request[1:] + value
-      if len(full) <= 6:
-        self.answer(target + bytes([len(full)]) + full)
+      if len(full) <= size:
+        answer(bytes([len(full)]) + full)
       else:
-        self.answer(target + bytes([0x10, len(full)]) + full[:5])
-        self.rest = [target + bytes([0x20 | i + 1]) + full[5 + 6 * i:11 + 6 * i] for i in range((len(full)) // 6)]
+        answer(bytes([0x10, len(full)]) + full[:size - 1])
+        rest = full[size - 1:]
+        self.rest = [bytes([0x20 | n + 1]) + rest[k:k + size] for n, k in enumerate(range(0, len(rest), size))]
 
 
 @pytest.fixture
@@ -79,42 +89,56 @@ def probe(tmp_path):
 
 
 def test_finds_the_value_that_changes(probe):
-  fake = FakeCar({(SMART_KEY, b"\x21\x05"): b"\x01", (0x40, b"\x21\x10"): b"0123456789"})
+  fake = FakeCar({(SMART_KEY, b"\x21\xa1"): b"\x01", (BODY, b"\x21\xa3"): b"0123456789",
+                  (SMART_KEY, b"\x21\xb4"): b"\x00", (METER, b"\x21\x10"): b"0123456789"})
 
   def leave(t):
     if t > 200:
-      fake.values[SMART_KEY, b"\x21\x05"] = b"\x00"
+      fake.values[SMART_KEY, b"\x21\xa1"] = b"\x00"
       fake.queue += [CanData(0x620, b"\x00\x00\x00\x00\x00\x20\x00\x00", 0), CanData(0x758, b"\x40\x02\x70\x11\x00\x00\x00\x00", 0)]
   fake.on_step = leave
   end, data, states = probe(fake)
   assert end == "done"
-  assert data["ecus"] == {name: {"21": f"{n} values", "22": "not_supported"} for name, n in (("smart_key", 1), ("body", 1), ("power_source", 0))}
-  assert [entry[1:] for entry in data["first"]] == [["smart_key", "2105", "01"], ["body", "2110", b"0123456789".hex()]]
-  assert [entry[1:] for entry in data["changes"]] == [["smart_key", "2105", "00"]]
-  assert 200 < data["changes"][0][0] < 202
+  assert data["ecus"] == {"smart_key": {"21": "2 values"}, "body": {"21": "1 values"}, "meter": {"21": "1 values", "22": "not_supported"}}
+  assert [entry[1:] for entry in data["first"]] == [["smart_key", "21a1", "01"], ["smart_key", "21b4", "00"],
+                                                    ["body", "21a3", b"0123456789".hex()], ["meter", "2110", b"0123456789".hex()]]
+  assert [entry[1:4] for entry in data["changes"]] == [["smart_key", "21a1", "00"]]
+  changed, before = data["changes"][0][0], data["changes"][0][4]
+  assert before <= 200 < changed < before + 0.5
   assert [entry[1] for entry in data["doors"]] == [{"open": 8}]
   assert [s["phase"] for s in states[:2]] == ["scan", "watch"] and states[-1] == {"phase": "done", "during": "watch"}
 
 
 def test_only_reads(probe):
-  fake = FakeCar({(SMART_KEY, b"\x21\x05"): b"0123456789"})
+  fake = FakeCar({(SMART_KEY, b"\x21\xa1"): b"0123456789"})
   probe(fake)
   safety = libsafety_py.libsafety
   safety.set_safety_hooks(CarParams.SafetyModel.elm327, 1)
   safety.init_tests()
   for address, dat, bus in fake.sent:
-    assert dat[1] == 0x30 or (dat[1], dat[2]) in ((2, 0x21), (3, 0x22))
+    frame = dat if address == 0x7C0 else dat[1:]
+    assert frame[0] == 0x30 or (frame[0], frame[1]) in ((2, 0x21), (3, 0x22))
     assert safety.safety_tx_hook(libsafety_py.make_CANPacket(address, bus, dat))
-  assert all(request[0] in (0x21, 0x22) for requests in READS.values() for request in requests)
+  assert all(request[0] in (0x21, 0x22) for services in REQUESTS.values() for requests in services.values() for request in requests)
   with pytest.raises(ValueError):
-    KeyProbe(fake.recv, fake.send, lambda: True, lambda s: None, None, fake.now).ask(0x40, b"\x30\x11\x00\x80")
+    KeyProbe(fake.recv, fake.send, lambda: True, lambda s: None, None, fake.now).ask(BODY, b"\x30\x11\x00\x80")
 
 
-def test_no_smart_key_ecu(probe):
-  fake = FakeCar({(0x77, b"\x21\x01"): b"\x05"}, silent=set(range(0x100)) - {0x77})
+def test_short_change_is_seen(probe):
+  """Every value that the car has, and the main one is only different for a quarter of a second"""
+  fake = FakeCar({(target, request): b"\x01" for target, services in REQUESTS.items() for request in services.get(0x21, [])[:40]})
+
+  def blink(t):
+    fake.values[SMART_KEY, b"\x21\xa1"] = b"\x81" if 100 < t < 100.25 else b"\x01"
+  fake.on_step = blink
+  _, data, _ = probe(fake)
+  assert [entry[1:4] for entry in data["changes"]] == [["smart_key", "21a1", "81"], ["smart_key", "21a1", "01"]]
+
+
+def test_no_answer(probe):
+  fake = FakeCar({}, silent=set(key_probe.TARGETS))
   end, data, _ = probe(fake)
-  assert end == "no_answer" and data["others"] == [["77", "2101", "05"]]
-  assert fake.time - 100 < key_probe.MAX_SCAN_TIME + 5
+  assert end == "no_answer" and data["ecus"]["smart_key"] == {"21": "silent"}
 
 
 @pytest.mark.parametrize("change, result", [
@@ -125,7 +149,7 @@ def test_no_smart_key_ecu(probe):
 ])
 @pytest.mark.parametrize("when", [0, 5, 100])
 def test_stops(probe, change, result, when):
-  fake = FakeCar({(SMART_KEY, b"\x21\x05"): b"\x01"})
+  fake = FakeCar({(SMART_KEY, b"\x21\xa1"): b"\x01"})
   sent = []
 
   def step(t):
@@ -202,7 +226,7 @@ def test_stops_during_an_answer(probe, long_answer, change, when):
 
 def test_time_limit(probe, monkeypatch):
   monkeypatch.setattr(key_probe, "MAX_TIME", 20.)
-  fake = FakeCar({(SMART_KEY, b"\x21\x05"): b"\x01"})
+  fake = FakeCar({(SMART_KEY, b"\x21\xa1"): b"\x01"})
   end, _, _ = probe(fake)
   assert end == "timeout" and fake.time - 100 < 20.1
 
@@ -232,10 +256,10 @@ def test_never_keeps_openpilot_from_starting(monkeypatch):
 
 def test_with_real_messages(monkeypatch, tmp_path):
   """The way card starts it, with the messages of pandad"""
-  monkeypatch.setattr(key_probe, "READS", {0x21: [b"\x21\x05"], 0x22: []})
+  monkeypatch.setattr(key_probe, "REQUESTS", {target: {0x21: [b"\x21\xa1"]} for target in key_probe.TARGETS})
   monkeypatch.setattr(key_probe, "WATCH_TIME", 1.)
   monkeypatch.setattr(key_probe, "result_path", lambda: tmp_path / "result.json")
-  fake = FakeCar({(SMART_KEY, b"\x21\x05"): b"\x01"})
+  fake = FakeCar({(SMART_KEY, b"\x21\xa1"): b"\x01"})
   pm = messaging.PubMaster(["can", "pandaStates", "sendcan"])
   sendcan = messaging.sub_sock("sendcan", timeout=0)
   can_recv, can_send = can_comm_callbacks(messaging.sub_sock("can", timeout=20), pm.sock["sendcan"])
@@ -259,4 +283,4 @@ def test_with_real_messages(monkeypatch, tmp_path):
     done.set()
     thread.join()
   assert Params().get("KeyProbeState") == {"phase": "done", "during": "watch"}
-  assert json.loads((tmp_path / "result.json").read_text())["first"][0][1:] == ["smart_key", "2105", "01"]
+  assert json.loads((tmp_path / "result.json").read_text())["first"][0][1:] == ["smart_key", "21a1", "01"]

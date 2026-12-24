@@ -12,7 +12,7 @@
       <li>完成後點網址列旁的下載圖示，再點檔名打開。</li>
       <li>按分享，就能傳到 LINE、儲存影片或存到「檔案」。</li>
     </ol>
-    <a id="file" class="primary" download>重新下載</a>
+    <a id="file" class="primary">重新下載</a>
     <p id="stuck" class="muted" hidden>這支手機會直接在 App 裡打開檔案，看完要從螢幕下方往上滑，關掉 DSF 再打開。</p>
     <p class="muted">檔案開始下載後，按左上角或右上角的完成，就會回到 DSF。</p>
   </div>
@@ -21,9 +21,8 @@
 {% block scripts %}
   <script>
     // only files of this device
-    const path = location.hash.slice(1);
-    if (path.startsWith("/api/")) {
-      const {ticket} = document.body.dataset;
+    const [, ticket, path] = location.hash.match(/^#([0-9a-f]{32})(\/api\/.+)$/) || [];
+    if (path) {
       $("file").href = `${path}${path.includes("?") ? "&" : "?"}ticket=${ticket}`;
       $("stuck").hidden = !standalone;
       if (!standalone) location.href = $("file").href;

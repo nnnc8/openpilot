@@ -7,12 +7,12 @@
   <meta name="apple-mobile-web-app-title" content="DSF">
   <link href="{{ url_for('static', filename='icon.png') }}" rel="apple-touch-icon">
   <link href="{{ url_for('static', filename='favicon.ico') }}" rel="icon">
-  {% if ticket %}<link href="{{ url_for('manifest', key=ticket) }}" rel="manifest">{% endif %}
+  {% if login_key %}<link href="{{ url_for('manifest', key=login_key) }}" rel="manifest">{% endif %}
   {% block styles %}{% endblock %}
   <link href="{{ url_for('static', filename='app.css') }}" rel="stylesheet">
   <title>{% block title %}行車紀錄{% endblock %}</title>
 </head>
-<body data-files="{{ files_url }}" data-ticket="{{ ticket }}">
+<body data-files="{{ files_url }}">
   {% block nav %}
   {% if pages %}
   <nav class="site-nav" aria-label="頁面">

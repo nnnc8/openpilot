@@ -20,12 +20,19 @@ async function api(path, body) {
 const errorText = (error) => error instanceof TypeError ? "連不上裝置，請確認手機和裝置在同一個網路。" : error.message;
 
 // Opened with the icon on the home screen. iOS shows a downloaded file on top of everything then, without a way back. A page from
-// another address opens in a small browser instead, that can be closed. It doesn't share the login, so it gets a ticket.
+// another address opens in a small browser instead, that can be closed. It doesn't share the login, so it gets a ticket for this file.
 const standalone = navigator.standalone === true;
 
+// iOS may block a page that doesn't open right after the tap. That's why this can't wait for an answer, and makes the ticket itself.
+function makeTicket(path) {
+  const ticket = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  api("/api/tickets", {ticket, path}).catch(() => {});  // the small browser shows that it doesn't work
+  return ticket;
+}
+
 function startDownload(path) {
-  const {files, ticket} = document.body.dataset;
-  const link = element("a", standalone ? {href: `${files}/download?ticket=${ticket}#${path}`, target: "_blank"} : {href: path, download: ""});
+  const link = element("a", standalone ? {href: `${document.body.dataset.files}/download#${makeTicket(path)}${path}`, target: "_blank"}
+    : {href: path, download: ""});
   document.body.append(link);
   link.click();
   link.remove();

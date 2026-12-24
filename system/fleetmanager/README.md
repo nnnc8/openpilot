@@ -31,7 +31,7 @@ The network can be Wi-Fi, a mobile hotspot, or tethering on the comma device.
 - An app on the home screen doesn't share the login of Safari, so the address of the icon has a key. It stops working when the password changes.
 - A hotspot can give the device another address every time. `mdns.py` answers for `dsf.local`, so that the icon can use a name instead. `/app` tests whether the phone finds that name, and otherwise the icon remembers the current address.
 - The phone keeps a copy of `/app`, and shows it with some hints when it can't reach the device. It also looks for the device at the other addresses that the hotspot of an iPhone can give out.
-- iOS shows a downloaded file on top of the whole app, without a way back. That's why the app opens downloads from port 8083. It's the same website, but another address opens in a small browser that can be closed. The link has a ticket instead of the login, which is only good for reading.
+- iOS shows a downloaded file on top of the whole app, without a way back. That's why the app opens downloads from port 8083. It's the same website, but another address opens in a small browser that can be closed. The link has a ticket instead of the login, which only opens that one file, for 15 minutes.
 
 ## The map
 

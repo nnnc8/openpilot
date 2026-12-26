@@ -76,7 +76,6 @@ _services: dict[str, tuple] = {
   "soundPressure": (True, 10., 10),
   "rawAudioData": (False, 20.),
   "bookmarkButton": (True, 0., 1),
-  "audioFeedback": (True, 0., 1),
 
   # debug
   "uiDebug": (True, 0., 1),
@@ -100,10 +99,7 @@ _services: dict[str, tuple] = {
   "topControlsState": (True, 100., 10),
   "modelExt": (True, 20.),
   "liveMapDataTOP": (True, 1., 1),
-  "liveLocationKalman": (True, 20.),
   "carStateTOP": (True, 100., 10),
-  "fridayTrafficIntent": (True, 20., 10),
-  "fridayIntersectionDistance": (True, 1., 1),
 }
 SERVICE_LIST = {name: Service(*vals) for
                 idx, (name, vals) in enumerate(_services.items())}

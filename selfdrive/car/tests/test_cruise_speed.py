@@ -101,6 +101,12 @@ class TestVCruiseHelper:
         self.v_cruise_helper.update_v_cruise(car.CarState(cruiseState={"available": True}), enabled=True, is_metric=True, reverse_acc=True)
       assert self.v_cruise_helper.v_cruise_kph == V_CRUISE_INITIAL + sign * 5
 
+      # releasing after a long press doesn't change the speed again, and ends the press before the next button
+      CS = car.CarState(cruiseState={"available": True})
+      CS.buttonEvents = [ButtonEvent(type=btn, pressed=False)]
+      self.v_cruise_helper.update_v_cruise(CS, enabled=True, is_metric=True, reverse_acc=True)
+      assert self.v_cruise_helper.v_cruise_kph == V_CRUISE_INITIAL + sign * 5
+
   def test_rising_edge_enable(self):
     """
     Some car interfaces may enable on rising edge of a button,

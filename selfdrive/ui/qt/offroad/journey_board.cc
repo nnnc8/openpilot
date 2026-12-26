@@ -1,281 +1,500 @@
 #include "selfdrive/ui/qt/offroad/journey_board.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
-#include <QGridLayout>
+#include <QDateTime>
 #include <QHBoxLayout>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
-#include <QPixmap>
-#include <QShowEvent>
-#include <QSizePolicy>
 #include <QVBoxLayout>
 
-#include "selfdrive/ui/qt/util.h"
+#include "common/timing.h"
+#include "selfdrive/ui/qt/journey_recorder.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
+#include "selfdrive/ui/qt/widgets/input.h"
 
 namespace {
 
-QLabel *makeLabel(const QString &text, int font_size, int weight, const QString &color, QWidget *parent = nullptr) {
-  QLabel *label = new QLabel(text, parent);
-  label->setWordWrap(true);
-  label->setStyleSheet(QString("font-size: %1px; font-weight: %2; color: %3; background-color: transparent;")
-                           .arg(font_size)
-                           .arg(weight)
-                           .arg(color));
+const int RECENT_TRIPS = 8;
+const int UTC_OFFSET = 8 * 3600;  // the device's own clock setting is UTC
+
+// blue is the system assisting, white is the driver
+const QColor FULL_COLOR = tesla_theme::blue();
+const QColor STEER_COLOR = tesla_theme::blue_dark();
+const QColor MANUAL_COLOR = tesla_theme::text();
+
+const QString PRIMARY = tesla_theme::text().name();
+const QString SECONDARY = tesla_theme::text_muted().name();
+
+const int SMALL = 36, MEDIUM = 48, LARGE = 108;
+
+QDateTime local_time(double t) {
+  return QDateTime::fromSecsSinceEpoch(t, Qt::OffsetFromUTC, UTC_OFFSET);
+}
+
+QString weekday(const QDate &date) {
+  return QString("一二三四五六日").mid(date.dayOfWeek() - 1, 1);
+}
+
+QString format_day(const QDate &date) {
+  const QDate today = local_time(seconds_since_epoch()).date();
+  if (date == today) return "今天";
+  if (date == today.addDays(-1)) return "昨天";
+  return QString("%1/%2 週%3").arg(date.month()).arg(date.day()).arg(weekday(date));
+}
+
+QString format_distance(double meters) {
+  const double km = meters / 1000.;
+  return km < 99.95 ? QString::number(km, 'f', 1) : QLocale(QLocale::English).toString(qlonglong(std::lround(km)));
+}
+
+QString format_duration(double seconds) {
+  const int minutes = std::lround(seconds / 60.);
+  if (minutes < 60) return QString("%1 分").arg(minutes);
+  return QString("%1 小時 %2 分").arg(minutes / 60).arg(minutes % 60);
+}
+
+QString format_share(double part, double whole) {
+  return QString("%1%").arg(whole > 0. ? std::lround(100. * part / whole) : 0);
+}
+
+// percentages that add up to 100, by rounding up the ones that lose the most from rounding down
+std::array<int, 3> split_shares(const JourneyTrip &trip) {
+  const double total = trip.distance();
+  if (total <= 0. || !std::isfinite(total)) return {};
+
+  const std::array<double, 3> exact = {100. * (trip.full_distance / total), 100. * (trip.steer_distance / total), 100. * (trip.manual_distance / total)};
+  std::array<int, 3> shares = {(int)exact[0], (int)exact[1], (int)exact[2]};
+  std::array<size_t, 3> order = {0, 1, 2};
+  std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return exact[a] - shares[a] > exact[b] - shares[b]; });
+  const int missing = 100 - shares[0] - shares[1] - shares[2];
+  for (int i = 0; i < std::min(missing, 3); ++i) shares[order[i]]++;
+  return shares;
+}
+
+QString format_events(const JourneyTrip &trip) {
+  QStringList events;
+  if (trip.takeovers > 0) events << QString("接管 %1").arg(trip.takeovers);
+  if (trip.hard_brakes > 0) events << QString("重煞車 %1").arg(trip.hard_brakes);
+  return events.join("  ");
+}
+
+// a large number with a small unit
+QString with_unit(const QString &number, const QString &unit, int unit_size = MEDIUM) {
+  return QString("%1<span style='font-size: %2px; color: %3;'> %4</span>").arg(number).arg(unit_size).arg(SECONDARY, unit);
+}
+
+void add_distance(JourneyTrip &sum, const JourneyTrip &trip) {
+  sum.full_distance += trip.full_distance;
+  sum.steer_distance += trip.steer_distance;
+  sum.manual_distance += trip.manual_distance;
+}
+
+QLabel *make_label(int size, const QString &color, const QString &text = "") {
+  QLabel *label = new QLabel(text);
+  label->setStyleSheet(QString("font-size: %1px; color: %2;").arg(size).arg(color));
   return label;
 }
 
-QFrame *makeCard(const QString &object_name, QWidget *parent = nullptr) {
-  QFrame *card = new QFrame(parent);
-  card->setObjectName(object_name);
-  card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-  return card;
+QFrame *make_line() {
+  QFrame *line = new QFrame();
+  line->setFixedHeight(1);
+  line->setStyleSheet("background-color: rgba(255, 255, 255, 28);");
+  return line;
 }
 
-QFrame *makeSectionCard(const QString &title, QWidget *parent = nullptr) {
-  QFrame *card = makeCard("sectionCard", parent);
-  QVBoxLayout *layout = new QVBoxLayout(card);
-  layout->setContentsMargins(36, 28, 36, 28);
-  layout->setSpacing(24);
-
-  QLabel *lbl_title = makeLabel(title, 44, 700, "#F4F6FA", card);
-  layout->addWidget(lbl_title);
-  return card;
+QHBoxLayout *make_header(QLabel *title, QLabel *detail) {
+  QHBoxLayout *header = new QHBoxLayout();
+  header->addWidget(title, 0, Qt::AlignBaseline);
+  header->addStretch(1);
+  header->addWidget(detail, 0, Qt::AlignBaseline);
+  return header;
 }
 
-void makeMetricBlock(const QString &name, QLabel **val_lbl, QGridLayout *grid, int row, int col, QWidget *parent = nullptr) {
-  QVBoxLayout *layout = new QVBoxLayout();
-  layout->setSpacing(6);
-  layout->setContentsMargins(0, 0, 0, 0);
+// name and share of one part of the bar
+QLabel *add_legend(QHBoxLayout *layout, const QColor &color, const QString &name) {
+  QLabel *swatch = new QLabel();
+  swatch->setFixedSize(22, 22);
+  swatch->setStyleSheet(QString("background-color: %1; border-radius: 4px;").arg(color.name()));
+  QLabel *share = make_label(SMALL, PRIMARY);
+  layout->addWidget(swatch);
+  layout->addSpacing(14);
+  layout->addWidget(make_label(SMALL, SECONDARY, name));
+  layout->addSpacing(12);
+  layout->addWidget(share);
+  layout->addSpacing(56);
+  return share;
+}
 
-  QLabel *lbl_name = makeLabel(name, 32, 600, "#8A95A5", parent);
-  *val_lbl = makeLabel("-", 44, 700, "#FFFFFF", parent);
-
-  layout->addWidget(lbl_name);
-  layout->addWidget(*val_lbl);
-  grid->addLayout(layout, row, col);
+std::vector<std::pair<double, QColor>> split(const JourneyTrip &trip) {
+  return {{trip.full_distance, FULL_COLOR}, {trip.steer_distance, STEER_COLOR}, {trip.manual_distance, MANUAL_COLOR}};
 }
 
 }  // namespace
 
+// JourneySplitBar
+
+JourneySplitBar::JourneySplitBar(int height, QWidget *parent) : QWidget(parent) {
+  setFixedHeight(height);
+}
+
+void JourneySplitBar::setTrip(const JourneyTrip &t) {
+  trip = t;
+  update();
+}
+
+void JourneySplitBar::paintEvent(QPaintEvent *event) {
+  const double total = trip.distance();
+  if (total <= 0.) return;
+
+  QPainter p(this);
+  p.setRenderHint(QPainter::Antialiasing);
+  QPainterPath shape;
+  shape.addRoundedRect(rect(), height() / 2., height() / 2.);
+  p.setClipPath(shape);
+
+  const int gap = 3;
+  double x = 0.;
+  for (const auto &[distance, color] : split(trip)) {
+    const double w = width() * distance / total;
+    if (w >= 1.) p.fillRect(QRectF(x, 0, x + w < width() - 1 ? std::max(1., w - gap) : w, height()), color);
+    x += w;
+  }
+}
+
+// JourneyTripView
+
+JourneyTripView::JourneyTripView(int figure_size, QWidget *parent) : QWidget(parent), unit_size(figure_size > LARGE ? 72 : MEDIUM) {
+  QVBoxLayout *layout = new QVBoxLayout(this);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(0);
+
+  title = make_label(MEDIUM, PRIMARY);
+  time = make_label(SMALL, SECONDARY);
+  layout->addLayout(make_header(title, time));
+  layout->addSpacing(28);
+
+  QHBoxLayout *figures = new QHBoxLayout();
+  figures->setSpacing(90);
+  distance = make_label(figure_size, PRIMARY);
+  duration = make_label(figure_size, PRIMARY);
+  figures->addWidget(distance);
+  figures->addWidget(duration);
+  figures->addStretch(1);
+  layout->addLayout(figures);
+  layout->addSpacing(32);
+
+  bar = new JourneySplitBar(28);
+  layout->addWidget(bar);
+  layout->addSpacing(26);
+
+  QHBoxLayout *legend = new QHBoxLayout();
+  legend->setSpacing(0);
+  full_share = add_legend(legend, FULL_COLOR, "全輔助");
+  steer_share = add_legend(legend, STEER_COLOR, "只輔助轉向");
+  manual_share = add_legend(legend, MANUAL_COLOR, "自己開");
+  legend->addStretch(1);
+  layout->addLayout(legend);
+}
+
+void JourneyTripView::setTrip(const JourneyTrip &trip, bool in_progress) {
+  title->setText(in_progress ? "這一趟" : "上一趟");
+  if (trip.start_time > 0.) {
+    const QDateTime start = local_time(trip.start_time);
+    time->setText(QString("%1  %2 – %3").arg(format_day(start.date()), start.toString("HH:mm"),
+                                             in_progress ? "現在" : local_time(trip.end_time()).toString("HH:mm")));
+  } else {
+    time->setText("時間不明");
+  }
+
+  distance->setText(with_unit(format_distance(trip.distance()), "公里", unit_size));
+  const int minutes = std::lround(trip.duration / 60.);
+  duration->setText((minutes >= 60 ? with_unit(QString::number(minutes / 60), "小時 ", unit_size) : "") +
+                    with_unit(QString::number(minutes % 60), "分", unit_size));
+
+  bar->setTrip(trip);
+  const auto shares = split_shares(trip);
+  full_share->setText(QString("%1%").arg(shares[0]));
+  steer_share->setText(QString("%1%").arg(shares[1]));
+  manual_share->setText(QString("%1%").arg(shares[2]));
+}
+
+// JourneyWeekChart
+
+JourneyWeekChart::JourneyWeekChart(QWidget *parent) : QWidget(parent) {
+  setFixedHeight(330);
+}
+
+void JourneyWeekChart::setDays(const std::vector<Day> &d) {
+  days = d;
+  update();
+}
+
+void JourneyWeekChart::paintEvent(QPaintEvent *event) {
+  if (days.empty()) return;
+
+  QPainter p(this);
+  p.setRenderHint(QPainter::Antialiasing);
+  QFont f = font();
+  f.setPixelSize(SMALL);
+  p.setFont(f);
+
+  double longest = 0.;
+  for (const auto &day : days) longest = std::max(longest, day.sum.distance());
+
+  const int text_height = 52, bar_width = 48, gap = 3;
+  const int baseline = height() - text_height;
+  const int max_height = baseline - text_height;
+  const double slot = width() / (double)days.size();
+
+  p.fillRect(0, baseline, width(), 1, QColor(255, 255, 255, 28));
+
+  for (size_t i = 0; i < days.size(); ++i) {
+    const JourneyTrip &sum = days[i].sum;
+    const bool is_today = i == days.size() - 1;
+    const double center = slot * (i + 0.5);
+
+    p.setPen(is_today ? QColor(PRIMARY) : QColor(SECONDARY));
+    p.drawText(QRectF(slot * i, baseline, slot, text_height), Qt::AlignHCenter | Qt::AlignBottom, days[i].label);
+    if (sum.distance() <= 0.) continue;
+
+    const double bar_height = std::max(4., max_height * sum.distance() / longest);
+    const QRectF bar(center - bar_width / 2., baseline - bar_height, bar_width, bar_height);
+    p.drawText(QRectF(slot * i, bar.top() - text_height, slot, text_height - 8), Qt::AlignHCenter | Qt::AlignBottom,
+               format_distance(sum.distance()));
+
+    // round at the top, square at the baseline
+    p.save();
+    QPainterPath shape;
+    shape.addRoundedRect(bar.adjusted(0, 0, 0, 8), 6, 6);
+    p.setClipPath(shape);
+    p.setClipRect(bar, Qt::IntersectClip);
+    double bottom = baseline;
+    for (const auto &[distance, color] : split(sum)) {
+      const double h = bar_height * distance / sum.distance();
+      const bool top = bottom - h <= bar.top() + 1;
+      if (h >= 1.) p.fillRect(QRectF(bar.left(), top ? bottom - h : bottom - h + gap, bar_width, top ? h : std::max(1., h - gap)), color);
+      bottom -= h;
+    }
+    p.restore();
+  }
+}
+
+// JourneyBoardPanel
+
 JourneyBoardPanel::JourneyBoardPanel(QWidget *parent) : QWidget(parent) {
-  setObjectName("JourneyBoardPanel");
   QVBoxLayout *main_layout = new QVBoxLayout(this);
-  main_layout->setContentsMargins(0, 0, 0, 0);
-  main_layout->setSpacing(28);
+  main_layout->setSpacing(0);
 
-  // Hero Card
-  QFrame *hero = makeCard("heroCard", this);
-  QVBoxLayout *hero_layout = new QVBoxLayout(hero);
-  hero_layout->setContentsMargins(42, 38, 42, 38);
-  hero_layout->setSpacing(12);
+  empty = make_label(MEDIUM, SECONDARY, "還沒有旅程\n\n開車超過 100 公尺，就會自動記錄。");
+  empty->setAlignment(Qt::AlignCenter);
+  main_layout->addWidget(empty, 1);
 
-  QLabel *kicker = makeLabel(tr("FRIDAY 旅程資料"), 34, 700, "#A6B0BE", hero);
-  QLabel *title = makeLabel(tr("旅程看板"), 60, 750, "#F4F6FA", hero);
-  QLabel *desc = makeLabel(tr("純旅程遙測與輔助品質追蹤系統"), 34, 500, "#8A95A5", hero);
+  content = new QWidget();
+  main_layout->addWidget(content);
+  QVBoxLayout *layout = new QVBoxLayout(content);
+  layout->setContentsMargins(20, 20, 20, 0);
+  layout->setSpacing(0);
 
-  hero_layout->addWidget(kicker);
-  hero_layout->addWidget(title);
-  hero_layout->addWidget(desc);
-  main_layout->addWidget(hero);
+  const int section_spacing = 48;
+  auto add_section = [=]() {
+    layout->addSpacing(section_spacing);
+    layout->addWidget(make_line());
+    layout->addSpacing(section_spacing);
+  };
 
-  // Zone 1: Totals
-  QFrame *totals_card = makeSectionCard(tr("總累積數據"), this);
-  QGridLayout *totals_grid = new QGridLayout();
-  totals_grid->setHorizontalSpacing(40);
-  totals_grid->setVerticalSpacing(30);
+  last_trip = new JourneyTripView(LARGE);
+  layout->addWidget(last_trip);
+  layout->addSpacing(26);
 
-  makeMetricBlock(tr("路線數快照"), &total_routes_val, totals_grid, 0, 0, totals_card);
-  makeMetricBlock(tr("總旅程數"), &total_trips_val, totals_grid, 0, 1, totals_card);
-  makeMetricBlock(tr("總行駛時間"), &total_drive_time_val, totals_grid, 0, 2, totals_card);
+  trip_details = make_label(SMALL, SECONDARY);
+  layout->addWidget(trip_details);
+  add_section();
 
-  makeMetricBlock(tr("總移動時間"), &total_moving_time_val, totals_grid, 1, 0, totals_card);
-  makeMetricBlock(tr("總移動里程"), &total_moving_dist_val, totals_grid, 1, 1, totals_card);
-  makeMetricBlock(tr("總輔助時間"), &total_assist_time_val, totals_grid, 1, 2, totals_card);
+  // last 7 days
+  week_summary = make_label(SMALL, SECONDARY);
+  layout->addLayout(make_header(make_label(MEDIUM, PRIMARY, "近 7 天"), week_summary));
+  layout->addSpacing(20);
+  week_chart = new JourneyWeekChart();
+  layout->addWidget(week_chart);
 
-  makeMetricBlock(tr("總輔助里程"), &total_assist_dist_val, totals_grid, 2, 0, totals_card);
-  makeMetricBlock(tr("總輔助占比"), &total_assist_ratio_val, totals_grid, 2, 1, totals_card);
-  makeMetricBlock(tr("總介入次數"), &total_interv_val, totals_grid, 2, 2, totals_card);
+  // the trips before the last one
+  recent = new QWidget();
+  QVBoxLayout *recent_layout = new QVBoxLayout(recent);
+  recent_layout->setContentsMargins(0, section_spacing, 0, 0);
+  recent_layout->setSpacing(0);
+  recent_layout->addWidget(make_line());
+  recent_layout->addSpacing(section_spacing);
+  recent_layout->addWidget(make_label(MEDIUM, PRIMARY, "更早的旅程"));
+  recent_layout->addSpacing(16);
+  for (int i = 0; i < RECENT_TRIPS; ++i) {
+    Row row;
+    row.widget = new QWidget();
+    row.widget->setFixedHeight(88);
+    QHBoxLayout *row_layout = new QHBoxLayout(row.widget);
+    row_layout->setContentsMargins(0, 0, 0, 0);
+    row_layout->setSpacing(24);
+    row.time = make_label(SMALL, SECONDARY);
+    row.time->setFixedWidth(360);
+    row.distance = make_label(SMALL, PRIMARY);
+    row.distance->setFixedWidth(180);
+    row.duration = make_label(SMALL, SECONDARY);
+    row.duration->setFixedWidth(260);
+    row.bar = new JourneySplitBar(12);
+    row.events = make_label(SMALL, SECONDARY);
+    row.events->setFixedWidth(290);
+    row.events->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    row_layout->addWidget(row.time);
+    row_layout->addWidget(row.distance);
+    row_layout->addWidget(row.duration);
+    row_layout->addWidget(row.bar, 1);
+    row_layout->addWidget(row.events);
+    recent_layout->addWidget(row.widget);
+    rows.push_back(row);
+  }
+  layout->addWidget(recent);
+  add_section();
 
-  makeMetricBlock(tr("總警告次數"), &total_alerts_val, totals_grid, 3, 0, totals_card);
-  makeMetricBlock(tr("最高速度"), &total_top_speed_val, totals_grid, 3, 1, totals_card);
-  makeMetricBlock(tr("輔助極速"), &total_assist_top_speed_val, totals_grid, 3, 2, totals_card);
+  // totals
+  totals_section = new QWidget();
+  main_layout->addWidget(totals_section);
+  layout = new QVBoxLayout(totals_section);
+  layout->setContentsMargins(20, 0, 20, 20);
+  layout->setSpacing(0);
+  total_note = make_label(SMALL, SECONDARY, "含改版前的累計");
+  layout->addLayout(make_header(make_label(MEDIUM, PRIMARY, "累計"), total_note));
+  layout->addSpacing(24);
+  QGridLayout *totals = new QGridLayout();
+  totals->setVerticalSpacing(10);
+  auto add_total = [=](const QString &name) {
+    const int column = totals->columnCount();
+    QLabel *value = make_label(72, PRIMARY);
+    totals->addWidget(make_label(SMALL, SECONDARY, name), 0, column);
+    totals->addWidget(value, 1, column);
+    totals->setColumnStretch(column, 1);
+    return value;
+  };
+  total_distance = add_total("里程");
+  total_time = add_total("行進時間");
+  total_full = add_total("全輔助里程");
+  layout->addLayout(totals);
+  layout->addSpacing(section_spacing);
 
-  totals_card->layout()->addItem(totals_grid);
-  main_layout->addWidget(totals_card);
+  QPushButton *reset_btn = new QPushButton("清除旅程資料");
+  reset_btn->setStyleSheet(QString(R"(
+    QPushButton { font-size: %1px; color: %2; padding: 24px 40px; border: none; border-radius: 16px; background-color: %3; }
+    QPushButton:pressed { background-color: %4; }
+  )").arg(SMALL).arg(PRIMARY, tesla_theme::panel_hover().name(), tesla_theme::panel_pressed().name()));
+  QObject::connect(reset_btn, &QPushButton::clicked, this, &JourneyBoardPanel::reset);
+  layout->addWidget(reset_btn, 0, Qt::AlignLeft);
+  main_layout->addStretch(0);
 
-  // Zone 2: Last Trip
-  QFrame *last_card = makeSectionCard(tr("上一趟旅程"), this);
-  QGridLayout *last_grid = new QGridLayout();
-  last_grid->setHorizontalSpacing(40);
-  last_grid->setVerticalSpacing(30);
+  timer = new QTimer(this);
+  timer->setInterval(5000);
+  QObject::connect(timer, &QTimer::timeout, this, &JourneyBoardPanel::refresh);
 
-  makeMetricBlock(tr("行駛時間"), &last_drive_time_val, last_grid, 0, 0, last_card);
-  makeMetricBlock(tr("移動時間"), &last_moving_time_val, last_grid, 0, 1, last_card);
-  makeMetricBlock(tr("移動里程"), &last_moving_dist_val, last_grid, 0, 2, last_card);
-
-  makeMetricBlock(tr("輔助時間"), &last_assist_time_val, last_grid, 1, 0, last_card);
-  makeMetricBlock(tr("輔助里程"), &last_assist_dist_val, last_grid, 1, 1, last_card);
-  makeMetricBlock(tr("輔助占比"), &last_assist_ratio_val, last_grid, 1, 2, last_card);
-
-  makeMetricBlock(tr("介入次數"), &last_interv_val, last_grid, 2, 0, last_card);
-  makeMetricBlock(tr("警告次數"), &last_alerts_val, last_grid, 2, 1, last_card);
-  makeMetricBlock(tr("最高速度"), &last_top_speed_val, last_grid, 2, 2, last_card);
-
-  last_card->layout()->addItem(last_grid);
-  main_layout->addWidget(last_card);
-
-  // Zone 3: Last 7 Days
-  QFrame *trend_card = makeSectionCard(tr("近七天趨勢"), this);
-  QGridLayout *trend_grid = new QGridLayout();
-  trend_grid->setHorizontalSpacing(40);
-  trend_grid->setVerticalSpacing(30);
-
-  makeMetricBlock(tr("總旅程數"), &trend_trips_val, trend_grid, 0, 0, trend_card);
-  makeMetricBlock(tr("累積移動里程"), &trend_dist_val, trend_grid, 0, 1, trend_card);
-  makeMetricBlock(tr("累積輔助時間"), &trend_assist_time_val, trend_grid, 0, 2, trend_card);
-
-  makeMetricBlock(tr("累積輔助里程"), &trend_assist_dist_val, trend_grid, 1, 0, trend_card);
-  makeMetricBlock(tr("輔助占比"), &trend_assist_ratio_val, trend_grid, 1, 1, trend_card);
-  makeMetricBlock(tr("平均每趟介入"), &trend_avg_interv_val, trend_grid, 1, 2, trend_card);
-  makeMetricBlock(tr("平均每趟警告"), &trend_avg_alerts_val, trend_grid, 1, 3, trend_card);
-
-  trend_card->layout()->addItem(trend_grid);
-  main_layout->addWidget(trend_card);
-
-  // Controls Zone
-  QFrame *controls = makeCard("controlsCard", this);
-  QVBoxLayout *controls_layout = new QVBoxLayout(controls);
-  controls_layout->setContentsMargins(34, 18, 34, 18);
-  controls_layout->setSpacing(10);
-
-  ButtonControl *reset_btn = new ButtonControl(tr("重置旅程看板"), tr("重置"),
-                                               tr("清除所有旅程遙測與輔助累積資料，並重新建立目前路線數快照。"),
-                                               "../assets/icons/friday_reset.svg", controls);
-  QObject::connect(reset_btn, &ButtonControl::clicked, [this]() { resetJourneyBoard(); });
-  controls_layout->addWidget(reset_btn);
-  main_layout->addWidget(controls);
-  main_layout->addStretch(1);
-
-  setStyleSheet(R"(
-    QWidget#JourneyBoardPanel {
-      background-color: transparent;
-    }
-    QFrame#heroCard {
-      background-color: #15171C;
-      border: 1px solid rgba(255, 255, 255, 52);
-      border-radius: 12px;
-    }
-    QFrame#sectionCard, QFrame#controlsCard {
-      background-color: #15171C;
-      border: 1px solid rgba(255, 255, 255, 42);
-      border-radius: 12px;
-    }
-  )");
-
-  refresh();
+  journeyRecorder();  // start recording
 }
 
 void JourneyBoardPanel::showEvent(QShowEvent *event) {
-  QWidget::showEvent(event);
   refresh();
+  timer->start();
 }
 
-QString JourneyBoardPanel::formatTime(double seconds) const {
-  const int total_minutes = static_cast<int>(std::floor(std::max(0.0, seconds) / 60.0));
-  const int hours = total_minutes / 60;
-  const int minutes = total_minutes % 60;
-  if (hours > 0) {
-    return tr("%1 h %2 min").arg(hours).arg(minutes);
-  }
-  return tr("%1 min").arg(minutes);
-}
-
-QString JourneyBoardPanel::formatDistance(double meters) const {
-  return tr("%1 km").arg(QString::number(std::max(0.0, meters) / 1000.0, 'f', 1));
-}
-
-QString JourneyBoardPanel::formatSpeed(double speed_mps) const {
-  return tr("%1 km/h").arg(QString::number(std::max(0.0, speed_mps) * 3.6, 'f', 0));
-}
-
-QString JourneyBoardPanel::formatRatio(double ratio) const {
-  return tr("%1%").arg(static_cast<int>(std::round(std::clamp(ratio, 0.0, 1.0) * 100.0)));
+void JourneyBoardPanel::hideEvent(QHideEvent *event) {
+  timer->stop();
 }
 
 void JourneyBoardPanel::refresh() {
-  FridayJourneyBoardState state = load_journey_board(params);
+  std::vector<JourneyTrip> trips = journeyRecorder()->trips();
+  const auto current = journeyRecorder()->currentTrip();
+  if (current) trips.push_back(*current);
 
-  // Totals
-  total_routes_val->setText(QString::number(state.totals.route_count_snapshot));
-  total_trips_val->setText(QString::number(state.totals.trip_count));
-  total_drive_time_val->setText(formatTime(state.totals.drive_time_s));
-  total_moving_time_val->setText(formatTime(state.totals.moving_time_s));
-  total_moving_dist_val->setText(formatDistance(state.totals.moving_distance_m));
-  total_assist_time_val->setText(formatTime(state.totals.assisted_time_s));
-  total_assist_dist_val->setText(formatDistance(state.totals.assisted_distance_m));
-  total_assist_ratio_val->setText(formatRatio(get_assist_ratio(state.totals.assisted_moving_time_s, state.totals.moving_time_s)));
-  total_interv_val->setText(QString::number(state.totals.intervention_count));
-  total_alerts_val->setText(QString::number(state.totals.alert_count));
-  total_top_speed_val->setText(formatSpeed(state.totals.top_speed_mps));
-  total_assist_top_speed_val->setText(formatSpeed(state.totals.assisted_top_speed_mps));
+  const bool has_totals = refreshTotals(trips);
+  totals_section->setVisible(has_totals);
+  empty->setVisible(trips.empty());
+  content->setVisible(!trips.empty());
+  if (trips.empty()) return;
 
-  // Last Trip
-  last_drive_time_val->setText(formatTime(state.last_trip.drive_time_s));
-  last_moving_time_val->setText(formatTime(state.last_trip.moving_time_s));
-  last_moving_dist_val->setText(formatDistance(state.last_trip.moving_distance_m));
-  last_assist_time_val->setText(formatTime(state.last_trip.assisted_time_s));
-  last_assist_dist_val->setText(formatDistance(state.last_trip.assisted_distance_m));
-  last_assist_ratio_val->setText(formatRatio(get_assist_ratio(state.last_trip.assisted_moving_time_s, state.last_trip.moving_time_s)));
-  last_interv_val->setText(QString::number(state.last_trip.intervention_count));
-  last_alerts_val->setText(QString::number(state.last_trip.alert_count));
-  last_top_speed_val->setText(formatSpeed(state.last_trip.top_speed_mps));
-
-  // Trend (Last 7 Days)
-  int total_trips_7d = 0;
-  double total_dist_7d = 0.0;
-  double total_assist_time_7d = 0.0;
-  double total_assist_dist_7d = 0.0;
-  double total_moving_time_7d = 0.0;
-  double total_assisted_moving_time_7d = 0.0;
-  int total_alerts_7d = 0;
-  int total_interventions_7d = 0;
-
-  for (const auto &b : state.daily_buckets) {
-    total_trips_7d += b.trip_count;
-    total_dist_7d += b.moving_distance_m;
-    total_assist_time_7d += b.assisted_time_s;
-    total_assist_dist_7d += b.assisted_distance_m;
-    total_moving_time_7d += b.moving_time_s;
-    total_assisted_moving_time_7d += b.assisted_moving_time_s;
-    total_alerts_7d += b.alert_count;
-    total_interventions_7d += b.intervention_count;
-  }
-
-  double assist_ratio_7d = get_assist_ratio(total_assisted_moving_time_7d, total_moving_time_7d);
-
-  double avg_interventions_7d = 0.0;
-  double avg_alerts_7d = 0.0;
-  if (total_trips_7d > 0) {
-    avg_interventions_7d = static_cast<double>(total_interventions_7d) / total_trips_7d;
-    avg_alerts_7d = static_cast<double>(total_alerts_7d) / total_trips_7d;
-  }
-
-  trend_trips_val->setText(QString::number(total_trips_7d));
-  trend_dist_val->setText(formatDistance(total_dist_7d));
-  trend_assist_time_val->setText(formatTime(total_assist_time_7d));
-  trend_assist_dist_val->setText(formatDistance(total_assist_dist_7d));
-  trend_assist_ratio_val->setText(formatRatio(assist_ratio_7d));
-  trend_avg_interv_val->setText(QString::number(avg_interventions_7d, 'f', 1));
-  trend_avg_alerts_val->setText(QString::number(avg_alerts_7d, 'f', 1));
+  last_trip->setTrip(trips.back(), current.has_value());
+  refreshDetails(trips.back());
+  refreshWeek(trips);
+  refreshRecent(trips);
 }
 
-void JourneyBoardPanel::resetJourneyBoard() {
-  if (!ConfirmationDialog::confirm(tr("確定要重置旅程看板遙測數據？"), tr("重置"), this)) {
-    return;
+void JourneyBoardPanel::refreshDetails(const JourneyTrip &trip) {
+  QStringList details;
+  details << QString("平均時速 %1 公里").arg(trip.duration > 0. ? std::lround(3.6 * trip.distance() / trip.duration) : 0);
+  details << QString("停等 %1").arg(format_duration(std::max(0., trip.duration - trip.moving_time)));
+  details << QString("接管 %1 次").arg(trip.takeovers);
+  details << QString("重煞車 %1 次").arg(trip.hard_brakes);
+  trip_details->setText(details.join("　·　"));
+}
+
+void JourneyBoardPanel::refreshWeek(const std::vector<JourneyTrip> &trips) {
+  // the clock can be behind after a restart without network
+  const QDate today = local_time(std::max(seconds_since_epoch(), trips.back().end_time())).date();
+
+  std::vector<JourneyWeekChart::Day> days;
+  for (int i = 6; i >= 0; --i) {
+    days.push_back({i == 0 ? "今天" : "週" + weekday(today.addDays(-i)), {}});
   }
 
-  FridayJourneyBoardState state = reset_friday_journey_board(params.getInt("RouteCount"));
-  params.put("FridayJourneyBoard", serialize_friday_journey_board(state));
-  refresh();
+  int count = 0;
+  JourneyTrip sum;
+  for (const auto &trip : trips) {
+    if (trip.start_time <= 0.) continue;
+    const int days_ago = local_time(trip.start_time).date().daysTo(today);
+    if (days_ago < 0 || days_ago > 6) continue;
+    add_distance(days[6 - days_ago].sum, trip);
+    add_distance(sum, trip);
+    count++;
+  }
+
+  week_summary->setText(count == 0 ? "沒有旅程" : QString("%1 趟　·　%2 公里　·　全輔助 %3")
+                        .arg(count).arg(format_distance(sum.distance()), format_share(sum.full_distance, sum.distance())));
+  week_chart->setDays(days);
+}
+
+void JourneyBoardPanel::refreshRecent(const std::vector<JourneyTrip> &trips) {
+  recent->setVisible(trips.size() > 1);
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const Row &row = rows[i];
+    row.widget->setVisible(i + 1 < trips.size());
+    if (i + 1 >= trips.size()) continue;
+
+    const JourneyTrip &trip = trips[trips.size() - 2 - i];
+    const QDateTime start = local_time(trip.start_time);
+    row.time->setText(trip.start_time > 0. ? format_day(start.date()) + start.toString("  HH:mm") : "時間不明");
+    row.distance->setText(format_distance(trip.distance()) + " 公里");
+    row.duration->setText(format_duration(trip.duration));
+    row.bar->setTrip(trip);
+    row.events->setText(format_events(trip));
+  }
+}
+
+bool JourneyBoardPanel::refreshTotals(const std::vector<JourneyTrip> &trips) {
+  // read every time instead of imported once, as the older version keeps counting when it's installed again
+  JourneySummary total = parse_old_journey_totals(params.get("FridayJourneyBoard"));
+  total_note->setVisible(total.distance > 0.);
+  for (const auto &trip : trips) {
+    total.distance += trip.distance();
+    total.moving_time += trip.moving_time;
+    total.full_distance += trip.full_distance;
+  }
+  total_distance->setText(with_unit(format_distance(total.distance), "公里"));
+  total_time->setText(with_unit(format_distance(total.moving_time / 3.6), "小時"));
+  total_full->setText(with_unit(format_distance(total.full_distance), QString("公里（%1）").arg(format_share(total.full_distance, total.distance))));
+  return total.distance > 0.;
+}
+
+void JourneyBoardPanel::reset() {
+  if (ConfirmationDialog::confirm("要清除所有旅程和累計嗎？清除後無法復原。", "清除", this)) {
+    params.remove("FridayJourneyBoard");
+    journeyRecorder()->clear();
+    refresh();
+  }
 }

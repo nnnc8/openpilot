@@ -38,12 +38,14 @@ def migrate_all(lr: LogIterable, manager_states: bool = False, panda_states: boo
     migrate_carOutput,
     migrate_controlsState,
     migrate_carState,
+    migrate_livePose,
     migrate_liveTracks,
     migrate_driverAssistance,
     migrate_drivingModelData,
     migrate_onroadEvents,
     migrate_driverMonitoringState,
     migrate_longitudinalPlan,
+    migrate_longitudinalPlanTOP,
   ]
   if manager_states:
     migrations.append(migrate_managerState)
@@ -126,6 +128,16 @@ def migrate_driverAssistance(msgs):
   return [], add_ops, []
 
 
+# selfdrived can't be engaged without it, and the logs from openpilot don't have it
+@migration(inputs=["longitudinalPlan"], product="longitudinalPlanTOP")
+def migrate_longitudinalPlanTOP(msgs):
+  add_ops = []
+  for _, msg in msgs:
+    new_msg = messaging.new_message('longitudinalPlanTOP', valid=True, logMonoTime=msg.logMonoTime)
+    add_ops.append(new_msg.as_reader())
+  return [], add_ops, []
+
+
 @migration(inputs=["modelV2"], product="drivingModelData")
 def migrate_drivingModelData(msgs):
   add_ops = []
@@ -176,6 +188,7 @@ def migrate_liveLocationKalman(msgs):
     m = messaging.new_message('livePose')
     m.valid = msg.valid
     m.logMonoTime = msg.logMonoTime
+    m.livePose.timestamp = msg.logMonoTime
     for field in ["orientationNED", "velocityDevice", "accelerationDevice", "angularVelocityDevice"]:
       lp_field, llk_field = getattr(m.livePose, field), getattr(msg.liveLocationKalmanDEPRECATED, field)
       lp_field.x, lp_field.y, lp_field.z = llk_field.value or nans
@@ -184,6 +197,21 @@ def migrate_liveLocationKalman(msgs):
     for flag in ["inputsOK", "posenetOK", "sensorsOK"]:
       setattr(m.livePose, flag, getattr(msg.liveLocationKalmanDEPRECATED, flag))
     ops.append((index, m.as_reader()))
+  return ops, [], []
+
+
+@migration(inputs=["livePose"])
+def migrate_livePose(msgs):
+  ops = []
+  needs_migration = all(msg.livePose.timestamp == 0 for _, msg in msgs if msg.which() == 'livePose')
+  if not needs_migration:
+    return [], [], []
+
+  for index, msg in msgs:
+    if msg.which() == "livePose":
+      new_msg = msg.as_builder()
+      new_msg.livePose.timestamp = msg.logMonoTime
+      ops.append((index, new_msg.as_reader()))
   return ops, [], []
 
 

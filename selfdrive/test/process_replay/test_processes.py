@@ -71,7 +71,11 @@ EXCLUDED_PROCS = {"modeld", "dmonitoringmodeld"}
 def run_test_process(data):
   segment, cfg, args, cur_log_fn, ref_log_path, lr_dat = data
   res = None
-  if not args.upload_only:
+  if args.generate_refs:
+    log_msgs = replay_process(cfg, LogReader.from_bytes(lr_dat), disable_progress=True)
+    assert check_most_messages_valid(log_msgs), f"Route did not have enough valid messages: {segment} {cfg.proc_name}"
+    save_log(cur_log_fn, log_msgs)
+  elif not args.upload_only:
     lr = LogReader.from_bytes(lr_dat)
     res, log_msgs = test_process(cfg, lr, segment, ref_log_path, cur_log_fn, args.ignore_fields, args.ignore_msgs)
     # save logs so we can upload when updating refs
@@ -143,6 +147,8 @@ if __name__ == "__main__":
                       help="Updates reference logs using current commit")
   parser.add_argument("--upload-only", action="store_true",
                       help="Skips testing processes and uploads logs from previous test run")
+  parser.add_argument("--generate-refs", action="store_true",
+                      help="Saves the logs of the current commit locally as reference logs, without testing them")
   parser.add_argument("-j", "--jobs", type=int, default=max(cpu_count - 2, 1),
                       help="Max amount of parallel jobs")
   args = parser.parse_args()
@@ -153,6 +159,7 @@ if __name__ == "__main__":
 
   full_test = (tested_procs == all_procs) and (tested_cars == all_cars) and all(len(x) == 0 for x in (args.ignore_fields, args.ignore_msgs))
   upload = args.update_refs or args.upload_only
+  assert not (upload and args.generate_refs), "Reference logs are either generated locally or uploaded"
   os.makedirs(os.path.dirname(FAKEDATA), exist_ok=True)
 
   if upload:
@@ -169,7 +176,10 @@ if __name__ == "__main__":
   if not cur_commit:
     raise Exception("Couldn't get current commit")
 
-  print(f"***** testing against commit {ref_commit} *****")
+  if args.generate_refs:
+    print(f"***** generating reference logs for commit {cur_commit} *****")
+  else:
+    print(f"***** testing against commit {ref_commit} *****")
 
   # check to make sure all car brands are tested
   if full_test:
@@ -217,6 +227,10 @@ if __name__ == "__main__":
       if not args.upload_only:
         results[segment][proc] = result
 
+  if args.generate_refs:
+    print(f"Saved {len(pool_args)} reference logs to {FAKEDATA}")
+    sys.exit(0)
+
   diff_short, diff_long, failed = format_diff(results, log_paths, ref_commit)
   if not upload:
     with open(os.path.join(PROC_REPLAY_DIR, "diff.txt"), "w") as f:
@@ -225,8 +239,7 @@ if __name__ == "__main__":
 
     if failed:
       print("TEST FAILED")
-      print("\n\nTo push the new reference logs for this commit run:")
-      print("./test_processes.py --upload-only")
+      print("\n\nIf all changes are intended, commit them and write the hash of that commit to ref_commit")
     else:
       print("TEST SUCCEEDED")
 

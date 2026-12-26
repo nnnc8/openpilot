@@ -1,70 +1,156 @@
 {% extends "layout.html" %}
 
-{% block title %}首頁{% endblock %}
+{% block styles %}<link href="{{ url_for('static', filename='leaflet/leaflet.css') }}" rel="stylesheet">{% endblock %}
 
-{% block main %}
-  <section class="hero-panel">
-    <div>
-      <p class="eyebrow">以監看為核心的本機檢視</p>
-      <h1>像看車機監看牆一樣回看路線。</h1>
-      <p class="lede">快速打開正確路線、保持所有鏡頭同步，直接在手機上下載片段或整段影片。</p>
-      <div class="button-row">
-        <a class="primary-button" href="/footage">打開路線庫</a>
-        <a class="ghost-button" href="/about">這版做了什麼</a>
-      </div>
-    </div>
-    <div class="feature-stack">
-      <article class="info-card">
-        <span class="metric-label">監看優先</span>
-        <strong>多鏡頭同步播放</strong>
-        <p>直式維持 2x2 監看牆，橫式會放大選取鏡頭，其餘鏡頭仍保持同步。</p>
-      </article>
-      <article class="info-card">
-        <span class="metric-label">更快找到影片</span>
-        <strong>路線卡片與事件標記</strong>
-        <p>先找到正確路線再開始拖時間軸，也能直接匯出單段、整條路線或四鏡頭合成影片。</p>
-      </article>
-    </div>
-  </section>
+{% block body %}
+  <p id="offline" class="banner" role="status" hidden>連不上裝置，請確認手機和裝置在同一個網路。</p>
+  <div id="driving" class="driving" hidden>
+    <span>行駛中可以瀏覽清單，打到 P 檔就能播放。</span>
+    <button id="mark">標記此刻</button>
+  </div>
+  <div class="page">
+    <header>
+      <h1><i class="logo"></i>行車紀錄</h1>
+      <label class="search">找地點、日期或事件
+        <input id="search" type="search" placeholder="例如：信義、12/20、重煞車" autocomplete="off">
+      </label>
+    </header>
 
-  <section class="page-section">
-    {% set event_labels = {"hard_brake": "重煞車", "stop": "停車", "start": "起步", "manual_steer": "人工轉向"} %}
-    <div class="section-row">
-      <div>
-        <p class="eyebrow">最近路線</p>
-        <h2>從最近的行程快速接續</h2>
-      </div>
-      <a class="ghost-button" href="/footage">查看全部路線</a>
-    </div>
-    <div class="route-grid">
-      {% for route in recent_routes %}
-        <a class="route-card" href="/footage/{{ route.routeId }}">
-          <div class="route-media">
-            <img src="{{ route.previewUrl }}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true; this.parentElement.classList.add('is-fallback')">
-            <div class="route-media-fallback">
-              <span class="route-media-chip">{{ route.startedAt[11:16] }} → {{ route.endedAt[11:16] }}</span>
-              <strong>{{ route.cameras | length }} 鏡頭畫面</strong>
+    <div class="columns">
+      <section class="library" aria-label="清單">
+        <div id="tabs" class="tabs">
+          <button data-tab="trips">行程</button>
+          <button data-tab="events">事件</button>
+          <button data-tab="saved">已保存</button>
+          <button data-tab="made" id="made-tab" hidden>製作的影片</button>
+        </div>
+        <div id="toolbar" class="toolbar" hidden>
+          <details class="muted">
+            <summary id="storage"></summary>
+            <p id="storage-details"></p>
+            <table id="storage-kept"></table>
+            <p id="storage-saved"></p>
+          </details>
+          <button id="select">選取</button>
+        </div>
+        <p id="indexing" class="muted" hidden></p>
+        <div id="list"></div>
+        <nav class="links"><a href="{{ url_for('app_page', key=login_key) }}">加到手機主畫面</a><a href="/error_logs">錯誤日誌</a><a href="/about">關於</a></nav>
+      </section>
+
+      <main id="viewer" hidden>
+        <div class="viewer-top">
+          <button id="close" class="close" aria-label="回清單">‹ 清單</button>
+          <div class="title-row">
+            <h2 id="title"></h2>
+            <span id="subtitle" class="muted"></span>
+          </div>
+        </div>
+        <div class="stage">
+          <div id="screen" class="screen">
+            <video id="video" playsinline preload="metadata"></video>
+            <canvas id="preview" class="preview" width="352" height="220" hidden></canvas>
+            <p id="clock" class="clock"></p>
+            <div id="notice" class="notice" hidden>
+              <strong id="notice-title"></strong>
+              <span id="notice-text"></span>
+              <button id="notice-button" hidden></button>
             </div>
           </div>
-          <div class="route-card-body">
-            <div class="route-card-header">
-              <strong>{{ route.routeId }}</strong>
-              <span>{{ route.segmentCount }} 段</span>
+          <div id="track" class="track" hidden>
+            <div id="map" role="group" aria-label="行車軌跡"></div>
+            <div class="map-buttons">
+              <button id="map-all" hidden>看整趟</button>
+              <button id="map-back" hidden>回到影片位置</button>
             </div>
-            <p>{{ (route.durationSec // 60) | int }}分 {{ "%02d"|format(route.durationSec % 60) }}秒 · {{ route.cameras | length }} 鏡頭</p>
-            <div class="badge-row">
-              {% for event_type, count in route.eventCounts.items() if count %}
-                <span class="event-badge">{{ event_labels.get(event_type, event_type) }} · {{ count }}</span>
-              {% endfor %}
+            <div class="map-zoom">
+              <button id="map-in" aria-label="放大地圖">＋</button>
+              <button id="map-out" aria-label="縮小地圖">−</button>
+            </div>
+            <div class="map-notes">
+              <p id="map-hint"></p>
+              <p id="map-offline" hidden>底圖載入不了，軌跡仍可使用。</p>
             </div>
           </div>
-        </a>
-      {% else %}
-        <article class="empty-state">
-          <strong>目前還沒有任何路線。</strong>
-          <p>請讓手機和 FRIDAY 連到同一個網路，開車產生影片後再重新整理這頁。</p>
-        </article>
-      {% endfor %}
+        </div>
+        <div class="timeline">
+          <i id="clip-mark"></i>
+          <input id="seek" type="range" min="0" step="1" aria-label="播放位置">
+        </div>
+
+        <div class="controls">
+          <div>
+            <button id="back">−10 秒</button>
+            <button id="play" class="primary">播放</button>
+            <button id="forward">＋10 秒</button>
+          </div>
+          <div id="cameras" class="tabs"></div>
+        </div>
+        <div id="events" class="chips"></div>
+        <p id="no-track" class="muted" hidden></p>
+
+        <section class="clip" aria-label="片段">
+          <div class="clip-row">
+            <div class="clip-range">
+              <strong id="clip-length"></strong>
+              <button id="clip-earlier" aria-label="開頭提早 5 秒">−</button>
+              <span id="clip-times"></span>
+              <button id="clip-later" aria-label="結尾延後 5 秒">＋</button>
+            </div>
+            <div class="actions">
+              <button id="clip-start" class="outline">設為開頭</button>
+              <button id="clip-end" class="outline">設為結尾</button>
+            </div>
+          </div>
+          <p class="file-name">原始檔　<span id="clip-name"></span></p>
+          <div class="actions">
+            <button id="share" class="primary"></button>
+            <button id="download" class="outline"></button>
+            <button id="save" class="outline"></button>
+            <button id="merge" class="outline"></button>
+            <button id="report" class="outline">回報這個時間點</button>
+          </div>
+          <p id="message" class="muted" aria-live="polite"></p>
+          <details>
+            <summary id="full-summary"></summary>
+            <div class="actions">
+              <button id="full" class="outline">下載整趟影片</button>
+              <button id="merge-full" class="outline">合成整趟多鏡頭</button>
+              <button id="evidence" class="outline">下載診斷封包</button>
+            </div>
+            <div class="actions logs">
+              <select id="logs-range" aria-label="紀錄的範圍">
+                <option value="600">最後 10 分鐘</option>
+                <option value="1200">最後 20 分鐘</option>
+                <option value="">上面選的片段</option>
+              </select>
+              <button id="signals" class="outline">下載車輛訊號</button>
+              <button id="load" class="outline">下載裝置負載</button>
+            </div>
+            <button id="delete" class="outline danger">刪除這趟行程</button>
+          </details>
+        </section>
+      </main>
     </div>
-  </section>
+  </div>
+  <div id="selection" class="selection" hidden>
+    <span id="selected"></span>
+    <button id="delete-selected">刪除</button>
+    <button id="select-none">取消</button>
+  </div>
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <p id="confirm-error" class="error" role="alert"></p>
+    <div class="actions">
+      <button id="confirm-cancel" class="outline">取消</button>
+      <button id="confirm-delete" class="primary danger">刪除</button>
+    </div>
+  </dialog>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='leaflet/leaflet.js') }}"></script>
+  <script src="{{ url_for('static', filename='map.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
 {% endblock %}

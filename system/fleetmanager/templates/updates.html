@@ -1,0 +1,49 @@
+{% extends "layout.html" %}
+
+{% block title %}模型與更新{% endblock %}
+
+{% block main %}
+  <h1>模型與更新</h1>
+  <p id="hint" role="status">讀取中</p>
+
+  <section>
+    <h2>DSF 更新</h2>
+    <p id="version"></p>
+    <p id="update-text" role="status"></p>
+    <pre id="update-error" class="log" hidden></pre>
+    <button id="download" class="primary" hidden>下載更新</button>
+    <button id="restart" class="primary" hidden>重新開機並安裝</button>
+    <button id="check" class="outline">檢查更新</button>
+  </section>
+
+  <section>
+    <h2>駕駛模型</h2>
+    <p id="active"></p>
+    <div id="install" class="clip" hidden>
+      <strong id="install-title" role="status"></strong>
+      <p id="install-text"></p>
+      <progress id="percent" aria-label="下載進度" max="100"></progress>
+      <pre id="install-details" class="log"></pre>
+      <button id="cancel-install" class="outline">取消安裝</button>
+    </div>
+    <h3>已經在 C3 上</h3>
+    <div id="ready"></div>
+    <h3>可以安裝</h3>
+    <div id="others"></div>
+    <button id="more" class="outline" hidden></button>
+  </section>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <p id="confirm-error" class="error" role="alert"></p>
+    <div class="actions">
+      <button id="cancel" class="outline">取消</button>
+      <button id="accept" class="primary"></button>
+    </div>
+  </dialog>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='updates.js') }}"></script>
+{% endblock %}

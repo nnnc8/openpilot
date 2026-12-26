@@ -29,6 +29,9 @@ private:
   void processFinished(int exit_code, QProcess::ExitStatus exit_status);
   void processError(QProcess::ProcessError error);
   void writeLog(const QByteArray &output);
+  QString modelInUse();
+  QStringList speedText() const;
+  QString errorText() const;
   QString openpilotRoot() const;
   QString cacheRoot() const;
   QString logPath(const QString &root) const;
@@ -37,6 +40,9 @@ private:
   QProcess *process = nullptr;
   Operation operation = Operation::None;
   QString pending_model_name;
+  QStringList install_speed;  // milliseconds per frame, the limit, and what is good enough to drive with
+  QString error_reason;
+  QStringList error_lines;
   QString root;
   QString log_file;
   QByteArray operation_output;

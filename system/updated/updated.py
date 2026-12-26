@@ -19,6 +19,7 @@ from openpilot.common.markdown import parse_markdown
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.selfdrived.alertmanager import set_offroad_alert
 from openpilot.system.hardware import AGNOS, HARDWARE
+from openpilot.system.updated import previous_version
 from openpilot.system.version import get_build_metadata
 
 LOCK_FILE = os.getenv("UPDATER_LOCK_FILE", "/tmp/safe_staging_overlay.lock")
@@ -266,6 +267,19 @@ class Updater:
       return hash_mismatch or branch_mismatch
     return False
 
+  @property
+  def failed_build(self) -> previous_version.FailedBuild | None:
+    """The newest version, when it was installed already but couldn't be built."""
+    failed = previous_version.get_failed_build()
+    if failed is None:
+      return None
+    if len(self.branches) > 0:
+      is_newest = failed.commit == self.branches[self.target_branch]
+    else:
+      # there wasn't a check for updates yet, but the current version took over because of it
+      is_newest = failed.previous == self.get_commit_hash(BASEDIR)
+    return failed if is_newest else None
+
   def get_branch(self, path: str) -> str:
     return run(["git", "rev-parse", "--abbrev-ref", "HEAD"], path).rstrip()
 
@@ -276,7 +290,10 @@ class Updater:
     self.params.put("UpdateFailedCount", failed_count)
     self.params.put("UpdaterTargetBranch", self.target_branch)
 
-    self.params.put_bool("UpdaterFetchAvailable", self.update_available)
+    failed_build = self.failed_build
+    self.params.put_bool("UpdaterBuildFailed", failed_build is not None)
+    self.params.put_bool("UpdaterFetchAvailable", self.update_available and failed_build is None)
+    set_offroad_alert("Offroad_BuildFailed", failed_build is not None, extra_text=str(failed_build))
     if len(self.branches):
       self.params.put("UpdaterAvailableBranches", ','.join(self.branches.keys()))
 
@@ -477,11 +494,15 @@ def main() -> None:
         last_fetch = params.get("UpdaterLastFetchTime")
         timed_out = last_fetch is None or (datetime.datetime.now(datetime.UTC).replace(tzinfo=None) - last_fetch > datetime.timedelta(days=3))
         user_requested_fetch = wait_helper.user_request == UserRequest.FETCH
-        if params.get_bool("NetworkMetered") and not timed_out and not user_requested_fetch:
+        if updater.failed_build is not None and not user_requested_fetch:
+          cloudlog.info("skipping fetch, the newest version can't be built")
+        elif params.get_bool("NetworkMetered") and not timed_out and not user_requested_fetch:
           cloudlog.info("skipping fetch, connection metered")
         elif wait_helper.user_request == UserRequest.CHECK:
           cloudlog.info("skipping fetch, only checking")
         else:
+          # it's a newer version, or somebody asked to try the same one again
+          previous_version.forget_failed_build()
           updater.fetch_update()
           write_time_to_param(params, "UpdaterLastFetchTime")
         update_failed_count = 0

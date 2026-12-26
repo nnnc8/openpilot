@@ -6,6 +6,7 @@ import wave
 
 
 from cereal import car, messaging
+from opendbc.car.toyota.values import DASH_CHIME_ALERTS, ToyotaFlags
 from openpilot.common.basedir import BASEDIR
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import Ratekeeper
@@ -67,6 +68,8 @@ class Soundd:
     self.current_sound_frame = 0
 
     self.selfdrive_timeout_alert = False
+
+    self.dash_chimes = False
 
     self.spl_filter_weighted = FirstOrderFilter(0, 2.5, FILTER_DT, initialized=False)
 
@@ -133,6 +136,8 @@ class Soundd:
   def get_audible_alert(self, sm):
     if sm.updated['selfdriveState']:
       new_alert = sm['selfdriveState'].alertSound.raw
+      if new_alert in DASH_CHIME_ALERTS and self.car_plays_chimes():
+        new_alert = AudibleAlert.none
       self.update_alert(new_alert)
     elif check_selfdrive_timeout_alert(sm):
       self.update_alert(AudibleAlert.warningImmediate)
@@ -140,6 +145,15 @@ class Soundd:
     elif self.selfdrive_timeout_alert:
       self.update_alert(AudibleAlert.none)
       self.selfdrive_timeout_alert = False
+
+  def car_plays_chimes(self) -> bool:
+    # card writes CarParams after soundd has started, so this keeps looking until it's there
+    if not self.dash_chimes:
+      cp_bytes = self.params.get("CarParams")
+      if cp_bytes is not None:
+        with car.CarParams.from_bytes(cp_bytes) as CP:
+          self.dash_chimes = CP.brand == "toyota" and not CP.passive and bool(CP.flags & ToyotaFlags.DASH_CHIME)
+    return bool(self.dash_chimes)
 
   def calculate_volume(self, weighted_db):
     volume = ((weighted_db - AMBIENT_DB) / DB_SCALE) * (MAX_VOLUME - MIN_VOLUME) + MIN_VOLUME

@@ -129,9 +129,9 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     aeb @92;
     userBookmark @95;
     excessiveActuation @96;
-    audioFeedback @97;
 
     soundsUnavailableDEPRECATED @47;
+    audioFeedbackDEPRECATED @97;
 
     # TOP
     atlEngageSound @98;
@@ -139,10 +139,19 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     torqueNNLoad @100;
     automaticBrakehold @101;
     experimentalModeSwitched @102;
-    speedLimitPreActive @103;
-    speedLimitActive @104;
-    speedLimitChanged @105;
-    speedLimitPending @106;
+    speedLimitPreActiveDEPRECATED @103;
+    speedLimitActiveDEPRECATED @104;
+    speedLimitChangedDEPRECATED @105;
+    speedLimitPendingDEPRECATED @106;
+    leadDeparture @107;
+    blinkerSteeringPaused @108;
+    steeringPaused @109;
+    steeringPausedByButton @110;
+    steeringResumedByButton @111;
+    steeringModelLost @112;
+    greenLight @113;
+    steeringUnavailable @114;
+    steerTempUnavailableAlwaysOn @115;
   }
 }
 
@@ -1437,6 +1446,8 @@ struct LivePose {
   posenetOK @5 :Bool = false;
   sensorsOK @6 :Bool = false;
 
+  timestamp @8 :UInt64;
+
   debugFilterState @7 :FilterState;
 
   struct XYZMeasurement {
@@ -2311,6 +2322,7 @@ struct LiveDelayData {
   lateralDelayEstimateStd @5 :Float32;
   points @4 :List(Float32);
   calPerc @6 :Int8;
+  version @7 :Int32;
 
   enum Status {
     unestimated @0;
@@ -2613,7 +2625,6 @@ struct Event {
     # driving feedback
     userBookmark @93 :UserBookmark;
     bookmarkButton @148 :UserBookmark;
-    audioFeedback @149 :AudioFeedback;
 
     # *********** debug ***********
     testJoystick @52 :Joystick;
@@ -2643,8 +2654,8 @@ struct Event {
     modelExt @109 :Custom.ModelExt;
     liveMapDataTOP @110 :Custom.LiveMapDataTOP;
     carStateTOP @111 :Custom.CarStateTOP;
-    fridayTrafficIntent @112 :Custom.FridayTrafficIntent;
-    fridayIntersectionDistance @113 :Custom.FridayIntersectionDistance;
+    customReserved5 @112 :Custom.CustomReserved5;
+    customReserved6 @113 :Custom.CustomReserved6;
     customReserved7 @114 :Custom.CustomReserved7;
     customReserved8 @115 :Custom.CustomReserved8;
     customReserved9 @116 :Custom.CustomReserved9;
@@ -2700,8 +2711,9 @@ struct Event {
     lateralPlanDEPRECATED @64 :LateralPlan;
     navModelDEPRECATED @104 :NavModelData;
     uiPlanDEPRECATED @106 :UiPlan;
-    liveLocationKalman @72 :LiveLocationKalman;
+    liveLocationKalmanDEPRECATED @72 :LiveLocationKalman;
     liveTracksDEPRECATED @16 :List(LiveTracksDEPRECATED);
     onroadEventsDEPRECATED @68: List(Car.OnroadEventDEPRECATED);
+    audioFeedbackDEPRECATED @149 :AudioFeedback;
   }
 }

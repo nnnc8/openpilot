@@ -13,16 +13,14 @@
 #include "common/params.h"
 #include "selfdrive/ui/qt/widgets/input.h"
 #include "selfdrive/ui/qt/widgets/toggle.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
+
+constexpr int ICON_SIZE = 56;
 
 inline QFrame *horizontal_line(QWidget *parent = nullptr) {
   QFrame *line = new QFrame(parent);
-  line->setFrameShape(QFrame::StyledPanel);
-  line->setStyleSheet(R"(
-    border-width: 1px;
-    border-bottom-style: solid;
-    border-color: gray;
-  )");
-  line->setFixedHeight(2);
+  line->setStyleSheet(tesla_theme::css("background-color: @divider; border: none;"));
+  line->setFixedHeight(1);
   return line;
 }
 
@@ -111,8 +109,13 @@ public:
     label.setText(text);
     label.setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     hlayout->addWidget(&label);
+    QObject::connect(title_label, &QPushButton::clicked, this, &LabelControl::clicked);
+    QObject::connect(&label, &ElidedLabel::clicked, this, &LabelControl::clicked);
   }
   void setText(const QString &text) { label.setText(text); }
+
+signals:
+  void clicked();
 
 private:
   ElidedLabel label;
@@ -143,7 +146,7 @@ class ToggleControl : public AbstractControl {
 
 public:
   ToggleControl(const QString &title, const QString &desc = "", const QString &icon = "", const bool state = false, QWidget *parent = nullptr) : AbstractControl(title, desc, icon, parent) {
-    toggle.setFixedSize(150, 100);
+    toggle.setFixedSize(136, 80);
     if (state) {
       toggle.togglePosition();
     }
@@ -175,7 +178,7 @@ public:
   }
 
   void setActiveIcon(const QString &icon) {
-    active_icon_pixmap = QPixmap(icon).scaledToWidth(80, Qt::SmoothTransformation);
+    active_icon_pixmap = QPixmap(icon).scaledToWidth(ICON_SIZE, Qt::SmoothTransformation);
   }
 
   void refresh() {
@@ -212,32 +215,32 @@ class MultiButtonControl : public AbstractControl {
 public:
   MultiButtonControl(const QString &title, const QString &desc, const QString &icon,
                      const std::vector<QString> &button_texts, const int minimum_button_width = 225) : AbstractControl(title, desc, icon) {
-    const QString style = R"(
+    const QString style = tesla_theme::css(R"(
       QPushButton {
-        border-radius: 12px;
+        border-radius: 16px;
         font-size: 36px;
-        font-weight: 650;
-        height: 92px;
+                height: 96px;
         padding: 0 25 0 25;
-        color: #F4F6FA;
-        background-color: #161D2C;
-        border: 1px solid rgba(255, 255, 255, 32);
+        color: @text;
+        background-color: @button;
+        border: none;
       }
       QPushButton:pressed {
-        background-color: #1F2A3C;
+        background-color: @button_pressed;
       }
       QPushButton:checked:enabled {
-        color: #07101A;
-        background-color: #7AAECE;
-        border: 1px solid rgba(255, 255, 255, 72);
+        color: @on_accent;
+        background-color: @accent;
+        border: none;
       }
       QPushButton:checked:disabled {
-        background-color: rgba(122, 174, 206, 102);
+        color: @muted;
+        background-color: @button_pressed;
       }
       QPushButton:disabled {
-        color: #55F4F4F4;
+        color: @disabled;
       }
-    )";
+    )");
 
     button_group = new QButtonGroup(this);
     button_group->setExclusive(true);
@@ -290,8 +293,10 @@ public:
   }
 
   void refresh() {
-    int value = atoi(params.get(key).c_str());
-    button_group->button(value)->setChecked(true);
+    // another version can have saved a value that has no button here
+    if (QAbstractButton *button = button_group->button(atoi(params.get(key).c_str()))) {
+      button->setChecked(true);
+    }
   }
 
   void showEvent(QShowEvent *event) override {
@@ -324,13 +329,13 @@ class ListWidget : public QWidget {
 private:
   void paintEvent(QPaintEvent *) override {
     QPainter p(this);
-    p.setPen(Qt::gray);
+    p.setPen(tesla_theme::divider());
     for (int i = 0; i < inner_layout.count() - 1; ++i) {
       QWidget *widget = inner_layout.itemAt(i)->widget();
       if (widget == nullptr || widget->isVisible()) {
         QRect r = inner_layout.itemAt(i)->geometry();
         int bottom = r.bottom() + inner_layout.spacing() / 2;
-        p.drawLine(r.left() + 40, bottom, r.right() - 40, bottom);
+        p.drawLine(r.left(), bottom, r.right(), bottom);
       }
     }
   }
@@ -348,23 +353,23 @@ public:
       setFixedWidth(width);
     }
 
-    setStyleSheet(R"(
+    setStyleSheet(tesla_theme::css(R"(
       QPushButton {
-        font-size: 46px;
+        font-size: 48px;
         margin: 10px;
         padding: 15px 30px;
         border-width: 0;
-        border-radius: 12px;
-        color: #F4F6FA;
-        background-color: #161D2C;
-        border: 1px solid rgba(122, 174, 206, 52);
+        border-radius: 16px;
+        color: @text;
+        background-color: @button;
+        border: none;
         text-align: left;
         min-height: 120px;
       }
       QPushButton:pressed {
-        background-color: #1F2A3C;
+        background-color: @button_pressed;
       }
-    )");
+    )"));
   }
 };
 
@@ -380,29 +385,29 @@ public:
     QHBoxLayout *controls_layout = new QHBoxLayout();
 
     minus_btn = new QPushButton("-");
-    minus_btn->setFixedSize(60, 60);
-    minus_btn->setStyleSheet(R"(
+    minus_btn->setFixedSize(96, 96);
+    minus_btn->setStyleSheet(tesla_theme::css(R"(
       QPushButton {
-        border-radius: 12px;
-        font-size: 30px;
-        font-weight: bold;
-        background-color: #161D2C;
-        border: 1px solid rgba(122, 174, 206, 52);
-        color: #F4F6FA;
+        border-radius: 16px;
+        font-size: 48px;
+       
+        background-color: @button;
+        border: none;
+        color: @text;
       }
       QPushButton:pressed {
-        background-color: #1F2A3C;
+        background-color: @button_pressed;
       }
-    )");
+    )"));
 
     plus_btn = new QPushButton("+");
-    plus_btn->setFixedSize(60, 60);
+    plus_btn->setFixedSize(96, 96);
     plus_btn->setStyleSheet(minus_btn->styleSheet());
 
     value_label = new QLabel();
     value_label->setAlignment(Qt::AlignCenter);
     value_label->setMinimumWidth(150);
-    value_label->setStyleSheet("font-size: 36px; color: #F4F6FA;");
+    value_label->setStyleSheet(tesla_theme::css("font-size: 36px; color: @text;"));
 
     controls_layout->addWidget(minus_btn);
     controls_layout->addWidget(value_label);
@@ -470,21 +475,21 @@ class PanelBackButton : public QPushButton {
 public:
   PanelBackButton(const QString &label = "Back", QWidget *parent = nullptr) : QPushButton(label, parent) {
     setObjectName("back_btn");
-    setStyleSheet(R"(
+    setStyleSheet(tesla_theme::css(R"(
       QPushButton {
-        font-size: 46px;
+        font-size: 48px;
         margin: 0px;
         padding: 15px;
         border-width: 0;
-        border-radius: 12px;
-        color: #F4F6FA;
-        background-color: #161D2C;
-        border: 1px solid rgba(122, 174, 206, 52);
+        border-radius: 16px;
+        color: @text;
+        background-color: @button;
+        border: none;
       }
       QPushButton:pressed {
-        background-color: #1F2A3C;
+        background-color: @button_pressed;
       }
-    )");
+    )"));
     setFixedSize(400, 100);
   }
 };

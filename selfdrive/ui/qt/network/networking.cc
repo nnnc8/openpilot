@@ -11,6 +11,7 @@
 #include "selfdrive/ui/qt/util.h"
 #include "selfdrive/ui/qt/widgets/controls.h"
 #include "selfdrive/ui/qt/widgets/scrollview.h"
+#include "selfdrive/ui/qt/tesla_theme.h"
 
 static const int ICON_WIDTH = 49;
 
@@ -25,14 +26,12 @@ Networking::Networking(QWidget* parent, bool show_advanced) : QFrame(parent) {
 
   wifiScreen = new QWidget(this);
   QVBoxLayout* vlayout = new QVBoxLayout(wifiScreen);
-  vlayout->setContentsMargins(20, 20, 20, 20);
+  vlayout->setContentsMargins(56, 24, 56, 24);
   if (show_advanced) {
     QPushButton* advancedSettings = new QPushButton(tr("Advanced"));
     advancedSettings->setObjectName("advanced_btn");
-    advancedSettings->setIcon(QIcon("../assets/icons/friday_network_advanced.svg"));
-    advancedSettings->setIconSize(QSize(46, 46));
-    advancedSettings->setStyleSheet("margin-right: 30px;");
-    advancedSettings->setFixedSize(400, 100);
+    setButtonIcon(advancedSettings, "../assets/icons/friday_network_advanced.svg", 48);
+    advancedSettings->setFixedSize(320, 96);
     connect(advancedSettings, &QPushButton::clicked, [=]() { main_layout->setCurrentWidget(an); });
     vlayout->addSpacing(10);
     vlayout->addWidget(advancedSettings, 0, Qt::AlignRight);
@@ -54,25 +53,24 @@ Networking::Networking(QWidget* parent, bool show_advanced) : QFrame(parent) {
   main_layout->addWidget(an);
 
   QPalette pal = palette();
-  pal.setColor(QPalette::Window, QColor(0x03, 0x06, 0x0e));
+  pal.setColor(QPalette::Window, tesla_theme::panel_solid());
   setAutoFillBackground(true);
   setPalette(pal);
 
-  setStyleSheet(R"(
+  setStyleSheet(tesla_theme::css(R"(
     #wifiWidget > QPushButton, #back_btn, #advanced_btn {
-      font-size: 44px;
+      font-size: 36px;
       margin: 0px;
-      padding: 15px;
-      border-width: 0;
-      border-radius: 12px;
-      color: #F4F6FA;
-      background-color: #161D2C;
-      border: 1px solid rgba(122, 174, 206, 52);
+      padding: 0;
+      border-radius: 16px;
+      color: @text;
+      background-color: @button;
+      border: none;
     }
     #back_btn:pressed, #advanced_btn:pressed {
-      background-color: #1F2A3C;
+      background-color: @button_pressed;
     }
-  )");
+  )"));
   main_layout->setCurrentWidget(wifiScreen);
 }
 
@@ -123,15 +121,14 @@ void Networking::hideEvent(QHideEvent *event) {
 AdvancedNetworking::AdvancedNetworking(QWidget* parent, WifiManager* wifi): QWidget(parent), wifi(wifi) {
 
   QVBoxLayout* main_layout = new QVBoxLayout(this);
-  main_layout->setMargin(40);
+  main_layout->setContentsMargins(56, 24, 56, 24);
   main_layout->setSpacing(20);
 
   // Back button
   QPushButton* back = new QPushButton(tr("Back"));
   back->setObjectName("back_btn");
-  back->setIcon(QIcon("../assets/icons/friday_back.svg"));
-  back->setIconSize(QSize(46, 46));
-  back->setFixedSize(400, 100);
+  setButtonIcon(back, "../assets/icons/friday_back.svg", 48);
+  back->setFixedSize(320, 96);
   connect(back, &QPushButton::clicked, [=]() { emit backPress(); });
   main_layout->addWidget(back, 0, Qt::AlignLeft);
 
@@ -279,60 +276,58 @@ WifiUI::WifiUI(QWidget *parent, WifiManager* wifi) : QWidget(parent), wifi(wifi)
   // load imgs
   for (const auto &s : {"low", "medium", "high", "full"}) {
     QPixmap pix(ASSET_PATH + "/icons/wifi_strength_" + s + ".svg");
-    strengths.push_back(pix.scaledToHeight(68, Qt::SmoothTransformation));
+    strengths.push_back(pix.scaledToHeight(56, Qt::SmoothTransformation));
   }
   lock = QPixmap(ASSET_PATH + "icons/lock_closed.svg").scaledToWidth(ICON_WIDTH, Qt::SmoothTransformation);
   checkmark = QPixmap(ASSET_PATH + "icons/checkmark.svg").scaledToWidth(ICON_WIDTH, Qt::SmoothTransformation);
   circled_slash = QPixmap(ASSET_PATH + "icons/circled_slash.svg").scaledToWidth(ICON_WIDTH, Qt::SmoothTransformation);
 
   scanningLabel = new QLabel(tr("Scanning for networks..."));
-  scanningLabel->setStyleSheet("font-size: 52px; color: #A6B0BE;");
+  scanningLabel->setStyleSheet(tesla_theme::css("font-size: 48px; color: @muted;"));
   main_layout->addWidget(scanningLabel, 0, Qt::AlignCenter);
 
   wifi_list_widget = new ListWidget(this);
   wifi_list_widget->setVisible(false);
   main_layout->addWidget(wifi_list_widget);
 
-  setStyleSheet(R"(
+  setStyleSheet(tesla_theme::css(R"(
     QScrollBar::handle:vertical {
       min-height: 0px;
       border-radius: 4px;
-      background-color: #7AAECE;
+      background-color: @button_pressed;
     }
     #forgetBtn {
-      font-size: 32px;
-      font-weight: 600;
-      color: #F4F6FA;
-      background-color: #161D2C;
-      border: 1px solid rgba(122, 174, 206, 52);
-      border-radius: 5px;
+      font-size: 36px;
+      color: @text;
+      background-color: @button;
+      border: none;
+      border-radius: 16px;
       padding: 40px;
       padding-bottom: 16px;
       padding-top: 16px;
     }
     #forgetBtn:pressed {
-      background-color: #1F2A3C;
+      background-color: @button_pressed;
     }
     #connecting {
-      font-size: 32px;
-      font-weight: 600;
-      color: #07101A;
-      border-radius: 0;
+      font-size: 36px;
+      color: @on_accent;
+      border-radius: 16px;
       padding: 27px;
       padding-left: 43px;
       padding-right: 43px;
-      background-color: #7AAECE;
+      background-color: @accent;
     }
     #ssidLabel {
       text-align: left;
       border: none;
-      padding-top: 50px;
-      padding-bottom: 50px;
+      padding-top: 40px;
+      padding-bottom: 40px;
     }
     #ssidLabel:disabled {
-      color: #696969;
+      color: @disabled;
     }
-  )");
+  )"));
 }
 
 void WifiUI::refresh() {
@@ -386,7 +381,7 @@ WifiItem *WifiUI::getItem(int n) {
 
 WifiItem::WifiItem(const QString &connecting_text, const QString &forget_text, QWidget *parent) : QWidget(parent) {
   QHBoxLayout *hlayout = new QHBoxLayout(this);
-  hlayout->setContentsMargins(44, 0, 73, 0);
+  hlayout->setContentsMargins(0, 0, 24, 0);
   hlayout->setSpacing(50);
 
   hlayout->addWidget(ssidLabel = new ElidedLabel());
@@ -411,7 +406,7 @@ void WifiItem::setItem(const Network &n, const QPixmap &status_icon, bool show_f
 
   ssidLabel->setText(n.ssid);
   ssidLabel->setEnabled(n.security_type != SecurityType::UNSUPPORTED);
-  ssidLabel->setFont(InterFont(55, network.connected == ConnectedType::DISCONNECTED ? QFont::Normal : QFont::Bold));
+  ssidLabel->setFont(InterFont(48));
 
   connecting->setVisible(n.connected == ConnectedType::CONNECTING);
   forgetBtn->setVisible(show_forget_btn);

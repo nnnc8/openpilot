@@ -11,8 +11,6 @@ from openpilot.common.constants import CV
 from openpilot.common.git import get_short_branch
 from openpilot.common.realtime import DT_CTRL
 from openpilot.selfdrive.locationd.calibrationd import MIN_SPEED_FILTER
-from openpilot.system.micd import SAMPLE_RATE, SAMPLE_BUFFER
-from openpilot.selfdrive.ui.feedback.feedbackd import FEEDBACK_MAX_DURATION
 
 AlertSize = log.SelfdriveState.AlertSize
 AlertStatus = log.SelfdriveState.AlertStatus
@@ -271,14 +269,6 @@ def torque_nn_load_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubM
       Priority.LOW, VisualAlert.none, AudibleAlert.engage, 5.0)
 
 
-def audio_feedback_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
-  duration = FEEDBACK_MAX_DURATION - ((sm['audioFeedback'].blockNum + 1) * SAMPLE_BUFFER / SAMPLE_RATE)
-  return NormalPermanentAlert(
-    "Recording Audio Feedback",
-    f"{round(duration)} second{'s' if round(duration) != 1 else ''} remaining. Press again to save early.",
-    priority=Priority.LOW)
-
-
 # *** debug alerts ***
 
 def out_of_space_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
@@ -421,7 +411,7 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   },
 
   EventName.startup: {
-    ET.PERMANENT: StartupAlert("FRIDAY 已啟動"),
+    ET.PERMANENT: StartupAlert("DSF 已啟動"),
   },
 
   EventName.startupMaster: {
@@ -503,6 +493,15 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   # ********** events only containing alerts that display while engaged **********
 
   EventName.steerTempUnavailableSilent: {
+    ET.WARNING: Alert(
+      "方向盤暫時不受系統控制",
+      "",
+      AlertStatus.userPrompt, AlertSize.small,
+      Priority.LOW, VisualAlert.steerRequired, AudibleAlert.prompt, 1.8),
+  },
+
+  # steerTempUnavailable while only the always-on steering is active
+  EventName.steerTempUnavailableAlwaysOn: {
     ET.WARNING: Alert(
       "方向盤暫時不受系統控制",
       "",
@@ -1027,10 +1026,6 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.PERMANENT: NormalPermanentAlert("Bookmark Saved", duration=1.5),
   },
 
-  EventName.audioFeedback: {
-    ET.PERMANENT: audio_feedback_alert,
-  },
-
   EventName.atlEngageSound: {
     ET.PERMANENT: EngagementAlert(AudibleAlert.engage),
   },
@@ -1041,6 +1036,66 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
 
   EventName.torqueNNLoad: {
     ET.PERMANENT: torque_nn_load_alert,
+  },
+
+  EventName.greenLight: {
+    ET.PERMANENT: Alert(
+      "可能已是綠燈，請確認",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventName.leadDeparture: {
+    ET.PERMANENT: Alert(
+      "前車已起步",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventName.steeringModelLost: {
+    ET.WARNING: Alert(
+      "立即手動接管控制",
+      "駕駛模型沒有回應，已停止轉向",
+      AlertStatus.critical, AlertSize.full,
+      Priority.HIGH, VisualAlert.steerRequired, AudibleAlert.warningSoft, 3.),
+  },
+
+  EventName.steeringUnavailable: {
+    ET.PERMANENT: NormalPermanentAlert("轉向無法使用", "駕駛模型沒有回應"),
+  },
+
+  EventName.blinkerSteeringPaused: {
+    ET.PERMANENT: Alert(
+      "方向燈開啟，轉向已暫停",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
+  EventName.steeringPaused: {
+    ET.PERMANENT: Alert(
+      "轉向已暫停，按車道維持鍵恢復",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
+  EventName.steeringPausedByButton: {
+    ET.PERMANENT: Alert(
+      "轉向已暫停",
+      "請自己握好方向盤，再按一次車道維持鍵恢復",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventName.steeringResumedByButton: {
+    ET.PERMANENT: Alert(
+      "轉向已恢復",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
   },
 
   EventName.automaticBrakehold: {

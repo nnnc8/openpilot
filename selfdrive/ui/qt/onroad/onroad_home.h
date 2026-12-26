@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QColor>
-#include "common/friday_journey_board.h"
 #include "common/params.h"
 #include "selfdrive/ui/qt/onroad/alerts.h"
 #include "selfdrive/ui/qt/onroad/annotated_camera.h"
@@ -21,21 +20,12 @@ public:
 private:
   void paintEvent(QPaintEvent *event);
   void mousePressEvent(QMouseEvent* e) override;
-  void updateJourneyBoard(const UIState &s);
-  void saveJourneyBoard(bool force = false);
 
   OnroadAlerts *alerts;
   AnnotatedCameraWidget *nvg;
   QColor bg = bg_colors[STATUS_DISENGAGED];
   QHBoxLayout* split;
   Params params;
-  FridayJourneyBoardState journey_state;
-  bool journey_board_loaded = false;
-  bool journey_board_dirty = false;
-  double last_journey_update_millis = 0.0;
-  double last_journey_save_millis = 0.0;
-  bool overriding_prev = false;
-  bool has_alert_prev = false;
 
   void updateDpIndicatorSideState(bool blinker_state, bool bsm_state, bool &show, bool &show_prev, int &count, QColor &color);
   void updateDpIndicatorStates(const UIState &s);

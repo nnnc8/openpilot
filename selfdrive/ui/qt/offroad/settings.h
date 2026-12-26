@@ -4,6 +4,7 @@
 #include <string>
 
 #include <QButtonGroup>
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QLabel>
 #include <QPushButton>
@@ -64,6 +65,8 @@ private:
   ButtonControl *resetCalibBtn;
   ButtonControl *flashPandaBtn;
   SettingsWindow *parentWindow;
+  int serial_taps = 0;
+  QElapsedTimer last_serial_tap;
 };
 
 class TogglesPanel : public ListWidget {
@@ -101,7 +104,6 @@ private:
   bool is_onroad = false;
 
   QLabel *onroadLbl;
-  LabelControl *modelLbl;
   DrivingModelSelectorControl *modelSelector;
   ButtonControl *errorLogBtn;
   ButtonControl *installBtn;
@@ -111,18 +113,4 @@ private:
 
   Params params;
   ParamWatcher *fs_watch;
-};
-
-class TimpilotPanel : public QWidget {
-  Q_OBJECT
-
-private:
-  QStackedLayout* main_layout = nullptr;
-  QWidget* home = nullptr;
-  ForceCarRecognition* setCar = nullptr;
-
-  QWidget* home_widget;
-
-public:
-  explicit TimpilotPanel(QWidget *parent = nullptr);
 };

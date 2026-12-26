@@ -4,18 +4,23 @@
     "severity": 0
   },
   "Offroad_ConnectivityNeededPrompt": {
-    "text": "Immediately connect to the internet to check for updates. If you do not connect to the internet, FRIDAY won't engage in %1",
+    "text": "Immediately connect to the internet to check for updates. If you do not connect to the internet, DSF won't engage in %1",
     "severity": 0,
     "_comment": "Set extra field to number of days"
   },
   "Offroad_ConnectivityNeeded": {
-    "text": "Connect to internet to check for updates. FRIDAY won't automatically start until it connects to internet to check for updates.",
+    "text": "Connect to internet to check for updates. DSF won't automatically start until it connects to internet to check for updates.",
     "severity": 1
   },
   "Offroad_UpdateFailed": {
     "text": "Unable to download updates\n%1",
     "severity": 1,
     "_comment": "Set extra field to the failed reason."
+  },
+  "Offroad_BuildFailed": {
+    "text": "The new version can't be built on this device, so the previous version is running again. The next version will be downloaded automatically.\n\n%1",
+    "severity": 0,
+    "_comment": "Set extra field to the version and the errors, see system/updated/previous_version.py"
   },
   "Offroad_IsTakingSnapshot": {
     "text": "Taking camera snapshots. System won't start until finished.",
@@ -34,11 +39,11 @@
     "severity": 1
   },
   "Offroad_CarUnrecognized": {
-    "text": "FRIDAY was unable to identify your car. Your car is either unsupported or its ECUs are not recognized. Please submit a pull request to add the firmware versions to the proper vehicle. Need help? Join discord.comma.ai.",
+    "text": "DSF was unable to identify your car. Your car is either unsupported or its ECUs are not recognized. Please submit a pull request to add the firmware versions to the proper vehicle. Need help? Join discord.comma.ai.",
     "severity": 0
   },
   "Offroad_Recalibration": {
-    "text": "FRIDAY detected a change in the device's mounting position. Ensure the device is fully seated in the mount and the mount is firmly secured to the windshield.",
+    "text": "DSF detected a change in the device's mounting position. Ensure the device is fully seated in the mount and the mount is firmly secured to the windshield.",
     "severity": 0
   },
   "Offroad_ExcessiveActuation": {

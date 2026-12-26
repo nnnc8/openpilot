@@ -2,34 +2,32 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="DSF">
+  <link href="{{ url_for('static', filename='icon.png') }}" rel="apple-touch-icon">
   <link href="{{ url_for('static', filename='favicon.ico') }}" rel="icon">
-  <link href="{{ url_for('static', filename='fleet.css') }}" rel="stylesheet">
-  <title>行車影像伺服器 · {% block title %}{% endblock %}</title>
+  {% if login_key %}<link href="{{ url_for('manifest', key=login_key) }}" rel="manifest">{% endif %}
+  {% block styles %}{% endblock %}
+  <link href="{{ url_for('static', filename='app.css') }}" rel="stylesheet">
+  <title>{% block title %}行車紀錄{% endblock %}</title>
 </head>
-<body>
-  <div class="app-shell">
-    <header class="site-header">
-      <div class="header-rail">
-        <a class="brand-lockup" href="/footage">
-          <span class="brand-eyebrow">FRIDAY 本機影像</span>
-          <strong>行車影像伺服器</strong>
-          <small>同網路手機可於 :8082 開啟</small>
-        </a>
-        <span class="header-status">區網已連線 · :8082</span>
-      </div>
-      <nav class="site-nav">
-        <a href="/">首頁</a>
-        <a href="/footage">路線庫</a>
-        <a href="/health">健康中心</a>
-        <a href="/error_logs">錯誤日誌</a>
-        <a href="/about">關於</a>
-      </nav>
-    </header>
-    <main class="site-main">
-      {% block main %}{% endblock %}
-    </main>
+<body data-files="{{ files_url }}">
+  {% block nav %}
+  {% if pages %}
+  <nav class="site-nav" aria-label="頁面">
+    {% for path, name in pages %}
+    <a href="{{ path }}"{% if path == request.path %} aria-current="page"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% endblock %}
+  {% block body %}
+  <div class="page narrow">
+    {% block main %}{% endblock %}
   </div>
+  {% endblock %}
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -59,6 +59,10 @@ static void update_state(UIState *s) {
     }
   }
   if (sm.updated("carState")) {
+    auto car_state = sm["carState"].getCarState();
+    // at full brightness the dimmed cluster matches about half of the screen's brightness
+    const bool dimmed = scene.meter_brightness && car_state.getCanValid() && car_state.getMeterDimmed();
+    scene.meter_dimmed_brightness = dimmed ? 10 + car_state.getMeterBrightness() * 2 / 5 : -1;
     if (scene.experimental_mode_via_wheel) {
       scene.steering_wheel_car = sm["carState"].getCarState().getSteeringWheelCar();
     }
@@ -68,7 +72,6 @@ static void update_state(UIState *s) {
       scene.turn_signal_left = sm["carState"].getCarState().getLeftBlinker();
       scene.turn_signal_right = sm["carState"].getCarState().getRightBlinker();
     }
-    scene.toyota_accel_profile = sm["carState"].getCarState().getAccelProfile();
   }
   if (sm.updated("selfdriveState")) {
     scene.experimental_mode = sm["selfdriveState"].getSelfdriveState().getExperimentalMode();
@@ -82,6 +85,11 @@ static void update_state(UIState *s) {
   }
   scene.started = sm["deviceState"].getDeviceState().getStarted() && scene.ignition;
   scene.alka_active = sm["topControlsState"].getTopControlsState().getAlkaActive();
+  scene.selfdrive_lost = scene.started && sm.rcv_frame("selfdriveState") >= scene.started_frame &&
+                         sm.frame - sm.rcv_frame("selfdriveState") > UI_FREQ;
+  scene.steering_paused = scene.started && (sm["selfdriveState"].getSelfdriveState().getActive() || scene.alka_active) &&
+                          sm.rcv_frame("carControl") >= scene.started_frame && !sm["carControl"].getCarControl().getLatActive() &&
+                          sm["carState"].getCarState().getVEgo() > 1.;  // it never steers when nearly stopped
 
   auto params = Params();
   scene.recording_audio = params.getBool("RecordAudio") && scene.started;
@@ -92,6 +100,7 @@ void ui_update_params(UIState *s) {
   s->scene.is_metric = params.getBool("IsMetric");
   s->scene.lite = getenv("LITE");
   UIScene &scene = s->scene;
+  scene.meter_brightness = params.getBool("MeterBrightness");
   scene.onroadScreenOff = params.getBool("OnroadScreenOff");
   scene.driving_personalities_ui_wheel = params.getBool("DrivingPersonalitiesUIWheel");
   scene.tim_signals = params.getBool("TimSignals");
@@ -104,7 +113,24 @@ void ui_live_update_params(UIState *s) {
   if (scene.driving_personalities_ui_wheel) {
     scene.personality_profile = params.getInt("LongitudinalPersonality");
   }
-  scene.friday_toyota_scene_presets = params.getBool("FridayToyotaScenePresets");
+}
+
+// The web server can't subscribe to carState itself, since msgq only has room for 15 subscribers.
+// This is repeated while the car is in park, because it only counts for a few seconds.
+static void update_in_park(UIState *s) {
+  static Params params(Path::shm_path() + "/params");
+  static int prev = -1;
+  SubMaster &sm = *(s->sm);
+  const bool recent = (sm.frame - sm.rcv_frame("carState")) < UI_FREQ;
+  const bool in_park = s->scene.started && recent &&
+                       sm["carState"].getCarState().getGearShifter() == cereal::CarState::GearShifter::PARK;
+  const bool changed = in_park != prev;
+  if (in_park && (changed || sm.frame % UI_FREQ == 0)) {
+    params.putInt("InPark", seconds_since_boot());
+  } else if (!in_park && changed) {
+    params.remove("InPark");
+  }
+  prev = in_park;
 }
 
 void UIState::updateStatus() {
@@ -150,7 +176,7 @@ UIState::UIState(QObject *parent) : QObject(parent) {
     "modelV2", "controlsState", "liveCalibration", "radarState", "deviceState",
     "pandaStates", "carParams", "driverMonitoringState", "carState", "driverStateV2",
     "wideRoadCameraState", "managerState", "selfdriveState", "longitudinalPlan",
-    "topControlsState", "longitudinalPlanTOP", "carControl",
+    "topControlsState", "longitudinalPlanTOP", "carControl", "modelExt",
   });
   scene.wide_cam = false;
   scene.longitudinal_control = false;
@@ -166,6 +192,7 @@ UIState::UIState(QObject *parent) : QObject(parent) {
 void UIState::update() {
   update_sockets(this);
   update_state(this);
+  update_in_park(this);
   updateStatus();
 
   if (sm->frame % UI_FREQ == 0) {
@@ -216,6 +243,14 @@ void Device::updateBrightness(const UIState &s) {
 
     // Scale back to 10% to 100%
     clipped_brightness = std::clamp(100.0f * clipped_brightness, 10.0f, 100.0f);
+  }
+
+  // The camera takes a while to adapt in a tunnel, the instrument cluster dims with the headlights right away
+  if (s.scene.started && s.scene.meter_dimmed_brightness >= 0) {
+    clipped_brightness = std::min<float>(clipped_brightness, s.scene.meter_dimmed_brightness);
+    if (brightness_filter.x() > s.scene.meter_dimmed_brightness) {
+      brightness_filter.reset(s.scene.meter_dimmed_brightness);
+    }
   }
 
   int brightness = brightness_filter.update(clipped_brightness);

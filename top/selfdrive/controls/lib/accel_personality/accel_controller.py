@@ -21,29 +21,9 @@ class AccelController:
     self.params = Params()
     self.personality = AccelPersonality.stock
     self.frame = 0
-    self.accel_profile_init = False
-    self.prev_car_accel_profile = None
-    self.toyota_drive_mode_enabled = self.params.get_bool("ToyotaDriveMode")
-    self.friday_toyota_scene_presets_enabled = self.params.get_bool("FridayToyotaScenePresets")
-
-  def update_from_carstate(self, carstate):
-    if self.friday_toyota_scene_presets_enabled:
-      return False
-
-    if (self.toyota_drive_mode_enabled and hasattr(carstate, 'accelProfile') and carstate.accelProfile is not None):
-
-      if (not self.accel_profile_init or carstate.accelProfile != self.prev_car_accel_profile):
-        self.params.put_nonblocking('AccelPersonality', int(carstate.accelProfile))
-        self.personality = carstate.accelProfile
-        self.accel_profile_init = True
-        self.prev_car_accel_profile = carstate.accelProfile
-        return True
-    return False
 
   def _update_personality_from_param(self):
     if self.frame % int(1. / DT_MDL) == 0:
-      self.toyota_drive_mode_enabled = self.params.get_bool("ToyotaDriveMode")
-      self.friday_toyota_scene_presets_enabled = self.params.get_bool("FridayToyotaScenePresets")
       personality_int = self.params.get("AccelPersonality")
       if personality_int is not None:
         if int(personality_int) in [AccelPersonality.stock, AccelPersonality.normal, AccelPersonality.eco, AccelPersonality.sport]:
@@ -85,12 +65,6 @@ class AccelController:
   def is_personality_enabled(self, accel_personality: int = AccelPersonality.stock) -> bool:
     return bool(self.personality != AccelPersonality.stock)
 
-  def update(self, carstate=None):
+  def update(self):
     self.frame += 1
-
-    toyota_updated = False
-    if carstate is not None:
-      toyota_updated = self.update_from_carstate(carstate)
-
-    if not toyota_updated:
-      self._update_personality_from_param()
+    self._update_personality_from_param()

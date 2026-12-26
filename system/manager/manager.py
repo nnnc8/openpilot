@@ -11,11 +11,13 @@ import cereal.messaging as messaging
 import openpilot.system.sentry as sentry
 from openpilot.common.params import Params, ParamKeyFlag
 from openpilot.common.text_window import TextWindow
+from openpilot.system.fleetmanager.settings_backup import finish_restore
 from openpilot.system.hardware import HARDWARE
 from openpilot.system.manager.helpers import unblock_stdout, write_onroad_params, save_bootlog
 from openpilot.system.manager.process import ensure_running
 from openpilot.system.manager.process_config import managed_processes
 from openpilot.system.athena.registration import register, UNREGISTERED_DONGLE_ID
+from openpilot.system.updated.previous_version import get_failed_build
 from openpilot.common.swaglog import cloudlog, add_file_handler
 from openpilot.system.version import get_build_metadata, terms_version, training_version
 from openpilot.system.hardware.hw import Paths
@@ -89,6 +91,9 @@ def manager_init() -> None:
     if default_value is not None and params.get(k) is None:
       params.put(k, default_value)
 
+  # the power can be cut while the settings are being restored
+  finish_restore(params)
+
   # Create folders needed for msgq
   try:
     os.mkdir(Paths.shm_path())
@@ -109,6 +114,12 @@ def manager_init() -> None:
   params.put_bool("IsTestedBranch", build_metadata.tested_channel)
   params.put_bool("IsReleaseBranch", build_metadata.release_channel)
   params.put("HardwareSerial", serial)
+
+  # updated also does this, but it takes a while, and doesn't start when the car is already on
+  failed_build = get_failed_build()
+  if failed_build is not None and failed_build.previous == build_metadata.openpilot.git_commit:
+    from openpilot.selfdrive.selfdrived.alertmanager import set_offroad_alert
+    set_offroad_alert("Offroad_BuildFailed", True, extra_text=str(failed_build))
 
   # set dongle id
   reg_res = register(show_spinner=True)

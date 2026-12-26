@@ -124,6 +124,8 @@ def test_the_device_does_not_show_that_this_page_exists():
   start = texts.index("<name>PhonePagePopup</name>")
   assert secret.search(texts, start)
   assert not secret.search(texts[:start] + texts[texts.index("</context>", start):])
+  # shown before an update is installed
+  assert not secret.search(Path(BASEDIR, "RELEASES.md").read_text().split("\n\n", 1)[0])
 
 
 def test_login_page_does_not_tell_where_the_password_is(client):

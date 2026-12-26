@@ -53,6 +53,7 @@ TOGGLES = {
 CHOICES = {
   "LongitudinalPersonality": ("駕駛風格", ("積極", "標準", "輕鬆")),
   "AccelPersonality": ("加速風格", ("運動", "普通", "節能", "原廠")),
+  "CameraRightOfCenter": ("鏡頭偏右修正", ("不修正", "5公分", "10公分", "15公分", "20公分", "25公分")),
 }
 
 

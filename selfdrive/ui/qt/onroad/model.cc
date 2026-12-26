@@ -31,6 +31,7 @@ void ModelRenderer::draw(QPainter &painter, const QRect &rect_param) {
   clip_region = surface_rect.adjusted(-CLIP_MARGIN, -CLIP_MARGIN, CLIP_MARGIN, CLIP_MARGIN);
   longitudinal_control = sm["carParams"].getCarParams().getOpenpilotLongitudinalControl();
   path_offset_z = sm["liveCalibration"].getLiveCalibration().getHeight()[0];
+  camera_right_of_center = sm["modelExt"].getModelExt().getCameraRightOfCenter();
 
   painter.save();
 
@@ -142,7 +143,7 @@ void ModelRenderer::drawLead(QPainter &painter, const cereal::RadarState::LeadDa
 
 // Projects a point in car to space to the corresponding point in full frame image space.
 bool ModelRenderer::mapToScreen(float in_x, float in_y, float in_z, QPointF *out) {
-  Eigen::Vector3f input(in_x, in_y, in_z);
+  Eigen::Vector3f input(in_x, in_y - camera_right_of_center, in_z);
   auto pt = car_space_transform * input;
   *out = QPointF(pt.x() / pt.z(), pt.y() / pt.z());
   return clip_region.contains(*out);

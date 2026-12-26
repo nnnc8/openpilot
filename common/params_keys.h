@@ -152,6 +152,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CoastMode", {PERSISTENT, BOOL, "0"}},
     {"EarlyLeadBraking", {PERSISTENT, BOOL, "0"}},
     {"EarlySteerCut", {PERSISTENT, BOOL, "0"}},
+    {"CameraRightOfCenter", {PERSISTENT, INT, "0"}},  // steps of 5 cm
     {"CarModel", {PERSISTENT, STRING, "[-Not selected-]"}},
     {"DrivingModel", {PERSISTENT, STRING}},  // of older versions, see tools/model_selector.py
     {"DrivingModelName", {PERSISTENT, STRING}},

@@ -100,6 +100,13 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     tr("Toyota's steering can cut out for a while when the wheel turns quickly for too long. This lets go for a split second at a lower turning speed to avoid that."),
     "../assets/icons/friday_lateral.svg", next_start);
 
+  // CAMERA_RIGHT_OF_CENTER in modeld.py. Only to the right, because the other way would bring the car closer to oncoming traffic
+  auto camera_right = new ButtonParamControl("CameraRightOfCenter", tr("Camera Right of Center"),
+    tr("The camera is kept in the middle of the lane, so the car drives too far left when this device is mounted right of the car's center. "
+       "Measure how far, and pick the closest: the car then moves that much to the right. "
+       "Set this back to none if you move the device to the center. Takes effect from the next start."),
+    "../assets/icons/friday_lateral.svg", {tr("None"), tr("5 cm"), tr("10 cm"), tr("15 cm"), tr("20 cm"), tr("25 cm")}, 150);
+
   // Following and braking
   FridayToggle *stock_long = addToggle("toyota_stock_long", tr("Use Toyota Stock Longitudinal Control"),
     tr("Toyota's own cruise control does the accelerating and braking, and openpilot only steers. Experimental mode and the driving and acceleration personalities have no effect then."),
@@ -207,7 +214,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     main_layout->setCurrentWidget(home);
   });
 
-  addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause, early_steer_cut});
+  addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause, early_steer_cut, camera_right});
   addGroup(tr("Following and braking"), {stock_long, dynamic_follow, high_speed_gap, early_lead_braking, coast_mode, smooth_stops, vision_turns, brake_hold, brake_hold_guarded, brake_hold_on_press, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
   addGroup(tr("Alerts and other"), {lead_departure, green_light, dash_chime, quiet, meter_brightness, screen_off, auto_lock, car});

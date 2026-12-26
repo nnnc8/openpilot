@@ -38,15 +38,18 @@ def test_round_trip(user, vehicle):  # noqa: F811
     params.put_bool(key, True)
   params.put("LongitudinalPersonality", 0)
   params.put("AccelPersonality", 2)
+  params.put("CameraRightOfCenter", 3)
   exported = user.get("/api/settings/backup.json").json
   for key in TOGGLES:
     params.put_bool(key, False)
   params.put("LongitudinalPersonality", 1)
   params.remove("AccelPersonality")
+  params.put("CameraRightOfCenter", 0)
 
   preview = user.post("/api/settings/preview", json={"backup": exported}).json
   assert len(preview["changes"]) == len(TOGGLES) + len(CHOICES) and preview["unknown"] == 0
   assert {"key": "AccelPersonality", "name": "加速風格", "from": "未設定", "to": "節能"} in preview["changes"]
+  assert {"key": "CameraRightOfCenter", "name": "鏡頭偏右修正", "from": "不修正", "to": "15公分"} in preview["changes"]
   assert not params.get_bool("SmoothStops")  # a preview changes nothing
 
   assert user.post("/api/settings/restore", json={"backup": exported}).json["changes"] == preview["changes"]

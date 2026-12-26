@@ -42,6 +42,7 @@ DEFAULT_MODEL_DIR = Path(__file__).parent / 'models'
 
 LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
+CAMERA_RIGHT_OF_CENTER = (0.0, 0.05, 0.10, 0.15, 0.20, 0.25)  # m, for each value of CameraRightOfCenter
 
 
 def model_cache_root() -> Path:
@@ -57,6 +58,11 @@ def resolve_model_dir() -> Path:
                   for name in ('driving_vision', 'driving_policy')
                   for suffix in ('tinygrad', 'metadata'))
   return active_dir if has_supercombo or has_split else DEFAULT_MODEL_DIR
+
+
+def get_camera_right_of_center(params: Params) -> float:
+  choice = params.get("CameraRightOfCenter", return_default=True)
+  return CAMERA_RIGHT_OF_CENTER[choice] if choice in range(len(CAMERA_RIGHT_OF_CENTER)) else 0.0
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
@@ -471,6 +477,7 @@ def main(demo=False):
 
   DH = DesireHelper()
   RED = RoadEdgeDetector(params.get_bool("road_edge_detection"))
+  camera_right_of_center = get_camera_right_of_center(params)
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame
@@ -514,8 +521,9 @@ def main(demo=False):
     if sm.updated["liveCalibration"] and sm.seen['roadCameraState'] and sm.seen['deviceState']:
       device_from_calib_euler = np.array(sm["liveCalibration"].rpyCalib, dtype=np.float32)
       dc = DEVICE_CAMERAS[(str(sm['deviceState'].deviceType), str(sm['roadCameraState'].sensor))]
-      model_transform_main = get_warp_matrix(device_from_calib_euler, dc.ecam.intrinsics if main_wide_camera else dc.fcam.intrinsics, False).astype(np.float32)
-      model_transform_extra = get_warp_matrix(device_from_calib_euler, dc.ecam.intrinsics, True).astype(np.float32)
+      model_transform_main = get_warp_matrix(device_from_calib_euler, dc.ecam.intrinsics if main_wide_camera else dc.fcam.intrinsics, False,
+                                             camera_right_of_center).astype(np.float32)
+      model_transform_extra = get_warp_matrix(device_from_calib_euler, dc.ecam.intrinsics, True, camera_right_of_center).astype(np.float32)
       live_calib_seen = True
 
     traffic_convention = np.zeros(2)
@@ -575,6 +583,7 @@ def main(demo=False):
       RED.update(modelv2_send.modelV2.roadEdgeStds, modelv2_send.modelV2.laneLineProbs)
       model_ext_send.modelExt.leftEdgeDetected = RED.left_edge_detected
       model_ext_send.modelExt.rightEdgeDetected = RED.right_edge_detected
+      model_ext_send.modelExt.cameraRightOfCenter = camera_right_of_center
       DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob, RED.left_edge_detected, RED.right_edge_detected)
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
       modelv2_send.modelV2.meta.laneChangeDirection = DH.lane_change_direction

@@ -1,3 +1,13 @@
+這次更新內容
+========================
+* 以後每次安裝前，這裡會用中文列出這次改了什麼
+
+<!--
+The list above is what the comma three shows before it installs an update. Everything below this comment isn't shown.
+With every change, write what is different for the driver, in short Chinese sentences. Replace the lines of the last
+version, unless it was never installed. common/tests/test_release_notes.py fails when they are still the old ones.
+-->
+
 Version 0.10.1 (2025-09-08)
 ========================
 * New driving model #36114

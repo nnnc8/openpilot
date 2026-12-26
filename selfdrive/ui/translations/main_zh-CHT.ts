@@ -1764,6 +1764,38 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <source>Alerts and other</source>
         <translation>提示與其他</translation>
     </message>
+    <message>
+        <source>Camera Right of Center</source>
+        <translation>鏡頭偏右修正</translation>
+    </message>
+    <message>
+        <source>The camera is kept in the middle of the lane, so the car drives too far left when this device is mounted right of the car&apos;s center. Measure how far, and pick the closest: the car then moves that much to the right. Set this back to none if you move the device to the center. Takes effect from the next start.</source>
+        <translation>系統會讓鏡頭走在車道中央。這台裝置裝在車子正中央的右邊時，車身就會偏左。請量出鏡頭偏右幾公分，選最接近的數字，車子會往右修正那麼多。把裝置移到正中央後，請改回「不修正」。重新發動後生效。</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>不修正</translation>
+    </message>
+    <message>
+        <source>5 cm</source>
+        <translation>5公分</translation>
+    </message>
+    <message>
+        <source>10 cm</source>
+        <translation>10公分</translation>
+    </message>
+    <message>
+        <source>15 cm</source>
+        <translation>15公分</translation>
+    </message>
+    <message>
+        <source>20 cm</source>
+        <translation>20公分</translation>
+    </message>
+    <message>
+        <source>25 cm</source>
+        <translation>25公分</translation>
+    </message>
 </context>
 <context>
     <name>TogglesPanel</name>

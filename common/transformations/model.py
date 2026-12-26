@@ -3,6 +3,8 @@ import numpy as np
 from openpilot.common.transformations.orientation import rot_from_euler
 from openpilot.common.transformations.camera import get_view_frame_from_calib_frame, view_frame_from_device_frame, _ar_ox_fisheye
 
+CAMERA_HEIGHT = 1.22  # m above the road, where the calibration starts from
+
 # segnet
 SEGNET_SIZE = (512, 384)
 
@@ -62,9 +64,20 @@ calib_from_medmodel = np.linalg.inv(medmodel_frame_from_calib_frame[:, :3])
 calib_from_sbigmodel = np.linalg.inv(sbigmodel_frame_from_calib_frame[:, :3])
 
 # This function is verified to give similar results to xx.uncommon.utils.transform_img
-def get_warp_matrix(device_from_calib_euler: np.ndarray, intrinsics: np.ndarray, bigmodel_frame: bool = False) -> np.ndarray:
+def get_warp_matrix(device_from_calib_euler: np.ndarray, intrinsics: np.ndarray, bigmodel_frame: bool = False,
+                    camera_right_of_center: float = 0.0) -> np.ndarray:
+  """
+  The model keeps the camera in the middle of the lane, and the calibration only corrects how the camera is rotated.
+  With camera_right_of_center (meters) the model sees the road as from the middle of the car. A point of the road that is y to the
+  right of the car's middle is y - camera_right_of_center to the right of the camera. That's exact for the surface of the road, and
+  changes nothing at the horizon, so the calibration isn't affected.
+  """
   calib_from_model = calib_from_sbigmodel if bigmodel_frame else calib_from_medmodel
   device_from_calib = rot_from_euler(device_from_calib_euler)
   camera_from_calib = intrinsics @ view_frame_from_device_frame @ device_from_calib
+  if camera_right_of_center != 0.0:
+    camera_from_center = np.eye(3)
+    camera_from_center[1, 2] = -camera_right_of_center / CAMERA_HEIGHT
+    camera_from_calib = camera_from_calib @ camera_from_center
   warp_matrix: np.ndarray = camera_from_calib @ calib_from_model
   return warp_matrix

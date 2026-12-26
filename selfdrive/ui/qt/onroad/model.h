@@ -25,6 +25,7 @@ private:
   float lane_line_probs[4] = {};
   float road_edge_stds[2] = {};
   float path_offset_z = 1.22f;
+  float camera_right_of_center = 0.0f;
   QPolygonF track_vertices;
   QPolygonF lane_line_vertices[4] = {};
   QPolygonF road_edge_vertices[2] = {};

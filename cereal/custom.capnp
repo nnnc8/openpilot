@@ -119,6 +119,7 @@ struct LongitudinalPlanTOP @0xaedffd8f31e7b55d {
 struct ModelExt @0xf35cc4560bbf6ec2 {
   leftEdgeDetected @0 :Bool;
   rightEdgeDetected @1 :Bool;
+  cameraRightOfCenter @2 :Float32;  # m, modelV2 is relative to the middle of the car instead of the camera when it isn't 0
 }
 
 struct LiveMapDataTOP @0xda96579883444c35 {

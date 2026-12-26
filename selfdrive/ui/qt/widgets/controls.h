@@ -293,8 +293,10 @@ public:
   }
 
   void refresh() {
-    int value = atoi(params.get(key).c_str());
-    button_group->button(value)->setChecked(true);
+    // another version can have saved a value that has no button here
+    if (QAbstractButton *button = button_group->button(atoi(params.get(key).c_str()))) {
+      button->setChecked(true);
+    }
   }
 
   void showEvent(QShowEvent *event) override {

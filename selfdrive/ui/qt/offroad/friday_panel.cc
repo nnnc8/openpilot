@@ -182,6 +182,18 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     tr("Short reminders beep from the car instead of this device. Repeating and urgent warnings, and engaging and disengaging, still sound here."),
     "../assets/icons/friday_quiet.svg", next_start);
 
+  FridayToggle *cluster_steering = addToggle("ClusterSteeringStatus", tr("Steering Status in the Instrument Cluster"),
+    tr("The lane icon in the instrument cluster turns green once this device has steered for a second, and white as soon as it stops. If this device crashes, it can take a few seconds to turn white. Keep your hands on the wheel, also while it's green."),
+    "../assets/icons/friday_lateral.svg", next_start);
+
+  FridayToggle *assist_loss = addToggle("AssistLossWarning", tr("Warn When the Assistance Stops"),
+    tr("Also without cruise control, sounds an alarm when the steering stops because of a fault in the car or in this device, or when the brake hold lets go by itself. Beeps a few times when this device gets too hot, because the steering and the brake hold may stop, or when a program stops, because the steering may get worse. There may be no second warning when it does stop. For the steering, the instrument cluster can also ask you to hold the wheel."),
+    "../assets/icons/friday_quiet.svg", next_start);
+
+  FridayToggle *distance_bookmark = addToggle("DistanceButtonBookmark", tr("Mark This Moment with the Distance Button"),
+    tr("While cruise control is off, press the distance button on the steering wheel to keep the recording of this moment. A sound confirms it. The button then only changes the driving personality and experimental mode while cruise control is on."),
+    "../assets/icons/friday_follow.svg", next_start);
+
   FridayToggle *auto_lock = addToggle("AutoLockDoors", tr("Lock the Doors When You Leave"),
     tr("In park with the car on, locks the doors when you have got out, all doors are closed and the car sounds its warning because the key is gone. If this device doesn't hear that it won't lock, so check the doors before you leave. It also locks with other people inside. Never leave a child in the car."),
     "../assets/icons/friday_car_select.svg", next_start);
@@ -217,7 +229,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
   addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause, early_steer_cut, camera_right});
   addGroup(tr("Following and braking"), {stock_long, dynamic_follow, high_speed_gap, early_lead_braking, coast_mode, smooth_stops, vision_turns, brake_hold, brake_hold_guarded, brake_hold_on_press, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
-  addGroup(tr("Alerts and other"), {lead_departure, green_light, dash_chime, quiet, meter_brightness, screen_off, auto_lock, car});
+  addGroup(tr("Alerts and other"), {cluster_steering, assist_loss, lead_departure, green_light, dash_chime, distance_bookmark, quiet, meter_brightness, screen_off, auto_lock, car});
   tabs_layout->addStretch(1);
   tabs->button(0)->setChecked(true);
 

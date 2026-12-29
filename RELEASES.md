@@ -1,7 +1,9 @@
 這次更新內容
 ========================
-* 以後每次安裝前，這裡會用中文列出這次改了什麼
-* 開車時也能用 SSH，但只能讀取狀態和紀錄
+* 可選：系統轉向時，儀表板的車道圖示變綠
+* 可選：轉向故障或煞停維持自己放開時會警告
+* 可選：沒開定速時，按車距鍵可標記此刻
+* 修正：開啟安靜模式時，緊接著的警示音可能沒有聲音
 
 <!--
 The list above is what the comma three shows before it installs an update. Everything below this comment isn't shown.

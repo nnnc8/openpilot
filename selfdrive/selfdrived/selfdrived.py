@@ -19,6 +19,8 @@ from openpilot.common.gps import get_gps_location_service
 from openpilot.selfdrive.car.car_specific import CarSpecificEvents
 from openpilot.selfdrive.controls.lib.blinker_pause import BlinkerPause
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
+from openpilot.selfdrive.selfdrived.assist_loss import AssistLoss
+from openpilot.selfdrive.selfdrived.bookmark_button import BookmarkButton, ReminderGap
 from openpilot.selfdrive.selfdrived.events import Events, ET
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.green_light import GreenLight
@@ -138,6 +140,9 @@ class SelfdriveD(CruiseHelper):
     self.green_light = GreenLight(self.params)
     self.blinker_pause = BlinkerPause(self.params)
     self.steering_pause = SteeringPause(self.params)
+    self.assist_loss = AssistLoss(self.params)
+    self.bookmark_button = BookmarkButton(self.params)
+    self.reminder_gap = ReminderGap()
 
     # some comma three with NVMe experience NVMe dropouts mid-drive that
     # cause loggerd to crash on write, so ignore it only on that platform
@@ -239,20 +244,37 @@ class SelfdriveD(CruiseHelper):
 
     # controlsd pauses the steering with the same logic. Only say so if it would be steering otherwise
     alka_available = self.alka and CS.cruiseState.available and CS.gearShifter != car.CarState.GearShifter.reverse
-    if self.blinker_pause.update(CS) and (self.active or alka_available) and not CS.standstill and not self.steering_pause.paused:
+    blinker_paused = self.blinker_pause.update(CS)
+    if blinker_paused and (self.active or alka_available) and not CS.standstill and not self.steering_pause.paused:
       self.events.add(EventName.blinkerSteeringPaused)
+
+    self.assist_loss.update(CS, self.sm)
 
     # The always-on steering stops with the model. The alarm lasts until the driver steers, the text until the model is back.
     # While openpilot is active, its own soft disable alerts come first
-    if self.sm.alive['modelV2'] or not self.sm.seen['modelV2']:
+    if self.sm.alive['modelV2'] or not (self.sm.seen['modelV2'] or self.assist_loss.started):
       self.steering_taken_over = False
-    elif alka_available and not self.active and not CS.standstill:
+    elif alka_available and not self.active and not CS.standstill and not (self.assist_loss.enabled and self.assist_loss.old_car_state):
       self.events.add(EventName.steeringUnavailable if self.steering_taken_over else EventName.steeringModelLost)
       self.steering_taken_over |= CS.steeringPressed
 
     # A temporary fault releases the wheel. openpilot's own soft disable alert says so, but only while it is active
     if EventName.steerTempUnavailable in self.events.names and alka_available and not self.active:
       self.events.add(EventName.steerTempUnavailableAlwaysOn)
+
+    # Other reasons why the always-on steering or the brake hold stop by themselves
+    always_on = self.alka and CS.cruiseState.available and not self.active
+    paused = CS.standstill or CS.gearShifter == car.CarState.GearShifter.reverse or blinker_paused or self.steering_pause.paused
+    if self.assist_loss.steering_lost(CS, always_on, paused):
+      self.events.add(EventName.steeringAssistLost)
+    if self.assist_loss.brake_hold_lost(CS, self.CS_prev):
+      self.events.add(EventName.brakeHoldLost)
+    if self.assist_loss.unsent:  # it's only on in an old carState, and must not be confirmed again after the alarm
+      self.events.remove(EventName.automaticBrakehold)
+    if self.assist_loss.process_stopped(self.sm, always_on and not paused):
+      self.events.add(EventName.steeringProcessStopped)
+    if self.assist_loss.overheating(self.sm, (always_on and not paused) or CS.brakeholdGovernor):
+      self.events.add(EventName.deviceOverheating)
 
     # Create events for temperature, disk space, and memory
     if self.sm['deviceState'].thermalStatus >= ThermalStatus.red:
@@ -451,10 +473,16 @@ class SelfdriveD(CruiseHelper):
         self.events.add(EventName.modeldLagging)
 
 
-    CruiseHelper.update(self, CS, self.events, self.experimental_mode)
+    # While it marks this moment, the distance button changes nothing else
+    bookmark_press = self.bookmark_button.update(CS, self.enabled or CS.cruiseState.enabled)
+    if self.bookmark_button.marked and not not_running & {'loggerd', 'feedbackd'}:  # it's only saved with these
+      self.events.add(EventName.bookmarkedByButton)
+
+    if not bookmark_press:
+      CruiseHelper.update(self, CS, self.events, self.experimental_mode)
 
     # Decrement personality on distance button press
-    if self.CP.openpilotLongitudinalControl:
+    if self.CP.openpilotLongitudinalControl and not bookmark_press:
       if any(not be.pressed and be.type == ButtonType.gapAdjustCruise for be in CS.buttonEvents):
         if not self.experimental_mode_switched:
           self.personality = (self.personality - 1) % 3
@@ -540,6 +568,8 @@ class SelfdriveD(CruiseHelper):
     ss.alertStatus = self.AM.current_alert.alert_status
     ss.alertType = self.AM.current_alert.alert_type
     ss.alertSound = self.AM.current_alert.audible_alert
+    if self.bookmark_button.enabled and self.reminder_gap.update(self.AM, self.sm.frame):
+      ss.alertSound = car.CarControl.HUDControl.AudibleAlert.none
     ss.alertHudVisual = self.AM.current_alert.visual_alert
 
     self.pm.send('selfdriveState', ss_msg)

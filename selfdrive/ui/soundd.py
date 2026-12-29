@@ -13,6 +13,7 @@ from openpilot.common.realtime import Ratekeeper
 from openpilot.common.retry import retry
 from openpilot.common.swaglog import cloudlog
 
+from openpilot.selfdrive.selfdrived.assist_loss import AlertsLost
 from openpilot.system import micd
 from openpilot.common.params import Params
 
@@ -20,6 +21,7 @@ SAMPLE_RATE = 48000
 SAMPLE_BUFFER = 4096 # (approx 100ms)
 MAX_VOLUME = 1.0
 MIN_VOLUME = 0.1
+SERVICES = ['selfdriveState', 'soundPressure', 'topControlsState']
 SELFDRIVE_STATE_TIMEOUT = 5 # 5 seconds
 FILTER_DT = 1. / (micd.SAMPLE_RATE / micd.FFT_SAMPLES)
 BRAKEHOLD_VOLUME_BOOST = 2.5
@@ -59,6 +61,9 @@ def check_selfdrive_timeout_alert(sm):
 
 
 class Soundd:
+  requested = ('', AudibleAlert.none)
+  distance_button_bookmark = False
+
   def __init__(self):
     self.load_sounds()
     self.params = Params()
@@ -72,6 +77,10 @@ class Soundd:
     self.dash_chimes = False
 
     self.spl_filter_weighted = FirstOrderFilter(0, 2.5, FILTER_DT, initialized=False)
+
+    self.distance_button_bookmark = self.params.get_bool("DistanceButtonBookmark")
+    self.assist_loss_warning = self.params.get_bool("AssistLossWarning")
+    self.alerts_lost = AlertsLost(delay=SELFDRIVE_STATE_TIMEOUT, duration=10.)
 
     try:
       self.quiet_drive = self.params.get_bool("QuietDrive")
@@ -117,7 +126,7 @@ class Soundd:
         self.current_sound_frame += frames_to_write
 
       if self.quiet_drive and self.current_alert in [AudibleAlert.engage, AudibleAlert.disengage]:
-        self.current_volume = 0
+        return np.zeros(frames, dtype=np.float32)  # not the volume, the next sound may be an alarm
       gain = sound_list[self.current_alert][2]
       return np.clip(ret * self.current_volume * gain, -1.0, 1.0)
     return ret * self.current_volume
@@ -138,13 +147,22 @@ class Soundd:
       new_alert = sm['selfdriveState'].alertSound.raw
       if new_alert in DASH_CHIME_ALERTS and self.car_plays_chimes():
         new_alert = AudibleAlert.none
+      # selfdrived lets go of the sound at the start of the next reminder when it comes right away, see bookmark_button.py
+      alert_type = sm['selfdriveState'].alertType
+      if self.distance_button_bookmark and new_alert == self.current_alert == AudibleAlert.prompt and self.requested == (alert_type, AudibleAlert.none):
+        self.current_sound_frame = 0
+      self.requested = (alert_type, new_alert)
       self.update_alert(new_alert)
-    elif check_selfdrive_timeout_alert(sm):
+    elif self.always_on_alerts_lost(sm) or check_selfdrive_timeout_alert(sm):
       self.update_alert(AudibleAlert.warningImmediate)
       self.selfdrive_timeout_alert = True
-    elif self.selfdrive_timeout_alert:
+    elif self.selfdrive_timeout_alert or (self.assist_loss_warning and time.monotonic() - sm.recv_time['selfdriveState'] > SELFDRIVE_STATE_TIMEOUT):
       self.update_alert(AudibleAlert.none)
       self.selfdrive_timeout_alert = False
+
+  def always_on_alerts_lost(self, sm) -> bool:
+    steering = sm.alive['topControlsState'] and sm['topControlsState'].alkaActive
+    return bool(self.assist_loss_warning) and self.alerts_lost.update(sm, steering)
 
   def car_plays_chimes(self) -> bool:
     # card writes CarParams after soundd has started, so this keeps looking until it's there
@@ -170,7 +188,7 @@ class Soundd:
     # sounddevice must be imported after forking processes
     import sounddevice as sd
 
-    sm = messaging.SubMaster(['selfdriveState', 'soundPressure'])
+    sm = messaging.SubMaster(SERVICES)
 
     with self.get_stream(sd) as stream:
       rk = Ratekeeper(20)

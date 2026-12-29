@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 import cereal.messaging as messaging
@@ -55,6 +57,31 @@ def test_always_on_steering_stops_with_the_model():
   active = [steering(i) for i in range(500)]
   stop = active.index(False) / 100
   assert MODEL_STOPS < stop < MODEL_STOPS + 0.5 and not any(active[int(stop * 100):])
+
+
+@pytest.mark.parametrize("warning, stopped_until, asks", [(True, 0., (1., 15.)), (True, 30., (30., 44.)), (False, 0., None)])
+def test_cluster_asks_to_hold_the_wheel_without_selfdrived(settings, monkeypatch, warning, stopped_until, asks):
+  settings.put_bool("AssistLossWarning", warning)
+  controls = Controls()
+  controls.sm.alive['modelV2'] = True
+  now = 1000.
+  monkeypatch.setattr(time, 'monotonic', lambda: now)
+  controls.sm.recv_time['selfdriveState'] = 1000.
+
+  def asked():
+    controls.sm.data['carState'] = car_state(standstill=now < 1000. + stopped_until)
+    CC, lac_log = controls.state_control()
+    controls.publish(CC, lac_log)
+    return CC.hudControl.visualAlert == VisualAlert.steerRequired
+
+  assert not asked()  # selfdrived hasn't started yet
+  controls.sm.seen['selfdriveState'] = True
+  times = []
+  for i in range(600):
+    now = 1000. + i / 10
+    if asked():
+      times.append(i / 10)
+  assert (times[0], times[-1]) == pytest.approx(asks, abs=0.11) if asks else not times
 
 
 class AlertTest:

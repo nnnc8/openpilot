@@ -20,11 +20,13 @@ from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl
 from openpilot.selfdrive.modeld.constants import LAT_SMOOTH_SECONDS
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
+from openpilot.selfdrive.selfdrived.assist_loss import AlertsLost
 
 State = log.SelfdriveState.OpenpilotState
 LaneChangeState = log.LaneChangeState
 LaneChangeDirection = log.LaneChangeDirection
 EventName = log.OnroadEvent.EventName
+VisualAlert = car.CarControl.HUDControl.VisualAlert
 
 ACTUATOR_FIELDS = tuple(car.CarControl.Actuators.schema.fields.keys())
 
@@ -64,6 +66,8 @@ class Controls:
     self.dp_atl = self.params.get_bool("dp_atl")
     self.alka_active = False
     self.blinker_pause = BlinkerPause(self.params)
+    self.assist_loss_warning = self.params.get_bool("AssistLossWarning")
+    self.alerts_lost = AlertsLost(delay=1., duration=14.)
 
   def update(self):
     self.sm.update(15)
@@ -182,6 +186,9 @@ class Controls:
     hudControl.leadDistanceBars = self.sm['selfdriveState'].personality.raw + 1
     hudControl.visualAlert = self.sm['selfdriveState'].alertHudVisual
     hudControl.audibleAlert = self.sm['selfdriveState'].alertSound
+    # soundd sounds the alarm, this shows it in the instrument cluster
+    if self.assist_loss_warning and self.alerts_lost.update(self.sm, self.alka_active):
+      hudControl.visualAlert = VisualAlert.steerRequired
 
     hudControl.rightLaneVisible = True
     hudControl.leftLaneVisible = True

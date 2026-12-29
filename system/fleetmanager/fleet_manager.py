@@ -523,7 +523,7 @@ def api_settings_restore():
 
 @app.route("/remote")
 def remote_page():
-  return render_template("remote.html")
+  return render_template("remote.html", hostname=remote_access.HOSTNAME)
 
 
 @app.route("/api/remote")

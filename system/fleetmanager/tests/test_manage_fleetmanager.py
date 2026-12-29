@@ -57,15 +57,17 @@ def test_recordings_are_written_to_the_disk(monkeypatch):
   assert synced == [DRIVE] * 4 + [PARK] * 5 + [OFF]
 
 
-@pytest.mark.parametrize("page, remote_access, state, expected", [
-  (True, True, OFF, True),
-  (True, True, PARK, True),
-  (True, True, DRIVE, False),
-  (True, False, OFF, False),
-  (True, False, PARK, False),
-  (False, True, OFF, False),  # nobody could turn it off
+@pytest.mark.parametrize("page, remote_access, ssh, state, full, driving", [
+  (True, True, True, OFF, True, False),
+  (True, True, False, PARK, True, False),
+  (True, True, True, DRIVE, False, True),
+  (True, True, False, DRIVE, False, False),
+  (True, False, True, OFF, False, False),
+  (True, False, True, DRIVE, False, False),
+  (False, True, True, OFF, False, False),  # nobody could turn it off
+  (False, True, True, DRIVE, False, False),
 ])
-def test_remote_access_only_runs_while_the_car_is_parked(monkeypatch, page, remote_access, state, expected):
+def test_only_the_limited_remote_access_runs_while_driving(monkeypatch, page, remote_access, ssh, state, full, driving):
   running = {}
 
   class FakeChild:
@@ -92,9 +94,10 @@ def test_remote_access_only_runs_while_the_car_is_parked(monkeypatch, page, remo
   params = Params()
   params.put_bool("fleetmanager", page)
   params.put_bool("RemoteAccess", remote_access)
+  params.put_bool("SshEnabled", ssh)
   with pytest.raises(SystemExit):
     manage_fleetmanager.main()
-  assert running == {"fleet_manager": page, "indexer": page, "remote_access": expected}
+  assert running == {"fleet_manager": page, "indexer": page, "remote_access": full, "remote_access_driving": driving}
 
 
 def test_remote_access_waits_until_the_car_is_really_parked(monkeypatch):
@@ -106,3 +109,17 @@ def test_remote_access_waits_until_the_car_is_really_parked(monkeypatch):
       started.append(timer.update(state))
       now += 1.
   assert started == [False] * 55 + [True] * 12 + [False] * 31
+
+
+def test_the_limited_remote_access_starts_late_and_stays_until_the_car_is_parked(monkeypatch):
+  now = 100.
+  monkeypatch.setattr(manage_fleetmanager.time, "monotonic", lambda: now)
+  parked, driving, states = manage_fleetmanager.ParkedTimer(), manage_fleetmanager.DrivingTimer(), []
+  for state, seconds in ((OFF, 40), (DRIVE, 35), (PARK, 10), (DRIVE, 5), (PARK, 40), (DRIVE, 5), (PARK, 40)):
+    for _ in range(seconds):
+      is_parked = parked.update(state)
+      is_driving = driving.update(state, is_parked)
+      assert not (is_parked and is_driving)
+      states.append("full" if is_parked else "limited" if is_driving else "none")
+      now += 1.
+  assert states == ["none"] * 30 + ["full"] * 10 + ["none"] * 30 + ["limited"] * 50 + ["full"] * 10 + ["none"] * 35 + ["full"] * 10

@@ -17,6 +17,7 @@
     <p>電腦也要安裝 Tailscale，並登入同一個帳號。然後在終端機輸入：</p>
     <pre id="command" class="log"></pre>
     <p>車子發動時只執行簡短的指令，開車前先確認指令已經結束。不要重新啟動 openpilot 或編譯。</p>
+    <p>開車時只能讀取狀態和紀錄，指令是 <code>ssh -p 2222 comma@{{ hostname }} status</code>。其他指令會被 C3 擋下。</p>
     <p id="expires" class="muted"></p>
   </section>
 

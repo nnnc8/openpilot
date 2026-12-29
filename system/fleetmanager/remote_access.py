@@ -1,7 +1,8 @@
 """Lets the owner reach SSH of this device from another network, with Tailscale.
 
-manage_fleetmanager.py only runs this while the car is off or in park, and it is turned on in the page. Everything is in ROOT, and nothing of
-the system is changed: Tailscale runs without root, and without a network interface, routes or DNS settings of its own.
+manage_fleetmanager.py only runs this while the car is off or in park, and it is turned on in the page. Out of park, it runs
+remote_access_driving.py instead, which can only read. Everything is in ROOT, and nothing of the system is changed: Tailscale runs without
+root, and without a network interface, routes or DNS settings of its own.
 """
 from __future__ import annotations
 
@@ -178,6 +179,7 @@ def clean_up() -> None:
   for path in ROOT.iterdir():
     if path.is_dir() and path.name != VERSION and (path.name == "download" or (path / "tailscaled").exists()):
       shutil.rmtree(path, ignore_errors=True)
+  (ROOT / "driving" / "tailscaled.state").unlink(missing_ok=True)  # only a copy, see remote_access_driving.py
 
 
 def check_state() -> None:
@@ -205,21 +207,34 @@ def _read_connection() -> dict[str, Any]:
     return {}
 
 
-def run() -> None:
-  """Returns when tailscaled ends, which it shouldn't."""
+def start_daemon(directory: Path, *arguments: str) -> subprocess.Popen[bytes]:
   SOCKET.unlink(missing_ok=True)
   # Without a TUN device, connections from the other devices of the owner arrive at 127.0.0.1. SSH still asks for a key.
   # The output can have the address for logging in, so it isn't kept in a log.
-  daemon = subprocess.Popen([str(get_programs() / "tailscaled"), "--tun=userspace-networking", f"--statedir={ROOT}", f"--socket={SOCKET}",
-                             "--port=0", "--no-logs-no-support"],
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=_end_with_parent)
+  return subprocess.Popen([str(get_programs() / "tailscaled"), "--tun=userspace-networking", f"--statedir={directory}", f"--socket={SOCKET}",
+                           "--port=0", "--no-logs-no-support", *arguments],
+                          env={**os.environ, "TS_DISABLE_TAILDROP": "1"},  # nobody can send files to the device
+                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=_end_with_parent)
+
+
+def wait_for_daemon(daemon: subprocess.Popen[bytes]) -> None:
+  end = time.monotonic() + START_TIMEOUT
+  while not SOCKET.exists():
+    if daemon.poll() is not None or time.monotonic() > end:
+      raise RemoteAccessError("Tailscale 無法啟動")
+    time.sleep(0.2)
+
+
+def get_up_command() -> list[str]:
+  return tailscale("up", "--reset", f"--hostname={HOSTNAME}", "--accept-dns=false", "--accept-routes=false")
+
+
+def run() -> None:
+  """Returns when tailscaled ends, which it shouldn't."""
+  daemon = start_daemon(ROOT)
   up = None
   try:
-    end = time.monotonic() + START_TIMEOUT
-    while not SOCKET.exists():
-      if daemon.poll() is not None or time.monotonic() > end:
-        raise RemoteAccessError("Tailscale 無法啟動")
-      time.sleep(0.2)
+    wait_for_daemon(daemon)
     write_status("running")
     checked = time.monotonic()
     while daemon.poll() is None:
@@ -229,7 +244,7 @@ def run() -> None:
           up = None
       if up is None or up.poll():  # not again after it worked
         # waits for the login, and changes nothing when there already is one
-        up = subprocess.Popen(tailscale("up", "--reset", f"--hostname={HOSTNAME}", "--accept-dns=false", "--accept-routes=false"),
+        up = subprocess.Popen(get_up_command(),
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=_end_with_parent)
       time.sleep(UP_INTERVAL)
     raise RemoteAccessError("Tailscale 停止了")

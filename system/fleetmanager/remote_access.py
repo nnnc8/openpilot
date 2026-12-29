@@ -179,6 +179,7 @@ def clean_up() -> None:
   for path in ROOT.iterdir():
     if path.is_dir() and path.name != VERSION and (path.name == "download" or (path / "tailscaled").exists()):
       shutil.rmtree(path, ignore_errors=True)
+  (ROOT / "driving" / "tailscaled.state").unlink(missing_ok=True)  # only a copy, see remote_access_driving.py
 
 
 def check_state() -> None:
@@ -206,12 +207,13 @@ def _read_connection() -> dict[str, Any]:
     return {}
 
 
-def start_daemon(*arguments: str) -> subprocess.Popen[bytes]:
+def start_daemon(directory: Path, *arguments: str) -> subprocess.Popen[bytes]:
   SOCKET.unlink(missing_ok=True)
   # Without a TUN device, connections from the other devices of the owner arrive at 127.0.0.1. SSH still asks for a key.
   # The output can have the address for logging in, so it isn't kept in a log.
-  return subprocess.Popen([str(get_programs() / "tailscaled"), "--tun=userspace-networking", f"--statedir={ROOT}", f"--socket={SOCKET}",
+  return subprocess.Popen([str(get_programs() / "tailscaled"), "--tun=userspace-networking", f"--statedir={directory}", f"--socket={SOCKET}",
                            "--port=0", "--no-logs-no-support", *arguments],
+                          env={**os.environ, "TS_DISABLE_TAILDROP": "1"},  # nobody can send files to the device
                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=_end_with_parent)
 
 
@@ -227,28 +229,15 @@ def get_up_command() -> list[str]:
   return tailscale("up", "--reset", f"--hostname={HOSTNAME}", "--accept-dns=false", "--accept-routes=false")
 
 
-def _open_ssh() -> bool:
-  try:
-    subprocess.run(tailscale("serve", "reset"), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   timeout=COMMAND_TIMEOUT, check=True)
-  except subprocess.SubprocessError:
-    return False
-  return True
-
-
 def run() -> None:
   """Returns when tailscaled ends, which it shouldn't."""
-  daemon = start_daemon()
+  daemon = start_daemon(ROOT)
   up = None
-  is_open = False
   try:
     wait_for_daemon(daemon)
     write_status("running")
     checked = time.monotonic()
     while daemon.poll() is None:
-      # remote_access_driving.py closes the port of the full SSH, and Tailscale remembers that
-      if not is_open:
-        is_open = _open_ssh()
       if up is not None and up.poll() == 0 and time.monotonic() - checked >= LOGIN_CHECK_INTERVAL:
         checked = time.monotonic()
         if _read_connection().get("BackendState") == "NeedsLogin":  # it expired, or the device was removed from the account

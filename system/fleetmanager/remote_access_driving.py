@@ -106,12 +106,16 @@ def check_closed() -> None:
 
 
 def run() -> None:
-  config = remote_access.ROOT / "driving.json"
+  directory = remote_access.ROOT / "driving"
+  directory.mkdir(exist_ok=True)
+  # Tailscale remembers that the port is closed. That has to stay out of the file for park, which other versions of openpilot use too
+  shutil.copyfile(remote_access.ROOT / "tailscaled.state", directory / "tailscaled.state")
+  config = directory / "tailscaled.json"
   # Blocks every connection from the start, until the port of the full SSH is closed
   config.write_text(json.dumps({"version": "alpha0", "locked": False, "shieldsUp": True}))
   processes = [start_sshd()]
   try:
-    processes.append(remote_access.start_daemon(f"--config={config}"))
+    processes.append(remote_access.start_daemon(directory, f"--config={config}"))
     remote_access.wait_for_daemon(processes[1])
     end = time.monotonic() + START_TIMEOUT
     while (state := remote_access._read_connection().get("BackendState")) != "Running":

@@ -22,7 +22,7 @@ SHARED_PARAMS = Path("/dev/shm/params/d")
 RECORDINGS = Path("/data/media/0/realdata")
 LOGS = Path("/data/log")
 LOCK = Path(__file__)  # only locked, never written
-# nothing private: no keys, passwords, serial numbers or positions
+# nothing private: no keys, passwords or serial numbers
 SHOWN_PARAMS = ("GitBranch", "GitCommit", "IsOnroad", "IsEngaged", "CurrentRoute", "AutoLockDoors", "CameraRightOfCenter", "RecordAudio", "BeepTest")
 
 TIMEOUT = 15
@@ -35,6 +35,7 @@ MAX_COPY_BYTES = 200_000_000
 MAX_LOG_LINES = 500
 MAX_LOG_BYTES = 512 * 1024
 MAX_SEGMENTS = 200
+HIDDEN_LOG = b"STATUS_PACKET"  # has the position. The files that get copies have it too
 
 SEGMENT = re.compile(r"[0-9a-f]{8}--[0-9a-f]{10}--[0-9]{1,5}")
 LOG_FILES = ("qlog", "qlog.zst", "rlog", "rlog.zst")
@@ -107,7 +108,7 @@ def log(arguments: list[str]) -> None:
   with paths[-1].open("rb") as f:
     size = f.seek(0, os.SEEK_END)
     f.seek(max(size - MAX_LOG_BYTES, 0))
-    lines = f.read(MAX_LOG_BYTES).splitlines()
+    lines = [line for line in f.read(MAX_LOG_BYTES).splitlines() if HIDDEN_LOG not in line]
   for line in lines[-count:]:
     print(line.decode(errors="replace"))
 

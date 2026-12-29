@@ -62,7 +62,7 @@ def test_status_shows_nothing_private(device):
 
 def test_log(device):
   (device.path / "LOGS" / "swaglog.0000000001").write_text("old\n")
-  (device.path / "LOGS" / "swaglog.0000000002").write_text("".join(f"line {i}\n" for i in range(1000)))
+  (device.path / "LOGS" / "swaglog.0000000002").write_text("".join(f"line {i}\n" for i in range(1000)) + '{"msg": {"event": "STATUS_PACKET", "location": 1}}\n')
   assert device("log 2")[1] == "line 998\nline 999\n"
   assert len(device("log 9999")[1].splitlines()) == driving_shell.MAX_LOG_LINES
 
@@ -95,6 +95,7 @@ def prepare(root, monkeypatch, state="Running", ports=CLOSED):  # noqa: F811
   add_program("tailscaled", DAEMON.replace("600", "3"))
   add_program("tailscale", CLIENT.format(root=root, state=state))
   (root / "ports").write_text(json.dumps(ports))
+  (root / "tailscaled.state").write_text('{"login": 1}')
 
 
 def get_calls(root):  # noqa: F811
@@ -105,7 +106,7 @@ def test_connections_are_only_allowed_after_the_full_ssh_is_closed(root, monkeyp
   prepare(root, monkeypatch)
   with pytest.raises(remote_access.RemoteAccessError, match="ended"):
     remote_access_driving.run()
-  assert json.loads((root / "driving.json").read_text())["shieldsUp"] is True
+  assert json.loads((root / "driving" / "tailscaled.json").read_text())["shieldsUp"] is True
   calls = get_calls(root)
   assert calls[0] == "status --json" and calls[1].startswith("serve --bg") and calls[2] == "serve status --json"
   assert calls[3].startswith("up --reset") and calls[4] == "serve status --json"
@@ -117,6 +118,19 @@ def test_stays_blocked_when_the_full_ssh_is_not_closed(root, monkeypatch, ports)
   with pytest.raises(remote_access.RemoteAccessError, match="isn't closed"):
     remote_access_driving.run()
   assert not any(call.startswith("up") for call in get_calls(root))
+
+
+def test_the_login_for_park_is_only_copied(root, monkeypatch):  # noqa: F811
+  prepare(root, monkeypatch)
+  add_program("tailscaled", """#!/bin/sh
+for argument; do case "$argument" in --statedir=*) echo changed > "${argument#--statedir=}/tailscaled.state";; esac; done
+""")
+  with pytest.raises(remote_access.RemoteAccessError):
+    remote_access_driving.run()
+  assert (root / "driving" / "tailscaled.state").read_text() == "changed\n"
+  assert (root / "tailscaled.state").read_text() == '{"login": 1}'
+  remote_access.clean_up()
+  assert not (root / "driving" / "tailscaled.state").exists() and (root / "tailscaled.state").exists()
 
 
 def test_never_asks_for_a_login(root, monkeypatch):  # noqa: F811

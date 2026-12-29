@@ -207,7 +207,7 @@ def test_ends_itself_when_the_car_leaves_park(root, tmp_path, monkeypatch):
   monkeypatch.setattr(remote_access, "PARK_CHECK_INTERVAL", 0.05)
   monkeypatch.setattr(remote_access, "system_time_valid", lambda: True)
   add_program("tailscaled", DAEMON.replace("time.sleep", f"open({str(tmp_path / 'pid')!r}, 'w').write(str(__import__('os').getpid())); time.sleep"))
-  add_program("tailscale", "#!/bin/sh\nsleep 600\n")
+  add_program("tailscale", "#!/bin/sh\ncase \"$*\" in *serve*) exit 1;; esac\nsleep 600\n")
   proc = Process(target=remote_access.main)
   proc.start()
   try:
@@ -256,7 +256,7 @@ def test_damaged_login_is_removed(root):
 
 def test_run_ends_everything(root):
   add_program("tailscaled", DAEMON.replace("600", "0.5"))
-  add_program("tailscale", "#!/bin/sh\nsleep 600\n")
+  add_program("tailscale", "#!/bin/sh\ncase \"$*\" in *serve*) exit 1;; esac\nsleep 600\n")
   with pytest.raises(remote_access.RemoteAccessError):
     remote_access.run()
   time.sleep(0.1)

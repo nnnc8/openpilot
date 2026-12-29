@@ -4,14 +4,14 @@ let busy = false;
 
 const HINTS = {
   off: () => "開啟後，C3 會從 Tailscale 官網下載約 38 MB 的程式，只下載一次。請停在 P 檔或 ACC，不要熄火。",
-  paused: () => "已開啟。離開 P 檔時會自動中斷，停好排到 P 檔約 30 秒後恢復。",
+  paused: ({name}) => `開車時只能讀取狀態和紀錄，在電腦輸入：ssh -p 2222 comma@${name} status。停好排到 P 檔約 30 秒後，恢復完整的連線。`,
   network: () => "等 C3 連上網路。",
   download: ({percent}) => `下載中 ${percent}%`,
   start: () => "啟動中，停在 P 檔或 ACC 約 30 秒後才會開始…",
   login: () => "請按下面的按鈕，用你的帳號登入。還沒有帳號的話，可以用 Apple 或 Google 帳號直接建立。",
   approval: () => "登入完成，還要在 Tailscale 的管理頁面核准這台裝置。",
   connecting: () => "連線中…",
-  connected: () => "已連上 Tailscale。離開 P 檔時會自動中斷。",
+  connected: () => "已連上 Tailscale。離開 P 檔時會中斷，約 30 秒後改成只能讀取。",
   error: ({error}) => `${error}。稍後會自動再試。`,
   stopped: ({error}) => `${error}。要再試一次，請按「關閉遠端連線」，再重新開啟。`,
 };

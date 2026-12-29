@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keeps the web server and the indexer running, and the remote access while the car is parked."""
+"""Keeps the web server and the indexer running, and the remote access."""
 import ctypes
 import importlib.util
 import os
@@ -98,6 +98,24 @@ class ParkedTimer:
     return time.monotonic() - self.since >= REMOTE_ACCESS_DELAY
 
 
+class DrivingTimer:
+  """Whether the car is on the road. It starts late, because openpilot needs the processor when the car is turned on, and goes on until
+  the car is really parked, so that a short stop in park doesn't interrupt it."""
+  def __init__(self) -> None:
+    self.since: float | None = None
+    self.is_driving = False
+
+  def update(self, state: str, is_parked: bool) -> bool:
+    if state == DRIVE:
+      if self.since is None:
+        self.since = time.monotonic()
+      self.is_driving = self.is_driving or time.monotonic() - self.since >= REMOTE_ACCESS_DELAY
+    else:
+      self.since = None
+      self.is_driving = self.is_driving and not is_parked
+    return self.is_driving
+
+
 def main() -> None:
   # everything here is optional, so it always gives way to driving
   try:
@@ -109,17 +127,25 @@ def main() -> None:
   signal.signal(signal.SIGTERM, lambda *_: exit(0))
   params = Params()
   installed = importlib.util.find_spec("flask") is not None
-  server, indexer, remote, syncer = Child("fleet_manager"), Child("indexer"), Child("remote_access"), Syncer()
-  parked_timer = ParkedTimer()
+  server, indexer, syncer = Child("fleet_manager"), Child("indexer"), Syncer()
+  remote, remote_driving = Child("remote_access"), Child("remote_access_driving")
+  parked_timer, driving_timer = ParkedTimer(), DrivingTimer()
   try:
     while True:
       enabled = installed and params.get_bool("fleetmanager")
       server.update(enabled)
       indexer.update(enabled)
       state = get_vehicle_state(params)
-      # never out of park, so that nobody can change anything during a drive. The page is the only place to turn it off again
+      # out of park it can only read, so that nobody can change anything during a drive. The page is the only place to turn it off again
       is_parked = parked_timer.update(state)
-      remote.update(enabled and params.get_bool("RemoteAccess") and is_parked)
+      is_driving = driving_timer.update(state, is_parked)
+      has_remote = enabled and params.get_bool("RemoteAccess")
+      # they use the same login, so one has to end before the other starts
+      if not is_driving:
+        remote_driving.update(False)
+      remote.update(has_remote and is_parked)
+      if is_driving:
+        remote_driving.update(has_remote and params.get_bool("SshEnabled"))
       if enabled:
         syncer.update(state)
       time.sleep(POLL_INTERVAL)
@@ -127,6 +153,7 @@ def main() -> None:
     server.stop()
     indexer.stop()
     remote.stop()
+    remote_driving.stop()
     params.remove("FleetManagerPid")
 
 

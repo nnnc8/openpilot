@@ -4,5 +4,4 @@ moc_*
 translations/main_test_en.*
 
 ui
-installer/installers/*
 translations/alerts_generated.h

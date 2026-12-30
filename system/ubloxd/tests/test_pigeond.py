@@ -17,15 +17,18 @@ from openpilot.system.ubloxd import pigeond
 def test_receives_everything_without_polling_all_the_time(monkeypatch):
   ublox, tty = pty.openpty()
   monkeypatch.setattr(pigeond, "UBLOX_TTY", os.ttyname(tty))
-  monkeypatch.setattr(pigeond, "init", lambda pigeon: pigeon.set_baud(460800))
   sent, received = [], []
 
   class PubMaster:
     def __init__(self, services):
-      threading.Thread(target=send).start()
+      pass
 
     def send(self, service, msg):
       received.append(msg.ubloxRaw)
+
+  def init(pigeon):
+    pigeon.set_baud(460800)
+    threading.Thread(target=send).start()
 
   def send():
     for _ in range(20):
@@ -41,6 +44,7 @@ def test_receives_everything_without_polling_all_the_time(monkeypatch):
     reads += 1
     return receive(self)
 
+  monkeypatch.setattr(pigeond, "init", init)
   monkeypatch.setattr(pigeond.messaging, "PubMaster", PubMaster)
   monkeypatch.setattr(pigeond.TTYPigeon, "receive", count_reads)
   monkeypatch.setattr(pigeond.cloudlog, "warning", lambda *args: None)

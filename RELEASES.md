@@ -1,6 +1,7 @@
 這次更新內容
 ========================
 * 定位程式不再一直占用一個處理器核心，開車時的負擔比較小
+* 每趟旅程都會顯示平均車速，從出發算到抵達，包含等紅燈
 
 <!--
 The list above is what the comma three shows before it installs an update. Everything below this comment isn't shown.

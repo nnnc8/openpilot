@@ -122,6 +122,7 @@ def log_root(tmp_path, monkeypatch) -> Path:
   monkeypatch.setattr(fleet.Paths, "log_root", lambda: str(root))
   monkeypatch.setattr(fleet.Paths, "download_cache_root", lambda: str(tmp_path / "cache"))
   monkeypatch.setattr(library, "_index_cache", {})
+  monkeypatch.setattr(library, "_motion_cache", {})
   monkeypatch.setattr(indexer, "SETTLE_TIME", 0)
   return root
 

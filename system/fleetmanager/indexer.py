@@ -24,6 +24,7 @@ TAKEOVER_ACCEL = -2.        # m/s^2, most of the time it's just an ordinary stop
 TAKEOVER_TIME = 3.          # s
 MAX_POSITION_ERROR = 50.    # m
 STOPPED_SPEED = 0.5         # m/s
+MOVING_SPEED = 0.1          # m/s, the same as in common/journey.cc
 SCAN_INTERVAL = 10.
 SETTLE_TIME = 5.
 DRIVING_DELAY = 5.          # s between two segments, when there are many of them
@@ -62,6 +63,24 @@ def get_track(messages) -> list[tuple[float, float, float]]:
         track.pop()
       track.append((t, lat, lon))
   return track
+
+
+def get_motion(messages) -> dict | None:
+  """When the car first and last moved, in seconds from the first frame of the video, and for how long. None without data."""
+  start = get_video_start(messages) if messages else 0
+  first = last = None
+  moving_time, last_car_state = 0., None
+  for msg in messages:
+    if msg.which() != "carState":
+      continue
+    t = max(0., (msg.logMonoTime - start) / 1e9)
+    if not msg.carState.standstill and msg.carState.vEgo > MOVING_SPEED:
+      first = t if first is None else first
+      last = t
+      if last_car_state is not None and 0 < t - last_car_state < 1.:
+        moving_time += t - last_car_state
+    last_car_state = t
+  return {"first": first, "last": last, "time": moving_time} if last_car_state is not None else None
 
 
 def index_messages(messages) -> dict:
@@ -151,18 +170,19 @@ def read_messages(path: str) -> list:
 def index_segment(segment_id: str) -> None:
   directory = fleet.find_segment(segment_id)
   qlog = os.path.join(directory, "qlog.zst")
-  index, track = {}, []
+  index, track, motion = {}, [], None
   if os.path.exists(qlog):
     try:
       messages = read_messages(qlog)
-      index, track = index_messages(messages), get_track(messages)
+      index, track, motion = index_messages(messages), get_track(messages), get_motion(messages)
     except FileNotFoundError:  # moved by the deleter
       raise
     except Exception:
       cloudlog.exception(f"fleetmanager: failed to index {segment_id}")
 
   fleet.write_json(fleet.get_track_path(segment_id), track)
-  if os.path.exists(fleet.get_index_path(segment_id)):  # made before there were tracks
+  fleet.write_json(fleet.get_motion_path(segment_id), {"motion": motion})
+  if os.path.exists(fleet.get_index_path(segment_id)):  # made before there were tracks or average speeds
     return
 
   if index.get("duration", 0.) < fleet.SEGMENT_SEC - 1:
@@ -181,13 +201,16 @@ def index_next() -> bool:
   names = os.listdir(fleet.get_index_root())
   indexed = {name.removesuffix(".json") for name in names if name.endswith(".json")}
   tracked = {name.removesuffix(".track") for name in names if name.endswith(".track")}
+  moved = {name.removesuffix(".motion") for name in names if name.endswith(".motion")}
   for name in indexed - set(segments) - {"marks", "jobs"}:
     fleet.remove_file(fleet.get_index_path(name))
   for name in tracked - set(segments):
     fleet.remove_file(fleet.get_track_path(name))
+  for name in moved - set(segments):
+    fleet.remove_file(fleet.get_motion_path(name))
 
   recording_id = fleet.get_recording_id()
-  for segment_id in sorted(set(segments) - (indexed & tracked), key=get_directory_sort, reverse=True):
+  for segment_id in sorted(set(segments) - (indexed & tracked & moved), key=get_directory_sort, reverse=True):
     try:
       # loggerd writes the last part of a log after it has removed the lock
       if segment_id == recording_id or abs(time.time() - os.stat(segments[segment_id]).st_ctime) < SETTLE_TIME:  # noqa: TID251

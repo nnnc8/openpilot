@@ -63,6 +63,10 @@ TEST_CASE("journey: a trip is from the first to the last movement") {
   REQUIRE(trip->duration == Approx(260.).margin(0.2));
   REQUIRE(trip->moving_time == Approx(200.).margin(0.2));
   REQUIRE(trip->distance() == Approx(2000.).margin(2.));
+  REQUIRE(trip->average_speed() == Approx(2000. / 260.).margin(0.02));
+  REQUIRE(trip->moving_speed() == Approx(10.).margin(0.02));
+  REQUIRE(JourneyTrip().average_speed() == 0.);
+  REQUIRE(JourneyTrip().moving_speed() == 0.);
   REQUIRE(!d.tracker.active());
   REQUIRE(!d.tracker.finish());
 }

@@ -33,7 +33,7 @@ public:
 
 private:
   const int unit_size;
-  QLabel *title, *time, *distance, *duration;
+  QLabel *title, *time, *distance, *duration, *speed;
   JourneySplitBar *bar;
   QLabel *full_share, *steer_share, *manual_share;
 };
@@ -74,7 +74,7 @@ private:
 
   struct Row {
     QWidget *widget;
-    QLabel *time, *distance, *duration, *events;
+    QLabel *time, *distance, *duration, *speed, *events;
     JourneySplitBar *bar;
   };
 

@@ -215,7 +215,7 @@ dialog #changes { max-height: 45vh; overflow-y: auto; }
   .library { position: static; max-height: none; margin: 0; padding: 0; overflow: visible; }
   body:not(.viewing) main, .viewing header, .viewing .library { display: none; }
   .viewing .page { padding-top: 4px; }
-  .viewer-top { display: flex; align-items: center; gap: 16px; min-height: 52px; margin-bottom: 4px; }
+  .viewer-top { display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 4px 0; margin-bottom: 4px; }
   .close { display: block; flex: none; padding: 0; color: var(--accent); }
   .title-row { flex-direction: column; align-items: start; gap: 0; margin: 0; }
   .title-row h2 { font-size: 17px; }

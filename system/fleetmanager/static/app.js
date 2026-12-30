@@ -149,6 +149,7 @@ function row(seconds, title, details, onClick, pressed) {
 function tripRow(t) {
   const parts = [`${Math.max(1, Math.round(t.duration / 60))} 分`];
   if (t.distance >= 100) parts.push(`${(t.distance / 1000).toFixed(t.distance < 10000 ? 1 : 0)} 公里`);
+  if (t.averageSpeed !== null) parts.push(`平均 ${Math.round(t.averageSpeed)} km/h`);
   if (t.events.length) parts.push(`${t.events.length} 個事件`);
   if (!t.segments.some((s) => s.cameras.includes("fcamera"))) parts.push("只剩低畫質");
   const ticks = element("span", {className: "ticks"}, t.events.map((e) => {
@@ -548,6 +549,10 @@ function renderViewer() {
   $("title").textContent = tripTitle(trip);
   $("subtitle").textContent = dayName(trip.start)
     + (trip.start === null ? "" : `　${taiwan(trip.start).time} 到 ${taiwan(trip.start + trip.duration).time}`);
+  $("speeds").hidden = trip.averageSpeed === null;
+  if (trip.averageSpeed !== null) {
+    $("speeds").textContent = `平均 ${Math.round(trip.averageSpeed)} km/h・不含停等 ${Math.round(trip.movingSpeed)} km/h`;
+  }
 
   $("events").replaceChildren(...trip.events.map((event) => {
     const button = element("button", {className: event.type, textContent: `${clockAt(trip, event.t).slice(0, 5)} ${EVENTS[event.type]}`});

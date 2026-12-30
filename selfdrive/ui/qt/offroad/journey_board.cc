@@ -57,6 +57,10 @@ QString format_duration(double seconds) {
   return QString("%1 小時 %2 分").arg(minutes / 60).arg(minutes % 60);
 }
 
+QString format_speed(double speed) {
+  return QString::number(std::lround(3.6 * speed));
+}
+
 QString format_share(double part, double whole) {
   return QString("%1%").arg(whole > 0. ? std::lround(100. * part / whole) : 0);
 }
@@ -178,11 +182,13 @@ JourneyTripView::JourneyTripView(int figure_size, QWidget *parent) : QWidget(par
   layout->addSpacing(28);
 
   QHBoxLayout *figures = new QHBoxLayout();
-  figures->setSpacing(90);
+  figures->setSpacing(60);
   distance = make_label(figure_size, PRIMARY);
   duration = make_label(figure_size, PRIMARY);
   figures->addWidget(distance);
   figures->addWidget(duration);
+  speed = make_label(figure_size, PRIMARY);
+  figures->addWidget(speed);
   figures->addStretch(1);
   layout->addLayout(figures);
   layout->addSpacing(32);
@@ -214,6 +220,10 @@ void JourneyTripView::setTrip(const JourneyTrip &trip, bool in_progress) {
   const int minutes = std::lround(trip.duration / 60.);
   duration->setText((minutes >= 60 ? with_unit(QString::number(minutes / 60), "小時 ", unit_size) : "") +
                     with_unit(QString::number(minutes % 60), "分", unit_size));
+
+  speed->setText(QString("<span style='font-size: %1px; color: %2;'>平均 </span>").arg(MEDIUM).arg(SECONDARY)
+                 + with_unit(format_speed(trip.average_speed()), "km/h", unit_size));
+  speed->setVisible(trip.average_speed() > 0.);
 
   bar->setTrip(trip);
   const auto shares = split_shares(trip);
@@ -338,11 +348,13 @@ JourneyBoardPanel::JourneyBoardPanel(QWidget *parent) : QWidget(parent) {
     row_layout->setContentsMargins(0, 0, 0, 0);
     row_layout->setSpacing(24);
     row.time = make_label(SMALL, SECONDARY);
-    row.time->setFixedWidth(360);
+    row.time->setFixedWidth(330);
     row.distance = make_label(SMALL, PRIMARY);
     row.distance->setFixedWidth(180);
     row.duration = make_label(SMALL, SECONDARY);
-    row.duration->setFixedWidth(260);
+    row.duration->setFixedWidth(240);
+    row.speed = make_label(SMALL, SECONDARY);
+    row.speed->setFixedWidth(150);
     row.bar = new JourneySplitBar(12);
     row.events = make_label(SMALL, SECONDARY);
     row.events->setFixedWidth(290);
@@ -350,6 +362,7 @@ JourneyBoardPanel::JourneyBoardPanel(QWidget *parent) : QWidget(parent) {
     row_layout->addWidget(row.time);
     row_layout->addWidget(row.distance);
     row_layout->addWidget(row.duration);
+    row_layout->addWidget(row.speed);
     row_layout->addWidget(row.bar, 1);
     row_layout->addWidget(row.events);
     recent_layout->addWidget(row.widget);
@@ -427,7 +440,7 @@ void JourneyBoardPanel::refresh() {
 
 void JourneyBoardPanel::refreshDetails(const JourneyTrip &trip) {
   QStringList details;
-  details << QString("平均時速 %1 公里").arg(trip.duration > 0. ? std::lround(3.6 * trip.distance() / trip.duration) : 0);
+  if (trip.moving_speed() > 0.) details << QString("不含停等 %1 km/h").arg(format_speed(trip.moving_speed()));
   details << QString("停等 %1").arg(format_duration(std::max(0., trip.duration - trip.moving_time)));
   details << QString("接管 %1 次").arg(trip.takeovers);
   details << QString("重煞車 %1 次").arg(trip.hard_brakes);
@@ -471,6 +484,7 @@ void JourneyBoardPanel::refreshRecent(const std::vector<JourneyTrip> &trips) {
     row.time->setText(trip.start_time > 0. ? format_day(start.date()) + start.toString("  HH:mm") : "時間不明");
     row.distance->setText(format_distance(trip.distance()) + " 公里");
     row.duration->setText(format_duration(trip.duration));
+    row.speed->setText(trip.average_speed() > 0. ? format_speed(trip.average_speed()) + " km/h" : "");
     row.bar->setTrip(trip);
     row.events->setText(format_events(trip));
   }

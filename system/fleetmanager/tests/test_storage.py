@@ -37,7 +37,7 @@ def test_storage(add_segment, disk):
   assert result["hoursLeft"] == pytest.approx((30 - 12.8) * GB / minute / 60)
   # the disk also has 98 GB minus five segments of other things on it
   available = (128 - 12.8 - 98) * GB + 5 * minute - 3 * minute
-  hours = available / (1 * 90_000_000 + 2 * 75_000_000 + 4 * 75_000_000 + 40 * 2_400_000) / 60
+  hours = available / (1 * 75_000_000 + 2 * 75_000_000 + 4 * 75_000_000 + 8 * 15_000_000 + 40 * 2_400_000) / 60
   assert result["hoursKept"] == {camera: pytest.approx(weight * hours) for camera, weight in
                                  {"ecamera": 1, "dcamera": 2, "fcamera": 4, "qcamera": 40}.items()}
 

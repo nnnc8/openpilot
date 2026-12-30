@@ -32,7 +32,7 @@ SERVICES = {
   "livePose", "liveCalibration", "liveParameters", "liveTorqueParameters", "liveDelay",
   "driverMonitoringState", "driverStateV2", "deviceState", "managerState", "procLog",
 }
-LOG_NAMES = ("rlog.zst", "qlog.zst")  # the full one gets deleted first when the space runs out
+LOG_NAMES = ("rlog.zst", "qlog.zst")  # the full one gets deleted earlier when the space runs out
 
 SECRET_PARAMS = ("AccessToken", "AssistNowToken", "DongleId", "FleetManagerPassword", "GithubUsername", "HardwareSerial", "SecOCKey")
 SECRETS = re.compile(r"""

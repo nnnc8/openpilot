@@ -162,6 +162,7 @@ textarea { display: block; width: 100%; margin-top: 10px; padding: 12px; border:
 .setting summary::-webkit-details-marker { display: none; }
 .setting details p { margin: 0 0 12px; color: var(--muted); font-size: 14px; white-space: pre-line; }
 .setting .note { grid-column: 1 / -1; margin: 0 0 10px; color: var(--takeover); font-size: 14px; }
+.setting .status { grid-column: 1 / -1; margin: 0 0 10px; color: var(--muted); font-size: 14px; white-space: pre-line; }
 .setting select { min-height: 40px; margin: 3px 0; padding: 0 8px; border: 1px solid #c4cac7; border-radius: 4px; background: #fff; }
 .changed :is(summary, .setting > span) { color: var(--accent); font-weight: 500; }
 .switch { -webkit-appearance: none; appearance: none; position: relative; width: 52px; height: 32px; margin: 7px 0; border-radius: 16px; background: #b9c0bd; cursor: pointer; }

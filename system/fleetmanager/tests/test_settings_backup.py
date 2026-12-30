@@ -57,6 +57,19 @@ def test_round_trip(user, vehicle):  # noqa: F811
   assert user.post("/api/settings/restore", json={"backup": exported}).json["changes"] == []
 
 
+@pytest.mark.parametrize("data, status", [
+  (None, ""), ([], ""), ({}, ""), ({"text": 1, "change_text": 2}, "最近一趟：1"),
+  ({"text": "方向盤 +0.8 度", "change_text": ""}, "最近一趟：方向盤 +0.8 度"),
+  ({"text": "方向盤 +0.8 度", "change_text": "從 -1.6 變成 +0.8 度"}, "從 -1.6 變成 +0.8 度\n最近一趟：方向盤 +0.8 度"),
+])
+def test_status_of_the_tire_check(user, vehicle, data, status):  # noqa: F811
+  if data is not None:
+    Params().put("TireAlignmentData", data)
+  settings = {s["key"]: s["status"] for group in user.get("/api/settings").json["groups"] for s in group["settings"]}
+  assert settings.pop("TireAlignmentCheck") == status
+  assert set(settings.values()) == {""}
+
+
 def test_other_params_are_never_written(user, vehicle):  # noqa: F811
   params = Params()
   password = params.get("FleetManagerPassword")

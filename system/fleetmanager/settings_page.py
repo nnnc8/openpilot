@@ -43,6 +43,8 @@ GROUPS = {
     "GreenLightAlert": "停在第一台時，駕駛模型判斷可以前進就發出提示音。它不能直接辨識燈號，可能誤報或沒響。只提醒，不會讓車子起步。請自行確認號誌和路況。",
     "DashChime": "短提示音改由車子的儀表板發出。連續或緊急的警示，以及啟用和解除的聲音，仍由這台裝置播放。",
     "DistanceButtonBookmark": "沒有開啟定速時，按方向盤上的車距鍵，會保留這一刻的行車紀錄，並發出提示音。使用這項功能時，要先開啟定速，才能用這個鍵切換駕駛風格和實驗模式。",
+    "TireAlignmentCheck": ("每趟記錄直走時的方向盤角度，以及輪速和 GPS 車速的差。累積幾趟後，如果和平常差很多，會在 P 檔提醒你檢查，例如撞到坑洞或路緣之後。"
+                           + "剛換輪胎、做四輪定位或重新安裝這台裝置後也會提醒，這是正常的。這不是胎壓偵測，胎壓不足請看車子原本的警示燈。"),
     "AutoLockDoors": "P 檔、車子發動著時，你下車關好門，車子因為鑰匙不在而發出提示音，就會自動上鎖。這台裝置沒聽到就不會上鎖，離開前請自行確認。車上還有其他人時也會上鎖。請不要把小孩單獨留在車上。",
     "QuietDrive": "關閉啟用和解除時的提示音，其他警示音照常發出。",
     "MeterBrightness": "開大燈使儀表板變暗時，這個螢幕也會立刻變暗，並跟隨儀表板的亮度調整。",
@@ -77,12 +79,20 @@ NOTES = {
 }
 
 
+def get_status(params: Params) -> dict[str, str]:
+  """What a setting has found out, below its name"""
+  data = params.get("TireAlignmentData")
+  texts = [data.get("change_text"), data.get("text") and f"最近一趟：{data['text']}"] if isinstance(data, dict) else []
+  return {"TireAlignmentCheck": "\n".join(text for text in texts if text and isinstance(text, str))}
+
+
 def get_groups(params: Params) -> list[dict[str, Any]]:
   values = read_settings(params)
+  status = get_status(params)
 
   def describe(key: str, description: str = "") -> dict[str, Any]:
     return {"key": key, "name": label(key), "description": description, "value": values.get(key),
-            "options": CHOICES[key][1] if key in CHOICES else None, "notes": NOTES.get(key, [])}
+            "options": CHOICES[key][1] if key in CHOICES else None, "notes": NOTES.get(key, []), "status": status.get(key, "")}
 
   groups = [{"name": name, "settings": [describe(key, text) for key, text in texts.items()]} for name, texts in GROUPS.items()]
   described = {key for texts in GROUPS.values() for key in texts}

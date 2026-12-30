@@ -1111,6 +1111,15 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 1.5),
   },
 
+  # only in park, see tire_check.py
+  EventName.tireAlignmentChanged: {
+    ET.PERMANENT: Alert(
+      "輪胎或定位可能變了",
+      "沒換輪胎也沒做定位的話，請檢查",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 1.),
+  },
+
   EventName.blinkerSteeringPaused: {
     ET.PERMANENT: Alert(
       "方向燈開啟，轉向已暫停",

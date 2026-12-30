@@ -1,5 +1,8 @@
 #include "selfdrive/ui/qt/offroad/friday_panel.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
+
 #include "selfdrive/ui/qt/tesla_theme.h"
 #include "selfdrive/ui/qt/widgets/scrollview.h"
 #include "selfdrive/ui/ui.h"
@@ -194,6 +197,18 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     tr("While cruise control is off, press the distance button on the steering wheel to keep the recording of this moment. A sound confirms it. The button then only changes the driving personality and experimental mode while cruise control is on."),
     "../assets/icons/friday_follow.svg", next_start);
 
+  const QString tire_check_desc = tr("Records on every drive at which angle the steering wheel is when you drive straight, and how much faster or slower the wheels turn than the GPS speed. After a few drives it tells you in park when they are very different from usual, for example after a deep pothole or a curb. It also does that after new tires, a wheel alignment or remounting this device, which is normal. It can't measure the tire pressure: watch the car's own warning light for that.");
+  FridayToggle *tire_check = addToggle("TireAlignmentCheck", tr("Tire and Alignment Check"), tire_check_desc, "../assets/icons/friday_car_select.svg", next_start);
+  // written by tire_check.py
+  auto tire_check_data = [](const QString &key) {
+    return QJsonDocument::fromJson(QByteArray::fromStdString(Params().get("TireAlignmentData"))).object()[key].toString();
+  };
+  tire_check->setNote([=] { return tire_check_data("change_text"); });
+  QObject::connect(tire_check, &AbstractControl::showDescriptionEvent, [=] {
+    const QString latest = tire_check_data("text");
+    tire_check->setDescription(latest.isEmpty() ? tire_check_desc : tire_check_desc + "<br>" + tr("Last drive:") + " " + latest);
+  });
+
   FridayToggle *auto_lock = addToggle("AutoLockDoors", tr("Lock the Doors When You Leave"),
     tr("In park with the car on, locks the doors when you have got out, all doors are closed and the car sounds its warning because the key is gone. If this device doesn't hear that it won't lock, so check the doors before you leave. It also locks with other people inside. Never leave a child in the car."),
     "../assets/icons/friday_car_select.svg", next_start);
@@ -229,7 +244,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
   addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause, early_steer_cut, camera_right});
   addGroup(tr("Following and braking"), {stock_long, dynamic_follow, high_speed_gap, early_lead_braking, coast_mode, smooth_stops, vision_turns, brake_hold, brake_hold_guarded, brake_hold_on_press, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
-  addGroup(tr("Alerts and other"), {cluster_steering, assist_loss, lead_departure, green_light, dash_chime, distance_bookmark, quiet, meter_brightness, screen_off, auto_lock, car});
+  addGroup(tr("Alerts and other"), {cluster_steering, assist_loss, lead_departure, green_light, dash_chime, distance_bookmark, tire_check, quiet, meter_brightness, screen_off, auto_lock, car});
   tabs_layout->addStretch(1);
   tabs->button(0)->setChecked(true);
 

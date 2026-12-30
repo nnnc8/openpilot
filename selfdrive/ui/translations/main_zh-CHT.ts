@@ -1741,6 +1741,18 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>沒有開啟定速時，按方向盤上的車距鍵，會保留這一刻的行車紀錄，並發出提示音。使用這項功能時，要先開啟定速，才能用這個鍵切換駕駛風格和實驗模式。</translation>
     </message>
     <message>
+        <source>Tire and Alignment Check</source>
+        <translation>輪胎與定位檢查</translation>
+    </message>
+    <message>
+        <source>Records on every drive at which angle the steering wheel is when you drive straight, and how much faster or slower the wheels turn than the GPS speed. After a few drives it tells you in park when they are very different from usual, for example after a deep pothole or a curb. It also does that after new tires, a wheel alignment or remounting this device, which is normal. It can&apos;t measure the tire pressure: watch the car&apos;s own warning light for that.</source>
+        <translation>每趟記錄直走時的方向盤角度，以及輪速和 GPS 車速的差。累積幾趟後，如果和平常差很多，會在 P 檔提醒你檢查，例如撞到坑洞或路緣之後。剛換輪胎、做四輪定位或重新安裝這台裝置後也會提醒，這是正常的。這不是胎壓偵測，胎壓不足請看車子原本的警示燈。</translation>
+    </message>
+    <message>
+        <source>Last drive:</source>
+        <translation>最近一趟：</translation>
+    </message>
+    <message>
         <source>Lock the Doors When You Leave</source>
         <translation>離車自動上鎖</translation>
     </message>

@@ -196,6 +196,23 @@ class TestUploader(UploaderTestCase):
     assert uploader.next_file_to_upload(False)[1] == f"{self.seg_format.format(2)}/qlog.zst"
     assert listdir.call_count == 4
 
+  def test_video_that_waits_for_another_connection(self, mocker):
+    segments = [self.seg_format.format(i) for i in range(3)]
+    for segment in segments:
+      self.make_file_with_data(segment, "qlog.zst", upload_xattr=UPLOAD_ATTR_VALUE)
+      self.make_file_with_data(segment, "qcamera.ts", upload_xattr=UPLOAD_ATTR_VALUE if segment == segments[0] else None)
+    uploader = Uploader("0000000000000000", Paths.log_root())
+    listdir = mocker.spy(os, "listdir")
+    for _ in range(2):
+      assert uploader.next_file_to_upload(True) is None
+      assert listdir.call_count == 3  # not read again
+    # somebody asked for one of them, or there is another connection
+    uploader.params.put("AthenadRecentlyViewedRoutes", f"0000000000000000|{segments[2]}")
+    assert uploader.next_file_to_upload(True)[1] == f"{segments[2]}/qcamera.ts"
+    uploader.params.remove("AthenadRecentlyViewedRoutes")
+    assert uploader.next_file_to_upload(True) is None
+    assert uploader.next_file_to_upload(False)[1] == f"{segments[1]}/qcamera.ts"
+
   def test_segment_without_all_of_its_files_is_not_finished(self):
     segment = self.seg_format.format(0)
     self.make_file_with_data(segment, "qlog.zst", upload_xattr=UPLOAD_ATTR_VALUE)

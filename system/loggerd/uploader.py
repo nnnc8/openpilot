@@ -86,6 +86,7 @@ class Uploader:
     self.immediate_folders = ["crash/", "boot/"]
     self.immediate_priority = {"qlog": 0, "qlog.zst": 0, "qcamera.ts": 1}
     self.finished: set[str] = set()  # segments with nothing left to upload, so that they aren't read again after every upload
+    self.postponed: set[str] = set()  # only the video is left, which has to wait for a connection that isn't metered
 
   def list_upload_files(self, metered: bool) -> Iterator[tuple[str, str, str]]:
     r = self.params.get("AthenadRecentlyViewedRoutes")
@@ -93,7 +94,8 @@ class Uploader:
 
     logdirs = listdir_by_creation(self.root)
     for logdir in sorted(logdirs, key=lambda d: f"{d}/" not in self.immediate_folders):
-      if logdir in self.finished:
+      is_requested = any(logdir.startswith(r.split('|')[-1]) for r in requested_routes)
+      if logdir in self.finished or (metered and not is_requested and logdir in self.postponed):
         continue
       immediate = f"{logdir}/" in self.immediate_folders
       path = os.path.join(self.root, logdir)
@@ -107,7 +109,7 @@ class Uploader:
 
       # the full recordings are only uploaded by athenad, when they're asked for
       names = [name for name in names if immediate or name in self.immediate_priority]
-      num_uploaded = 0
+      num_uploaded = num_postponed = 0
       for name in sorted(names, key=lambda n: self.immediate_priority.get(n, 1000)):
         key = os.path.join(logdir, name)
         fn = os.path.join(path, name)
@@ -129,14 +131,15 @@ class Uploader:
           if logdir in self.immediate_folders and (datetime.datetime.now() - datetime.datetime.fromtimestamp(ctime)) < dt:
             continue
 
-          if name == "qcamera.ts" and not any(logdir.startswith(r.split('|')[-1]) for r in requested_routes):
+          if name == "qcamera.ts" and not is_requested:
+            num_postponed += 1
             continue
 
         yield name, key, fn
 
       # loggerd makes a segment before the files in it
-      if not immediate and num_uploaded == len(names) > 1:
-        self.finished.add(logdir)
+      if not immediate and num_uploaded + num_postponed == len(names) > 1:
+        (self.postponed if num_postponed else self.finished).add(logdir)
 
   def next_file_to_upload(self, metered: bool) -> tuple[str, str, str] | None:
     return next(self.list_upload_files(metered), None)

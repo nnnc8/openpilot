@@ -5,6 +5,7 @@
 * 可選：沒開定速時，按車距鍵可標記此刻
 * 修正：車道維持鍵每按一次，都會暫停或恢復轉向
 * 修正：開啟安靜模式時，緊接著的警示音可能沒有聲音
+* 定位程式不再一直占用一個處理器核心，開車時的負擔比較小
 
 <!--
 The list above is what the comma three shows before it installs an update. Everything below this comment isn't shown.

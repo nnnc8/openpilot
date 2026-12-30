@@ -161,10 +161,6 @@ class HardwareBase(ABC):
   def get_network_metered(self, network_type) -> bool:
     return network_type not in (NetworkType.none, NetworkType.wifi, NetworkType.ethernet)
 
-  @staticmethod
-  def set_bandwidth_limit(upload_speed_kbps: int, download_speed_kbps: int) -> None:
-    pass
-
   @abstractmethod
   def get_current_power_draw(self):
     pass
@@ -232,15 +228,6 @@ class HardwareBase(ABC):
 
   def get_modem_data_usage(self):
     return -1, -1
-
-  def get_voltage(self) -> float:
-    return 0.
-
-  def get_current(self) -> float:
-    return 0.
-
-  def set_ir_power(self, percent: int):
-    pass
 
   @abstractmethod
   def get_ip_address(self):

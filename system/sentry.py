@@ -56,19 +56,6 @@ def save_exception(exc_text):
       f.write(exc_text)
 
 
-def bind_user(**kwargs) -> None:
-  sentry_sdk.set_user(kwargs)
-  sentry_sdk.flush()
-
-
-def capture_warning(warning_string, serial_id):
-  with sentry_sdk.configure_scope() as scope:
-    scope.fingerprint = [warning_string, serial_id]
-  bind_user(id=serial_id)
-  sentry_sdk.capture_message(warning_string, level='warning')
-  sentry_sdk.flush()
-
-
 def set_tag(key: str, value: str) -> None:
   sentry_sdk.set_tag(key, value)
 

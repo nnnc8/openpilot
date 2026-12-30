@@ -61,10 +61,10 @@ Example
 To transform global Mesh3D positions and orientations (positions_ecef, quats_ecef) into the local frame described by the
 first position and orientation from Mesh3D one would do:
 ```
-ecef_from_local = rot_from_quat(quats_ecef[0])
+ecef_from_local = quat2rot(quats_ecef[0])
 local_from_ecef = ecef_from_local.T
 positions_local = np.einsum('ij,kj->ki', local_from_ecef, postions_ecef - positions_ecef[0])
-rotations_global = rot_from_quat(quats_ecef)
+rotations_global = quat2rot(quats_ecef)
 rotations_local = np.einsum('ij,kjl->kil', local_from_ecef, rotations_global)
 eulers_local = euler_from_rot(rotations_local)
 ```

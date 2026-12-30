@@ -2,7 +2,6 @@ import os
 from openpilot.system.hardware.hw import Paths
 
 
-CAMERA_FPS = 20
 SEGMENT_LENGTH = 60
 
 STATS_DIR_FILE_LIMIT = 10000

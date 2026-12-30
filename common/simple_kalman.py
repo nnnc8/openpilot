@@ -1,16 +1,3 @@
-import numpy as np
-
-
-def get_kalman_gain(dt, A, C, Q, R, iterations=100):
-  P = np.zeros_like(Q)
-  for _ in range(iterations):
-    P = A.dot(P).dot(A.T) + dt * Q
-    S = C.dot(P).dot(C.T) + R
-    K = P.dot(C.T).dot(np.linalg.inv(S))
-    P = (np.eye(len(P)) - K.dot(C)).dot(P)
-  return K
-
-
 class KF1D:
   # this EKF assumes constant covariance matrix, so calculations are much simpler
   # the Kalman gain also needs to be precomputed using the control module
@@ -48,7 +35,3 @@ class KF1D:
   @property
   def x(self):
     return [[self.x0_0], [self.x1_0]]
-
-  def set_x(self, x):
-    self.x0_0 = x[0][0]
-    self.x1_0 = x[1][0]

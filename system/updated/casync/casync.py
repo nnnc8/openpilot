@@ -2,7 +2,6 @@
 import io
 import lzma
 import os
-import pathlib
 import struct
 import sys
 import time
@@ -13,13 +12,9 @@ from typing import IO
 
 import requests
 from Crypto.Hash import SHA512
-from openpilot.system.updated.casync import tar
-from openpilot.system.updated.casync.common import create_casync_tar_package
 
 CA_FORMAT_INDEX = 0x96824d9c7b129ff9
 CA_FORMAT_TABLE = 0xe75b9e112f17417d
-CA_FORMAT_TABLE_TAIL_MARKER = 0xe75b9e112f17417
-FLAGS = 0xb000000000000000
 
 CA_HEADER_LEN = 48
 CA_TABLE_HEADER_LEN = 16
@@ -90,20 +85,6 @@ class RemoteChunkReader(ChunkReader):
 
     decompressor = lzma.LZMADecompressor(format=lzma.FORMAT_AUTO)
     return decompressor.decompress(contents)
-
-
-class DirectoryTarChunkReader(BinaryChunkReader):
-  """creates a tar archive of a directory and reads chunks from it"""
-
-  def __init__(self, path: str, cache_file: str) -> None:
-    create_casync_tar_package(pathlib.Path(path), pathlib.Path(cache_file))
-
-    self.f = open(cache_file, "rb")
-    return super().__init__(self.f)
-
-  def __del__(self):
-    self.f.close()
-    os.unlink(self.f.name)
 
 
 def parse_caibx(caibx_path: str) -> list[Chunk]:
@@ -200,21 +181,6 @@ def extract(target: list[Chunk],
           break
       else:
         raise RuntimeError("Desired chunk not found in provided stores")
-
-  return stats
-
-
-def extract_directory(target: list[Chunk],
-            sources: list[tuple[str, ChunkReader, ChunkDict]],
-            out_path: str,
-            tmp_file: str,
-            progress: Callable[[int], None] = None):
-  """extract a directory stored as a casync tar archive"""
-
-  stats = extract(target, sources, tmp_file, progress)
-
-  with open(tmp_file, "rb") as f:
-    tar.extract_tar_archive(f, pathlib.Path(out_path))
 
   return stats
 

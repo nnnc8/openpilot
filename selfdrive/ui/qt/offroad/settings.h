@@ -25,7 +25,6 @@ class SettingsWindow : public QFrame {
 public:
   explicit SettingsWindow(QWidget *parent = 0);
   void setCurrentPanel(int index, const QString &param = "");
-  bool keepScreenOn = false;
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -38,7 +37,6 @@ signals:
   void scrollToToggle(const QString &param);
 
 private:
-  QPushButton *sidebar_alert_widget;
   QWidget *sidebar_widget;
   QButtonGroup *nav_btns;
   QStackedWidget *panel_widget;
@@ -64,7 +62,6 @@ private:
   ButtonControl *pair_device;
   ButtonControl *resetCalibBtn;
   ButtonControl *flashPandaBtn;
-  SettingsWindow *parentWindow;
   int serial_taps = 0;
   QElapsedTimer last_serial_tap;
 };

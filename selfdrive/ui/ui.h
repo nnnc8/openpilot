@@ -81,13 +81,11 @@ typedef struct UIScene {
   bool blind_spot_left;
   bool blind_spot_right;
   bool driving_personalities_ui_wheel;
-  bool experimental_mode;
   bool experimental_mode_via_wheel;
   bool tim_signals;
   bool steering_wheel_car;
   bool turn_signal_left;
   bool turn_signal_right;
-  bool wide_cam; 
   int personality_profile;
 } UIScene;
 
@@ -149,7 +147,6 @@ private:
   void setAwake(bool on);
 
 signals:
-  void displayPowerChanged(bool on);
   void interactiveTimeout();
 
 public slots:

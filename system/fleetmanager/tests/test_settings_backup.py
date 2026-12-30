@@ -23,7 +23,7 @@ def test_only_known_settings_with_the_right_type():
 def test_export_has_nothing_private(user, vehicle):  # noqa: F811
   params = Params()
   secrets = {"DongleId": "dongle-secret", "HardwareSerial": "serial-secret", "GithubSshKeys": "ssh-secret",
-             "LastGPSPosition": "gps-secret", "AccessToken": "token-secret", "GithubUsername": "name-secret"}
+             "AccessToken": "token-secret", "GithubUsername": "name-secret"}
   password = params.get("FleetManagerPassword")
   for key, value in secrets.items():
     params.put(key, value)

@@ -73,9 +73,6 @@ static void update_state(UIState *s) {
       scene.turn_signal_right = sm["carState"].getCarState().getRightBlinker();
     }
   }
-  if (sm.updated("selfdriveState")) {
-    scene.experimental_mode = sm["selfdriveState"].getSelfdriveState().getExperimentalMode();
-  }
   if (sm.updated("wideRoadCameraState")) {
     auto cam_state = sm["wideRoadCameraState"].getWideRoadCameraState();
     float scale = (cam_state.getSensor() == cereal::FrameData::ImageSensor::AR0231) ? 6.0f : 1.0f;
@@ -178,7 +175,6 @@ UIState::UIState(QObject *parent) : QObject(parent) {
     "wideRoadCameraState", "managerState", "selfdriveState", "longitudinalPlan",
     "topControlsState", "longitudinalPlanTOP", "carControl", "modelExt",
   });
-  scene.wide_cam = false;
   scene.longitudinal_control = false;
   prime_state = new PrimeState(this);
   language = QString::fromStdString(Params().get("LanguageSetting"));
@@ -218,7 +214,6 @@ void Device::setAwake(bool on) {
     awake = on;
     Hardware::set_display_power(awake);
     LOGD("setting display power %d", awake);
-    emit displayPowerChanged(awake);
   }
 }
 

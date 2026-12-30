@@ -67,10 +67,6 @@ class Route:
     ecamera_path_by_seg_num = {s.name.segment_num: s.ecamera_path for s in self._segments}
     return [ecamera_path_by_seg_num.get(i, None) for i in range(self.max_seg_number + 1)]
 
-  def qcamera_paths(self):
-    qcamera_path_by_seg_num = {s.name.segment_num: s.qcamera_path for s in self._segments}
-    return [qcamera_path_by_seg_num.get(i, None) for i in range(self.max_seg_number + 1)]
-
   # TODO: refactor this, it's super repetitive
   def _get_segments_remote(self):
     api = CommaApi(get_token())
@@ -251,10 +247,6 @@ class SegmentName:
   @property
   def canonical_name(self) -> str: return self._canonical_name
 
-  # TODO should only use one name
-  @property
-  def data_name(self) -> str: return f"{self._route_name.canonical_name}/{self._num}"
-
   @property
   def azure_prefix(self):
     return f'{self.dongle_id}/{self.log_id}/{self._num}'
@@ -278,30 +270,6 @@ class SegmentName:
   def data_dir(self) -> str | None: return self._data_dir
 
   def __str__(self) -> str: return self._canonical_name
-
-  @staticmethod
-  def from_file_name(file_name):
-    # ??????/xxxxxxxxxxxxxxxx|1111-11-11-11--11-11-11/1/rlog.bz2
-    dongle_id, route_name, segment_num = file_name.replace('|', '/').split('/')[-4:-1]
-    return SegmentName(dongle_id + "|" + route_name + "--" + segment_num)
-
-  @staticmethod
-  def from_device_key(dongle_id, key):
-    # 2018-05-07--18-56-13--5/rlog.bz2
-    segment_name = key.split('/')[0]
-    return SegmentName(dongle_id + "|" + segment_name)
-
-  @staticmethod
-  def from_file_key(key):
-    # 38c52c217150700f/2018-05-07--18-56-13/5/rlog.bz2
-    az_prefix = '/'.join(key.split('/')[:3])
-    return SegmentName.from_azure_prefix(az_prefix)
-
-  @staticmethod
-  def from_azure_prefix(prefix):
-    # xxxxxxxx/1111-11-11-11--11-11-11/0
-    dongle_id, route_name, segment_num = prefix.split("/")
-    return SegmentName(dongle_id + "|" + route_name + "--" + segment_num)
 
 
 @cache

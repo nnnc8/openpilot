@@ -141,13 +141,6 @@ class FfmpegDecoder:
           yield fidx, frm
       fidx += 1
 
-def FrameIterator(fn: str, index_data: dict|None=None,
-                        pix_fmt: str = "rgb24",
-                        start_fidx:int=0, end_fidx=None, frame_skip:int=1) -> Iterator[np.ndarray]:
-  dec = FfmpegDecoder(fn, pix_fmt=pix_fmt, index_data=index_data)
-  for _, frame in dec.get_iterator(start_fidx=start_fidx, end_fidx=end_fidx, frame_skip=frame_skip):
-    yield frame
-
 class FrameReader:
   def __init__(self, fn: str, index_data: dict|None = None,
                cache_size: int = 30, pix_fmt: str = "rgb24"):

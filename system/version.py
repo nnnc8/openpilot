@@ -42,11 +42,6 @@ def get_top_branch_migration(device_type: str, branch_name: str) -> str:
     # If no match, return original branch name
     return branch_name
 
-# Legacy dictionary for backward compatibility
-TOP_BRANCH_MIGRATIONS = {
-    ("tici", "dev"): "dev-c3",
-    ("tici", "release"): "release-c3",
-}
 
 BUILD_METADATA_FILENAME = "build.json"
 
@@ -107,10 +102,6 @@ class OpenpilotMetadata:
   is_dirty: bool  # whether there are local changes
 
   @property
-  def short_version(self) -> str:
-    return self.version.split('-')[0]
-
-  @property
   def comma_remote(self) -> bool:
     # note to fork maintainers, this is used for release metrics. please do not
     # touch this to get rid of the orange startup alert. there's better ways to do that
@@ -137,14 +128,6 @@ class BuildMetadata:
   @property
   def release_channel(self) -> bool:
     return self.channel in RELEASE_BRANCHES
-
-  @property
-  def canonical(self) -> str:
-    return f"{self.openpilot.version}-{self.openpilot.git_commit}-{self.openpilot.build_style}"
-
-  @property
-  def ui_description(self) -> str:
-    return f"{self.openpilot.version} / {self.openpilot.git_commit[:6]} / {self.channel}"
 
   @property
   def development_channel(self) -> bool:

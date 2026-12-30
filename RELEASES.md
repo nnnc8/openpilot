@@ -1,6 +1,8 @@
 這次更新內容
 ========================
 * 可選：彎道中加速或煞車時，方向盤轉得比較剛好
+* 清掉沒用到的舊程式和圖檔，功能和操作不變
+* 同一趟按很多次車距鍵，不會再自己切換實驗模式
 
 <!--
 The list above is what the comma three shows before it installs an update. Everything below this comment isn't shown.

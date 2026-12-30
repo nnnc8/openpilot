@@ -186,7 +186,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"road_edge_detection", {PERSISTENT, BOOL, "1"}},
     {"TimSignals", {PERSISTENT, BOOL, "1"}},
     {"toyota_stock_long", {PERSISTENT, BOOL}},
-    {"UserExperimentalMode", {CLEAR_ON_MANAGER_START, BOOL}},
 
     // Smart Cruise Control
     {"SmartCruiseControlVision", {PERSISTENT, BOOL, "1"}},

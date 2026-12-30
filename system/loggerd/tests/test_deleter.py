@@ -193,22 +193,23 @@ class TestStages:
         before = files
       if not files:
         break
-    assert order == [{"ecamera.hevc", "rlog.zst"}, {"dcamera.hevc"}, {"fcamera.hevc"}, SMALL]
+    assert order == [{"ecamera.hevc"}, {"dcamera.hevc"}, {"fcamera.hevc"}, {"rlog.zst"}, SMALL]
 
   def test_how_long_everything_is_kept(self, monkeypatch):
     monkeypatch.setattr(deleter, "ARCHIVE_STAGE", 10)
     for num in range(400):
       self.record(num)
       self.make_room()
-    kept = {name: self.kept(name) for name in ("ecamera.hevc", "dcamera.hevc", "fcamera.hevc", "qcamera.ts")}
+    kept = {name: self.kept(name) for name in FILES}
     assert kept["ecamera.hevc"] > 10
     assert kept["dcamera.hevc"] / kept["ecamera.hevc"] == pytest.approx(2, abs=0.3)
     assert kept["fcamera.hevc"] / kept["ecamera.hevc"] == pytest.approx(4, abs=0.6)
+    assert kept["rlog.zst"] / kept["ecamera.hevc"] == pytest.approx(8, abs=1.2)
     assert kept["qcamera.ts"] / kept["ecamera.hevc"] == pytest.approx(10, abs=1.5)
     # the ones that are left are the newest
     assert all((self.root / SEGMENT.format(1, num) / "fcamera.hevc").exists() for num in range(400 - kept["fcamera.hevc"], 400))
     # other processes don't have to go through all the small ones
-    assert len(list(self.root.iterdir())) <= kept["fcamera.hevc"] + 1
+    assert len(list(self.root.iterdir())) <= kept["rlog.zst"] + 1
 
   def test_saved_segments_stay_complete(self):
     for num in range(1, 200):
@@ -237,7 +238,7 @@ class TestStages:
       self.record(num)
     self.record(5, files={"qlog.zst"})
     before = {path for num in (0, 1, 4, 5) for path in (self.root / SEGMENT.format(1, num)).glob("*")}
-    for _ in range(7):
+    for _ in range(9):  # four stages of two segments, and what is left of the first one
       self.deleter.delete_next()
     assert sorted(segment.name[-1] for segment in self.root.iterdir()) == ["0", "1", "4", "5"]
     assert set(self.root.glob("*/*")) == before

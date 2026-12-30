@@ -23,6 +23,7 @@ TOGGLES = {
   "LkasButtonPause": "車道維持鍵暫停轉向",
   "EarlySteerCut": "急彎防轉向中斷",
   "SpeedAwareSteering": "加減速時轉向修正",
+  "DrivingModelFirst": "駕駛模型優先",
   "toyota_stock_long": "使用原廠跟車",
   "Dynamic_Follow": "動態跟車距離",
   "HighSpeedGap": "高速拉大車距",

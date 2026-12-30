@@ -9,7 +9,7 @@
 #include "system/hardware/hw.h"
 #include "system/loggerd/zstd_writer.h"
 
-constexpr int LOG_COMPRESSION_LEVEL = 10;
+constexpr int LOG_COMPRESSION_LEVEL = 6;  // 10 takes twice the CPU time to make them 3% smaller
 
 typedef cereal::Sentinel::SentinelType SentinelType;
 

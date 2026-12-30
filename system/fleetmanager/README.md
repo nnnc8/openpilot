@@ -71,7 +71,7 @@ Without a comma power, the device turns off together with the car. Nothing can w
 
 ## When the disk is full
 
-`system/loggerd/deleter.py` keeps 10% of the disk free. It takes the large files away from the oldest segments, one stage after the other. The wide camera is kept the shortest, together with the rlog. The driver camera is kept 2 times as long, the road camera 4 times, and the small copy of the road camera 40 times, together with the qlog. That works for any size of the disk. For example, 100 GB for recordings are enough for 2.6, 5, 10 and 100 hours of driving.
+`system/loggerd/deleter.py` keeps 10% of the disk free. It takes the large files away from the oldest segments, one stage after the other. The wide camera is kept the shortest. The driver camera is kept 2 times as long, the road camera 4 times, the rlog 8 times, and the small copy of the road camera 40 times, together with the qlog. That works for any size of the disk. For example, 100 GB for recordings are enough for 2.3, 4.6, 9, 18 and 90 hours of driving.
 
 - Segments with only the small files left are moved to `realdata_archive`, because the uploader and others keep going through everything in `realdata`.
 - Saved segments stay complete, up to 30% of the disk. After that, the oldest ones are treated like the others.

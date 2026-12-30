@@ -1693,6 +1693,18 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>方向盤快速轉動太久時，原廠轉向系統可能會暫時罷工。開啟後，系統會在較低的轉動速度就瞬間放手一下，避免發生。</translation>
     </message>
     <message>
+        <source>Steering While Speeding Up or Braking</source>
+        <translation>加減速時轉向修正</translation>
+    </message>
+    <message>
+        <source>In a curve, the wheel turns less short of what is needed while you speed up, and less too far while you brake. Mostly noticeable at low speed. Makes no difference at a steady speed. Braking in a curve turns a little less than with this off, so keep your hands on the wheel.</source>
+        <translation>在彎道中加速時，方向盤比較不會轉不夠；煞車時比較不會轉過頭。低速時最明顯，車速穩定時沒有差別。煞車過彎會比關閉時少轉一點，請握好方向盤。</translation>
+    </message>
+    <message>
+        <source>Has no effect while NNFF Torque Control is on</source>
+        <translation>開啟「NNFF 轉向控制器」時沒有作用</translation>
+    </message>
+    <message>
         <source>Brake Early with the Car Ahead</source>
         <translation>跟隨前車提早煞車</translation>
     </message>

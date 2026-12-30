@@ -20,6 +20,7 @@ GROUPS = {
                              + "正在彎道中時，要等你握住方向盤才會放開。方向燈關閉 1 秒後恢復。"),
     "LkasButtonPause": "按方向盤上的車道維持鍵，系統會放開方向盤，再按一次恢復。不影響車速控制。每次重新發動後，轉向都會恢復開啟。",
     "EarlySteerCut": "方向盤快速轉動太久時，原廠轉向系統可能會暫時罷工。開啟後，系統會在較低的轉動速度就瞬間放手一下，避免發生。",
+    "SpeedAwareSteering": "在彎道中加速時，方向盤比較不會轉不夠；煞車時比較不會轉過頭。低速時最明顯，車速穩定時沒有差別。煞車過彎會比關閉時少轉一點，請握好方向盤。",
     "CameraRightOfCenter": ("系統會讓鏡頭走在車道中央。這台裝置裝在車子正中央的右邊時，車身就會偏左。請量出鏡頭偏右幾公分，選最接近的數字，"
                             + "車子會往右修正那麼多。把裝置移到正中央後，請改回「不修正」。重新發動後生效。"),
   },
@@ -70,6 +71,7 @@ NO_BRAKE_HOLD = ("AleSato_AutomaticBrakeHold", False, "「煞停維持」關閉�
 # another setting, and what it means for this one when it has this value
 NOTES = {
   "NNFF": [("NNFF", True, "開啟時不會使用新的轉向控制器")],
+  "SpeedAwareSteering": [("NNFF", True, "開啟「NNFF 轉向控制器」時沒有作用")],
   "HighSpeedGap": [("Dynamic_Follow", False, "「動態跟車距離」關閉時沒有作用"), STOCK_LONG],
   "BrakeHoldGuarded": [NO_BRAKE_HOLD, ("BrakeHoldOnPress", True, "「踩深才啟動」開啟時沒有作用")],
   "BrakeHoldOnPress": [NO_BRAKE_HOLD],

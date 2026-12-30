@@ -285,7 +285,6 @@ jobs:
                         CI=1 pytest -s tools/sim/tests/test_metadrive_bridge.py"
 
   create_ui_report:
-    # This job name needs to be the same as UI_JOB_NAME in ui_preview.yaml
     name: Create UI Report
     runs-on: ${{
       (github.repository == 'commaai/openpilot') &&

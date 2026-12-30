@@ -34,8 +34,6 @@ MCowBQYDK2VwAyEAyFPR4om9LyYvQjzRzSiyyso9wc2bP1egmg/PjKa79fg=
 -----END PUBLIC KEY-----""",
 }
 STATEFUL_LAYOUT = "stateful-supercombo"  # from tools/inspect_model_outputs.py
-MODEL_NAMES = ("driving_vision", "driving_policy", "driving_off_policy", "driving_supercombo")
-MODEL_ARTIFACT_SUFFIXES = (".onnx", "_metadata.pkl", "_tinygrad.pkl")
 MIN_MODEL_BYTES = 1024 * 1024
 CACHE_MANIFEST_NAME = "models_v4.json"
 CACHE_STATUS_NAME = "manifest_status.json"
@@ -94,11 +92,6 @@ class InstallResult:
   previous_dir: Path | None
   bundle_dir: Path
   layout: str
-
-  @property
-  def backup_dir(self) -> Path | None:
-    """Compatibility alias for callers of the pre-cache selector."""
-    return self.previous_dir
 
 
 def canonical_json(obj) -> str:

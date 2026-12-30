@@ -18,7 +18,7 @@ from openpilot.system.fleetmanager import helpers as fleet
 from openpilot.system.fleetmanager.logs import LogEvent, read_events
 
 MAX_SEC = 30 * 60
-COMPRESSION_LEVEL = 10  # like loggerd
+COMPRESSION_LEVEL = 10
 CHECK_INTERVAL = 1000   # events, a car that is on has about 1500 per second
 
 

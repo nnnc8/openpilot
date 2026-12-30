@@ -7,9 +7,10 @@ from pathlib import Path
 from openpilot.system.hardware.hw import Paths
 
 from openpilot.common.swaglog import cloudlog
-from openpilot.system.loggerd.uploader import main, UPLOAD_ATTR_NAME, UPLOAD_ATTR_VALUE
+from openpilot.system.loggerd.uploader import Uploader, main, UPLOAD_ATTR_NAME, UPLOAD_ATTR_VALUE
 
 from openpilot.system.loggerd.tests.loggerd_tests_common import UploaderTestCase
+from openpilot.system.loggerd.xattr_cache import setxattr
 
 
 class FakeLogHandler(logging.Handler):
@@ -182,3 +183,51 @@ class TestUploader(UploaderTestCase):
     for f_path in f_paths:
       lock_path = f_path.with_suffix(f_path.suffix + ".lock")
       assert not lock_path.is_file(), "File lock not cleared on startup"
+
+  def test_finished_segments_are_read_only_once(self, mocker):
+    # there can be thousands of them, and this happens again after every upload
+    for i in range(3):
+      for name in ("qlog.zst", "qcamera.ts", "rlog.zst", "fcamera.hevc"):
+        self.make_file_with_data(self.seg_format.format(i), name, upload_xattr=UPLOAD_ATTR_VALUE if i < 2 and name[0] == "q" else None)
+    uploader = Uploader("0000000000000000", Paths.log_root())
+    listdir = mocker.spy(os, "listdir")
+    assert uploader.next_file_to_upload(False)[1] == f"{self.seg_format.format(2)}/qlog.zst"
+    assert listdir.call_count == 3
+    assert uploader.next_file_to_upload(False)[1] == f"{self.seg_format.format(2)}/qlog.zst"
+    assert listdir.call_count == 4
+
+  def test_video_that_waits_for_another_connection(self, mocker):
+    segments = [self.seg_format.format(i) for i in range(3)]
+    for segment in segments:
+      self.make_file_with_data(segment, "qlog.zst", upload_xattr=UPLOAD_ATTR_VALUE)
+      self.make_file_with_data(segment, "qcamera.ts", upload_xattr=UPLOAD_ATTR_VALUE if segment == segments[0] else None)
+    uploader = Uploader("0000000000000000", Paths.log_root())
+    listdir = mocker.spy(os, "listdir")
+    for _ in range(2):
+      assert uploader.next_file_to_upload(True) is None
+      assert listdir.call_count == 3  # not read again
+    # somebody asked for one of them, or there is another connection
+    uploader.params.put("AthenadRecentlyViewedRoutes", f"0000000000000000|{segments[2]}")
+    assert uploader.next_file_to_upload(True)[1] == f"{segments[2]}/qcamera.ts"
+    uploader.params.remove("AthenadRecentlyViewedRoutes")
+    assert uploader.next_file_to_upload(True) is None
+    assert uploader.next_file_to_upload(False)[1] == f"{segments[1]}/qcamera.ts"
+
+  def test_segment_without_all_of_its_files_is_not_finished(self):
+    segment = self.seg_format.format(0)
+    self.make_file_with_data(segment, "qlog.zst", upload_xattr=UPLOAD_ATTR_VALUE)
+    uploader = Uploader("0000000000000000", Paths.log_root())
+    assert uploader.next_file_to_upload(False) is None
+    self.make_file_with_data(segment, "qcamera.ts")
+    assert uploader.next_file_to_upload(True) is None  # not on a connection that has to be paid for
+    assert uploader.next_file_to_upload(False)[1] == f"{segment}/qcamera.ts"
+
+  def test_logs_of_the_start_go_first(self):
+    self.make_file_with_data(self.seg_format.format(0), "qlog.zst")
+    uploader = Uploader("0000000000000000", Paths.log_root())
+    for i in range(2):  # new ones are added to the same directory
+      self.make_file_with_data("boot", f"{self.seg_format.format(i)}.zst")
+      name, key, fn = uploader.next_file_to_upload(False)
+      assert key == f"boot/{self.seg_format.format(i)}.zst"
+      setxattr(fn, UPLOAD_ATTR_NAME, UPLOAD_ATTR_VALUE)
+    assert uploader.next_file_to_upload(False)[1] == f"{self.seg_format.format(0)}/qlog.zst"

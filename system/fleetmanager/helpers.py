@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import functools
 import json
 import os
 import re
@@ -112,10 +113,14 @@ def get_cache_root() -> str:
   return root
 
 
-def get_index_root() -> str:
-  root = os.path.join(Paths.download_cache_root(), "fleetmanager_index") if PC else DEVICE_INDEX_ROOT
+@functools.cache  # the list of trips asks for thousands of paths in it
+def make_index_root(root: str) -> str:
   os.makedirs(root, exist_ok=True)
   return root
+
+
+def get_index_root() -> str:
+  return make_index_root(os.path.join(Paths.download_cache_root(), "fleetmanager_index") if PC else DEVICE_INDEX_ROOT)
 
 
 def get_index_path(name: str) -> str:

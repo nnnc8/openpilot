@@ -20,9 +20,10 @@ DELETE_LAST = ['boot', 'crash']
 # An old segment loses its large files one after the other. The numbers are how long they are kept compared to each other,
 # so that this works for any size of the disk, and with or without the driver camera.
 STAGES: list[tuple[int, set[str]]] = [
-  (1, {"ecamera.hevc", "rlog", "rlog.bz2", "rlog.zst"}),
+  (1, {"ecamera.hevc"}),
   (2, {"dcamera.hevc"}),
   (4, {"fcamera.hevc"}),
+  (8, {"rlog", "rlog.bz2", "rlog.zst"}),  # 5% of a segment, and needed to find out why the car did something weeks later
 ]
 ARCHIVE_STAGE = 40  # what is left is only 1% of it: the small copy of the road camera, and the qlog
 

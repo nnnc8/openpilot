@@ -46,6 +46,7 @@ DRIVING_SETTINGS = (
   "BrakeHoldGuarded",
   "BrakeHoldOnPress",
   "CoastMode",
+  "DrivingModelFirst",
   "Dynamic_Follow",
   "EarlyLeadBraking",
   "EarlySteerCut",

@@ -139,6 +139,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SettingsRestore", {PERSISTENT, JSON}},
     {"SmoothStops", {PERSISTENT, BOOL, "0"}},
     {"SpeedAwareSteering", {PERSISTENT, BOOL, "0"}},
+    {"DrivingModelFirst", {PERSISTENT, BOOL, "0"}},
     {"Dynamic_Follow", {PERSISTENT, BOOL}},
     {"HighSpeedGap", {PERSISTENT, BOOL, "0"}},
     {"GreenLightAlert", {PERSISTENT, BOOL, "0"}},

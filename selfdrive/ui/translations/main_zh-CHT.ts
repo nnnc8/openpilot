@@ -1705,6 +1705,14 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>開啟「NNFF 轉向控制器」時沒有作用</translation>
     </message>
     <message>
+        <source>Driving Model First</source>
+        <translation>駕駛模型優先</translation>
+    </message>
+    <message>
+        <source>The graphics chip runs one model at a time. This lets the driving model go first and watches the driver after it, so the wheel may react a few thousandths of a second sooner. Watching the driver is about 0.03 seconds later.</source>
+        <translation>C3 的圖形晶片一次只能算一個模型。開啟後會先算駕駛模型，再看駕駛人，方向盤可能會早千分之幾秒反應。監看駕駛人的結果約晚 0.03 秒。</translation>
+    </message>
+    <message>
         <source>Brake Early with the Car Ahead</source>
         <translation>跟隨前車提早煞車</translation>
     </message>

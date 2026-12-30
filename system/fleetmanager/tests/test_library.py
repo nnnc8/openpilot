@@ -28,6 +28,39 @@ def test_trip(add_segment):
   assert next(t for t in trips if t["id"] != ROUTE)["from"] is None
 
 
+def test_speeds(add_segment):
+  def get_speeds():
+    trip = library.get_trip(ROUTE)
+    return trip["averageSpeed"], trip["movingSpeed"]
+
+  # waiting before it leaves and after it arrives, and one red light of 30 s
+  add_segment(3, speed=lambda t: 10. if t >= 30 else 0.)
+  add_segment(4, speed=lambda t: 0. if 10 <= t < 40 else 10.)
+  assert get_speeds() == (None, None)
+  add_segment(5, speed=lambda t: 10. if t < 30 else 0.)
+  index_all()
+  assert get_speeds() == (pytest.approx(3.6 * 900 / 120, abs=0.3), pytest.approx(36, abs=0.3))
+
+  # the device lost power before anything of the last log was written
+  directory = add_segment(6)
+  (directory / "qlog.zst").write_bytes(b"")
+  assert get_speeds() == (None, None)
+  index_all()
+  assert get_speeds() == (pytest.approx(27, abs=0.3), pytest.approx(36, abs=0.3))
+
+  # nobody knows what happened in a segment that is missing
+  add_segment(8)
+  index_all()
+  assert get_speeds() == (None, None)
+
+
+def test_no_speed_without_driving(add_segment):
+  add_segment(0, speed=0.)
+  add_segment(0, route="00000129--aaaaaaaaaa", speed=lambda t: 5. if t < 3 else 0.)
+  index_all()
+  assert [(t["averageSpeed"], t["movingSpeed"]) for t in library.get_trips(fleet.get_segments())] == [(None, None)] * 2
+
+
 def test_file_names(add_segment):
   add_segment(0, accels=lambda t: -4. if 20 <= t < 21 else 0., enabled=lambda t: t < 15, critical=lambda t: t > 14)
   add_segment(1, gps=(25.0142, 121.4594))

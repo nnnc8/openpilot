@@ -17,10 +17,12 @@ from openpilot.system.loggerd.deleter import PRESERVE_ATTR_NAME, PRESERVE_ATTR_V
 
 # the device's own clock setting is UTC, and Taiwan has no daylight saving time
 TIMEZONE = dt.timezone(dt.timedelta(hours=8))
+MIN_SPEED_DISTANCE = 100.  # m
 EVENT_LABELS = {"hard_brake": "重煞車", "takeover": "接管", "mark": "手動標記"}
 
 _marks_lock = threading.Lock()
 _index_cache: dict[str, dict[str, Any]] = {}
+_motion_cache: dict[str, dict[str, Any]] = {}
 
 
 def _read_json(path: str) -> Any:
@@ -35,14 +37,40 @@ def _read_json(path: str) -> Any:
     return None
 
 
-def _read_index(segment_id: str) -> dict[str, Any] | None:
-  # an index is written once and never changes
-  if segment_id not in _index_cache:
-    index = _read_json(fleet.get_index_path(segment_id))
-    if index is None:
+def _read_once(path: str, segment_id: str, cache: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+  # these are written once and never change
+  if segment_id not in cache:
+    content = _read_json(path)
+    if content is None:
       return None
-    _index_cache[segment_id] = index
-  return _index_cache[segment_id]
+    cache[segment_id] = content
+  return cache[segment_id]
+
+
+def _read_index(segment_id: str) -> dict[str, Any] | None:
+  return _read_once(fleet.get_index_path(segment_id), segment_id, _index_cache)
+
+
+def _get_speeds(segments: list[fleet.Segment], distance: float) -> dict[str, float | None]:
+  """The average speed from the first to the last movement, and without the stops, in km/h. None when a part of the trip isn't known."""
+  unknown: dict[str, float | None] = {"averageSpeed": None, "movingSpeed": None}
+  files = [_read_once(fleet.get_motion_path(s.segment_id), s.segment_id, _motion_cache) for s in segments if not s.recording]
+  # the last log can be empty when the device lost power, and then it isn't part of the distance either
+  if files and files[-1] == {"motion": None}:
+    files.pop()
+  first, last, moving_time = None, 0., 0.
+  for n, (segment, file) in enumerate(zip(segments, files, strict=False)):
+    motion = (file or {}).get("motion")
+    if motion is None or segment.num != segments[0].num + n:
+      return unknown
+    if motion["first"] is not None:
+      offset = n * fleet.SEGMENT_SEC
+      first = offset + motion["first"] if first is None else first
+      last = offset + motion["last"]
+    moving_time += motion["time"]
+  if first is None or last <= first or moving_time <= 0. or distance < MIN_SPEED_DISTANCE:
+    return unknown
+  return {"averageSpeed": round(3.6 * distance / (last - first), 1), "movingSpeed": round(3.6 * distance / moving_time, 1)}
 
 
 def _read_marks() -> list[dict[str, Any]]:
@@ -97,11 +125,13 @@ def _build_trip(route_id: str, segments: list[fleet.Segment], marks: list[dict[s
 
   last_duration = (indexes[-1] or {}).get("duration") or fleet.SEGMENT_SEC
   known = [index for index in indexes if index]
+  distance = sum(index.get("distance", 0) for index in known)
   return {
     "id": route_id,
     "start": round(start, 1) if start is not None else None,
     "duration": round((segments[-1].num - first_num) * fleet.SEGMENT_SEC + min(last_duration, fleet.SEGMENT_SEC)),
-    "distance": sum(index.get("distance", 0) for index in known),
+    "distance": distance,
+    **_get_speeds(segments, distance),
     "from": _place(next((i["from"] for i in known if i.get("from")), None)),
     "to": _place(next((i["to"] for i in reversed(known) if i.get("to")), None)),
     "indexed": all(index is not None or s.recording for s, index in zip(segments, indexes, strict=True)),

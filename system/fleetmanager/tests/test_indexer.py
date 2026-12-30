@@ -89,9 +89,11 @@ def test_track_for_an_older_index(add_segment):
   index_all()
   track = read_track()
   os.remove(fleet.get_track_path(f"{ROUTE}--0"))
+  os.remove(fleet.get_motion_path(f"{ROUTE}--0"))
   library.set_saved(library.get_trip(ROUTE), 0, 10, False)
   assert index_all() == 1
   assert read_track() == track
+  assert os.path.exists(fleet.get_motion_path(f"{ROUTE}--0"))
   # that was up to the user
   assert not has_preserve_xattr(f"{ROUTE}--0")
 

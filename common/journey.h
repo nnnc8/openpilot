@@ -22,6 +22,9 @@ struct JourneyTrip {
   int hard_brakes = 0;
 
   double distance() const { return full_distance + steer_distance + manual_distance; }
+  // in m/s, 0 if it isn't known. The average speed includes the stops, the moving speed doesn't.
+  double average_speed() const { return duration > 0.0 ? distance() / duration : 0.0; }
+  double moving_speed() const { return moving_time > 0.0 ? distance() / moving_time : 0.0; }
   double end_time() const { return start_time > 0.0 ? start_time + duration : 0.0; }
 };
 

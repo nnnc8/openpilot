@@ -126,6 +126,11 @@ def get_track_path(segment_id: str) -> str:
   return os.path.join(get_index_root(), f"{segment_id}.track")
 
 
+def get_motion_path(segment_id: str) -> str:
+  """When the car moved."""
+  return os.path.join(get_index_root(), f"{segment_id}.motion")
+
+
 def write_json(path: str, data: Any) -> None:
   """The device can lose power at any time, and this never leaves half a file behind."""
   with open(path + ".part", "w", encoding="utf-8") as f:

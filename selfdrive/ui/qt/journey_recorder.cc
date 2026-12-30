@@ -72,6 +72,11 @@ void JourneyRecorder::updateState(const UIState &s) {
   sample.v_ego = car_state.getVEgo();
   sample.a_ego = car_state.getAEgo();
   sample.standstill = car_state.getStandstill();
+  switch (car_state.getEngineState()) {
+    case cereal::CarState::EngineState::OFF: sample.engine = JourneySample::Engine::OFF; break;
+    case cereal::CarState::EngineState::RUNNING: sample.engine = JourneySample::Engine::RUNNING; break;
+    default: break;
+  }
   if (recent("selfdriveState")) {
     const auto selfdrive_state = sm["selfdriveState"].getSelfdriveState();
     sample.enabled = selfdrive_state.getEnabled();

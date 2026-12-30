@@ -35,7 +35,7 @@ private:
   const int unit_size;
   QLabel *title, *time, *distance, *duration, *speed;
   JourneySplitBar *bar;
-  QLabel *full_share, *steer_share, *manual_share;
+  QLabel *full_share, *steer_share, *manual_share, *engine_off;
 };
 
 // The distance of each of the last 7 days
@@ -74,7 +74,7 @@ private:
 
   struct Row {
     QWidget *widget;
-    QLabel *time, *distance, *duration, *speed, *events;
+    QLabel *time, *distance, *duration, *speed, *engine_off, *events;
     JourneySplitBar *bar;
   };
 

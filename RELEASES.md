@@ -7,6 +7,7 @@
 * 修正：開啟安靜模式時，緊接著的警示音可能沒有聲音
 * 定位程式不再空轉，開車時 C3 的負擔比較小
 * 每趟旅程都會顯示平均車速，從出發算到抵達，包含等紅燈
+* 每趟旅程都會顯示純電比例，就是引擎沒啟動的里程占多少
 
 <!--
 The list above is what the comma three shows before it installs an update. Everything below this comment isn't shown.

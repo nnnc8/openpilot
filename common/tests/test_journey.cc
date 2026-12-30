@@ -42,6 +42,8 @@ JourneyTrip make_trip(const std::string &id) {
   trip.full_distance = 4000.;
   trip.steer_distance = 2000.;
   trip.manual_distance = 1000.;
+  trip.engine_off_distance = 2100.;
+  trip.engine_on_distance = 4900.;
   trip.takeovers = 1;
   trip.hard_brakes = 2;
   return trip;
@@ -69,6 +71,31 @@ TEST_CASE("journey: a trip is from the first to the last movement") {
   REQUIRE(JourneyTrip().moving_speed() == 0.);
   REQUIRE(!d.tracker.active());
   REQUIRE(!d.tracker.finish());
+}
+
+TEST_CASE("journey: how much of the distance the engine was off") {
+  using Engine = JourneySample::Engine;
+  Drive d;
+  d.sample.engine = Engine::OFF;
+  d.run(100, 5.);
+  d.run(300, 0.);  // standing still with the engine off doesn't count
+  d.sample.engine = Engine::RUNNING;
+  d.run(100, 15.);
+  REQUIRE(*d.tracker.trip().engine_off_share() == Approx(0.25).margin(0.005));
+
+  // a short gap is left out, and with a long one it isn't known
+  d.sample.engine = Engine::UNKNOWN;
+  d.run(10, 15.);
+  REQUIRE(*d.tracker.trip().engine_off_share() == Approx(0.25).margin(0.005));
+  d.run(100, 15.);
+  REQUIRE(!d.tracker.trip().engine_off_share());
+
+  // never off is not the same as unknown
+  Drive running;
+  running.sample.engine = Engine::RUNNING;
+  running.run(100, 10.);
+  REQUIRE(*running.tracker.trip().engine_off_share() == 0.);
+  REQUIRE(!JourneyTrip().engine_off_share());
 }
 
 TEST_CASE("journey: a long stop splits the trip, also if the device never goes offroad") {

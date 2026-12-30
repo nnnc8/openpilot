@@ -54,6 +54,21 @@ def test_speeds(add_segment):
   assert get_speeds() == (None, None)
 
 
+def test_engine_off(add_segment):
+  # by distance, so waiting with the engine off doesn't count
+  add_segment(0, speed=lambda t: 0. if t < 20 else 5. if t < 40 else 15., engine=lambda t: "off" if t < 40 else "running")
+  index_all()
+  assert library.get_trip(ROUTE)["engineOff"] == pytest.approx(25, abs=1)
+  # recorded before the update
+  add_segment(1, speed=10.)
+  index_all()
+  assert library.get_trip(ROUTE)["engineOff"] is None
+
+  add_segment(0, route="00000129--aaaaaaaaaa", engine=lambda t: "running")
+  index_all()
+  assert library.get_trip("00000129--aaaaaaaaaa")["engineOff"] == 0
+
+
 def test_no_speed_without_driving(add_segment):
   add_segment(0, speed=0.)
   add_segment(0, route="00000129--aaaaaaaaaa", speed=lambda t: 5. if t < 3 else 0.)

@@ -150,6 +150,7 @@ function tripRow(t) {
   const parts = [`${Math.max(1, Math.round(t.duration / 60))} 分`];
   if (t.distance >= 100) parts.push(`${(t.distance / 1000).toFixed(t.distance < 10000 ? 1 : 0)} 公里`);
   if (t.averageSpeed !== null) parts.push(`平均 ${Math.round(t.averageSpeed)} km/h`);
+  if (t.engineOff !== null) parts.push(`純電 ${t.engineOff}%`);
   if (t.events.length) parts.push(`${t.events.length} 個事件`);
   if (!t.segments.some((s) => s.cameras.includes("fcamera"))) parts.push("只剩低畫質");
   const ticks = element("span", {className: "ticks"}, t.events.map((e) => {
@@ -159,7 +160,7 @@ function tripRow(t) {
   }));
   ticks.setAttribute("aria-hidden", "true");
   if (selected !== null && isRecording(t)) parts.push("正在錄影，不能刪除");
-  const details = [element("small", {textContent: parts.join("・")}), ticks];
+  const details = [element("small", {className: "parts", textContent: parts.map((part) => part.replaceAll(" ", "\u00a0")).join("・\u200b")}), ticks];
   if (selected === null) return row(t.start, tripTitle(t), details, () => openTrip(t, 0, true), trip !== null && t.id === trip.id);
 
   const button = row(t.start, tripTitle(t), details, () => {
@@ -551,7 +552,8 @@ function renderViewer() {
     + (trip.start === null ? "" : `　${taiwan(trip.start).time} 到 ${taiwan(trip.start + trip.duration).time}`);
   $("speeds").hidden = trip.averageSpeed === null;
   if (trip.averageSpeed !== null) {
-    $("speeds").textContent = `平均 ${Math.round(trip.averageSpeed)} km/h・不含停等 ${Math.round(trip.movingSpeed)} km/h`;
+    $("speeds").textContent = `平均 ${Math.round(trip.averageSpeed)} km/h・不含停等 ${Math.round(trip.movingSpeed)} km/h`
+      + (trip.engineOff === null ? "" : `・純電 ${trip.engineOff}%`);
   }
 
   $("events").replaceChildren(...trip.events.map((event) => {

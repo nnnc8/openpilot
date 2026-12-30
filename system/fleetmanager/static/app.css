@@ -57,6 +57,7 @@ header { display: flex; flex-wrap: wrap; align-items: end; justify-content: spac
 .hard_brake { --kind: var(--brake); }
 .takeover { --kind: var(--takeover); }
 .mark { --kind: var(--accent); }
+.row small.parts { word-break: keep-all; }  /* only breaks between the parts */
 .row small.kind { color: var(--kind); }
 .ticks { display: block; position: relative; height: 10px; margin-top: 6px; background: linear-gradient(#aeb5b1, #aeb5b1) 0 5px / 100% 1px no-repeat; }
 .ticks i { position: absolute; top: 0; width: 3px; height: 10px; background: var(--kind); }

@@ -18,6 +18,10 @@ struct JourneyTrip {
   double steer_distance = 0.0;   // m, openpilot only steers
   double manual_distance = 0.0;  // m
 
+  // m, both 0 for a trip from before this was recorded or in a car that doesn't say whether the engine runs
+  double engine_off_distance = 0.0;
+  double engine_on_distance = 0.0;
+
   int takeovers = 0;
   int hard_brakes = 0;
 
@@ -25,10 +29,17 @@ struct JourneyTrip {
   // in m/s, 0 if it isn't known. The average speed includes the stops, the moving speed doesn't.
   double average_speed() const { return duration > 0.0 ? distance() / duration : 0.0; }
   double moving_speed() const { return moving_time > 0.0 ? distance() / moving_time : 0.0; }
+  // how much of the distance the engine was off, from 0 to 1. Nothing if it isn't known for nearly all of the trip.
+  std::optional<double> engine_off_share() const {
+    const double known = engine_off_distance + engine_on_distance;
+    return known > 0.0 && known >= 0.9 * distance() ? std::make_optional(engine_off_distance / known) : std::nullopt;
+  }
   double end_time() const { return start_time > 0.0 ? start_time + duration : 0.0; }
 };
 
 struct JourneySample {
+  enum class Engine { UNKNOWN, OFF, RUNNING };
+
   double t = 0.0;  // s since boot
   double v_ego = 0.0;
   double a_ego = 0.0;
@@ -36,6 +47,7 @@ struct JourneySample {
   bool enabled = false;
   bool lat_active = false;
   bool critical_alert = false;
+  Engine engine = Engine::UNKNOWN;
 };
 
 class JourneyTracker {

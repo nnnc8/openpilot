@@ -1697,8 +1697,8 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>加減速時轉向修正</translation>
     </message>
     <message>
-        <source>In a curve, the wheel turns less short of what is needed while you speed up, and less too far while you brake. Mostly noticeable at low speed. Makes no difference at a steady speed.</source>
-        <translation>在彎道中加速時，方向盤比較不會轉不夠；煞車時比較不會轉過頭。低速時最明顯，車速穩定時沒有差別。</translation>
+        <source>In a curve, the wheel turns less short of what is needed while you speed up, and less too far while you brake. Mostly noticeable at low speed. Makes no difference at a steady speed. Braking in a curve turns a little less than with this off, so keep your hands on the wheel.</source>
+        <translation>在彎道中加速時，方向盤比較不會轉不夠；煞車時比較不會轉過頭。低速時最明顯，車速穩定時沒有差別。煞車過彎會比關閉時少轉一點，請握好方向盤。</translation>
     </message>
     <message>
         <source>Has no effect while NNFF Torque Control is on</source>

@@ -101,7 +101,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     "../assets/icons/friday_lateral.svg", next_start);
 
   FridayToggle *speed_aware = addToggle("SpeedAwareSteering", tr("Steering While Speeding Up or Braking"),
-    tr("In a curve, the wheel turns less short of what is needed while you speed up, and less too far while you brake. Mostly noticeable at low speed. Makes no difference at a steady speed."),
+    tr("In a curve, the wheel turns less short of what is needed while you speed up, and less too far while you brake. Mostly noticeable at low speed. Makes no difference at a steady speed. Braking in a curve turns a little less than with this off, so keep your hands on the wheel."),
     "../assets/icons/friday_lateral.svg", next_start);
   speed_aware->setNote([] {
     return Params().getBool("NNFF") ? tr("Has no effect while NNFF Torque Control is on") : QString();

@@ -70,8 +70,8 @@ def _get_motion(segments: list[fleet.Segment], distance: float) -> dict[str, flo
       first = offset + motion["first"] if first is None else first
       last = offset + motion["last"]
     moving_time += motion["time"]
-    engine_off += motion["engineOff"]
-    engine_on += motion["engineOn"]
+    engine_off += motion.get("engineOff", 0.)  # not in the files of the version before
+    engine_on += motion.get("engineOn", 0.)
   if first is None or last <= first or moving_time <= 0. or distance < MIN_SPEED_DISTANCE:
     return unknown
   engine_known = engine_off + engine_on

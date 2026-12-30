@@ -64,6 +64,12 @@ def test_engine_off(add_segment):
   index_all()
   assert library.get_trip(ROUTE)["engineOff"] is None
 
+  library._motion_cache.clear()
+  for num in range(2):
+    fleet.write_json(fleet.get_motion_path(f"{ROUTE}--{num}"), {"motion": {"first": 0., "last": 60., "time": 60.}})
+  trip = library.get_trip(ROUTE)
+  assert trip["averageSpeed"] is not None and trip["engineOff"] is None
+
   add_segment(0, route="00000129--aaaaaaaaaa", engine=lambda t: "running")
   index_all()
   assert library.get_trip("00000129--aaaaaaaaaa")["engineOff"] == 0

@@ -1,7 +1,6 @@
 這次更新內容
 ========================
-* 以後每次安裝前，這裡會用中文列出這次改了什麼
-* 開車時也能用 SSH，但只能讀取狀態和紀錄
+* 定位程式不再一直占用一個處理器核心，開車時的負擔比較小
 
 <!--
 The list above is what the comma three shows before it installs an update. Everything below this comment isn't shown.

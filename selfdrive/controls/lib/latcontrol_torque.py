@@ -85,6 +85,7 @@ class LatControlTorque(LatControl):
     self.lateral_accel_from_torque = CI.lateral_accel_from_torque()
     self.steering_angle_deadzone_deg = self.torque_params.steeringAngleDeadzoneDeg
     self.disable_lag_learning = Params().get_bool("DisableLagLearning")
+    self.speed_aware = Params().get_bool("SpeedAwareSteering")
 
     self.pid_official = PIDController([INTERP_SPEEDS, KP_INTERP], KI, rate=1/self.dt)
     # Twilsonco's Lateral Neural Network Feedforward
@@ -257,14 +258,17 @@ class LatControlTorque(LatControl):
       self.pid = self.pid_official
 
       future_desired_lateral_accel = desired_curvature * CS.vEgo ** 2
-      self.lat_accel_request_buffer.append(future_desired_lateral_accel)
+      # The request of one delay ago is compared with what the wheel does now. As a lateral acceleration it has the speed of back then in it,
+      # so speeding up in a curve looks like too much steering and braking like too little. A curvature is the same steering at any speed.
+      self.lat_accel_request_buffer.append(desired_curvature if self.speed_aware else future_desired_lateral_accel)
+      to_lat_accel = CS.vEgo ** 2 if self.speed_aware else 1.
 
       delay_frames = int(np.clip(lat_delay / self.dt + 1, 1, self.lat_accel_request_buffer_len))
-      setpoint = self.lat_accel_request_buffer[-delay_frames]
+      setpoint = self.lat_accel_request_buffer[-delay_frames] * to_lat_accel
       error = setpoint - actual_lateral_accel
 
       lookahead_idx = int(np.clip(-delay_frames + self.lookahead_frames, -self.lat_accel_request_buffer_len+1, -2))
-      raw_lateral_jerk = (self.lat_accel_request_buffer[lookahead_idx+1] - self.lat_accel_request_buffer[lookahead_idx-1]) / (2 * self.dt)
+      raw_lateral_jerk = (self.lat_accel_request_buffer[lookahead_idx+1] - self.lat_accel_request_buffer[lookahead_idx-1]) / (2 * self.dt) * to_lat_accel
       desired_lateral_jerk = self.jerk_filter.update(raw_lateral_jerk)
 
       ff = (future_desired_lateral_accel - roll_compensation) - self.torque_params.latAccelOffset

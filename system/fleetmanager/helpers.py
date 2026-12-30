@@ -57,6 +57,7 @@ DRIVING_SETTINGS = (
   "ReverseAccChange",
   "SmartCruiseControlVision",
   "SmoothStops",
+  "SpeedAwareSteering",
   "TimSignals",
   "road_edge_detection",
 )

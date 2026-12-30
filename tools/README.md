@@ -54,6 +54,5 @@ Learn about the openpilot ecosystem and tools by playing our [CTF](/tools/CTF.md
 ├── replay/             # Replay drives and mock openpilot services
 ├── scripts/            # Miscellaneous scripts
 ├── serial/             # Tools for using the comma serial
-├── sim/                # Run openpilot in a simulator
 └── webcam/             # Run openpilot on a PC with webcams
 ```

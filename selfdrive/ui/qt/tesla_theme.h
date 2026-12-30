@@ -37,9 +37,6 @@ inline QColor danger(int alpha = 255) { return QColor(0xE5, 0x5B, 0x5B, alpha); 
 inline QColor danger_fill(int alpha = 255) { return QColor(201, 34, 49, alpha); }            // behind white text
 
 // onroad only
-inline QColor panel(int alpha = 190) { return QColor(4, 8, 18, alpha); }
-inline QColor panel_border(int alpha = 150) { return QColor(122, 174, 206, alpha); }
-inline QColor standby(int alpha = 255) { return QColor(108, 116, 130, alpha); }
 inline QColor warning_yellow(int alpha = 255) { return caution(alpha); }
 inline QColor warning_red(int alpha = 255) { return QColor(201, 34, 49, alpha); }
 

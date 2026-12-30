@@ -97,17 +97,3 @@ class GithubUtils:
         return
 
     self.api_call(github_path, data=data, method=HTTPMethod.POST)
-
-  # upload files to github and comment them on the pr
-  def comment_images_on_pr(self, title, commenter, pr_branch, bucket, images):
-    self.upload_files(bucket, images)
-    table = [f'<details><summary>{title}</summary><table>']
-    for i,f in enumerate(images):
-      if not (i % 2):
-        table.append('<tr>')
-      table.append(f'<td><img src=\\"https://raw.githubusercontent.com/{self.OWNER}/{self.DATA_REPO}/{bucket}/{f[0]}\\"></td>')
-      if (i % 2):
-        table.append('</tr>')
-    table.append('</table></details>')
-    table = ''.join(table)
-    self.comment_on_pr(table, commenter, pr_branch)

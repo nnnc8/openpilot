@@ -55,9 +55,8 @@ def listdir_by_creation(d: str) -> list[str]:
     return []
 
   try:
-    paths = [f for f in os.listdir(d) if os.path.isdir(os.path.join(d, f))]
-    paths = sorted(paths, key=get_directory_sort)
-    return paths
+    with os.scandir(d) as entries:  # also tells which ones are directories, there can be thousands
+      return sorted((entry.name for entry in entries if entry.is_dir()), key=get_directory_sort)
   except OSError:
     cloudlog.exception("listdir_by_creation failed")
     return []
@@ -86,12 +85,17 @@ class Uploader:
 
     self.immediate_folders = ["crash/", "boot/"]
     self.immediate_priority = {"qlog": 0, "qlog.zst": 0, "qcamera.ts": 1}
+    self.finished: set[str] = set()  # segments with nothing left to upload, so that they aren't read again after every upload
 
   def list_upload_files(self, metered: bool) -> Iterator[tuple[str, str, str]]:
     r = self.params.get("AthenadRecentlyViewedRoutes")
     requested_routes = [] if r is None else [route for route in r.split(",") if route]
 
-    for logdir in listdir_by_creation(self.root):
+    logdirs = listdir_by_creation(self.root)
+    for logdir in sorted(logdirs, key=lambda d: f"{d}/" not in self.immediate_folders):
+      if logdir in self.finished:
+        continue
+      immediate = f"{logdir}/" in self.immediate_folders
       path = os.path.join(self.root, logdir)
       try:
         names = os.listdir(path)
@@ -101,6 +105,9 @@ class Uploader:
       if any(name.endswith(".lock") for name in names):
         continue
 
+      # the full recordings are only uploaded by athenad, when they're asked for
+      names = [name for name in names if immediate or name in self.immediate_priority]
+      num_uploaded = 0
       for name in sorted(names, key=lambda n: self.immediate_priority.get(n, 1000)):
         key = os.path.join(logdir, name)
         fn = os.path.join(path, name)
@@ -113,6 +120,7 @@ class Uploader:
           # deleter could have deleted, so skip
           continue
         if is_uploaded:
+          num_uploaded += 1
           continue
 
         # limit uploading on metered connections
@@ -126,18 +134,12 @@ class Uploader:
 
         yield name, key, fn
 
+      # loggerd makes a segment before the files in it
+      if not immediate and num_uploaded == len(names) > 1:
+        self.finished.add(logdir)
+
   def next_file_to_upload(self, metered: bool) -> tuple[str, str, str] | None:
-    upload_files = list(self.list_upload_files(metered))
-
-    for name, key, fn in upload_files:
-      if any(f in fn for f in self.immediate_folders):
-        return name, key, fn
-
-    for name, key, fn in upload_files:
-      if name in self.immediate_priority:
-        return name, key, fn
-
-    return None
+    return next(self.list_upload_files(metered), None)
 
   def do_upload(self, key: str, fn: str):
     url_resp = self.api.get("v1.4/" + self.dongle_id + "/upload_url/", timeout=10, path=key, access_token=self.api.get_token())

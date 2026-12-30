@@ -26,7 +26,7 @@ CRASH_FILES = 3
 SERVICES = {
   "initData", "carParams", "clocks", "userBookmark",
   "can", "sendcan", "pandaStates", "peripheralState",
-  "carState", "carStateTOP", "carControl", "carOutput", "controlsState", "topControlsState", "selfdriveState", "onroadEvents",
+  "carState", "carControl", "carOutput", "controlsState", "topControlsState", "selfdriveState", "onroadEvents",
   "longitudinalPlan", "longitudinalPlanTOP", "driverAssistance", "radarState", "liveTracks",
   "modelV2", "modelExt", "drivingModelData", "cameraOdometry", "roadCameraState", "wideRoadCameraState", "roadEncodeIdx",
   "livePose", "liveCalibration", "liveParameters", "liveTorqueParameters", "liveDelay",

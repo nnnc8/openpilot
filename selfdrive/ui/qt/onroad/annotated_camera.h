@@ -19,8 +19,6 @@ public:
   void updateState(const UIState &s);
 
 private:
-  void drawCenteredText(QPainter &p, int x, int y, const QString &text, QColor color);
-
   QVBoxLayout *main_layout;
   ExperimentalButton *experimental_btn;
   DriverMonitorRenderer dmon;
@@ -29,8 +27,6 @@ private:
   std::unique_ptr<PubMaster> pm;
 
   int skip_frame_count = 0;
-  int status = STATUS_DISENGAGED;
-  bool hideBottomIcons = false;
   bool wide_cam_requested = false;
 
 protected:

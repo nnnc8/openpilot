@@ -1,11 +1,11 @@
 #include "selfdrive/ui/qt/request_repeater.h"
 
 RequestRepeater::RequestRepeater(QObject *parent, const QString &requestURL, const QString &cacheKey,
-                                 int period, bool while_onroad) : HttpRequest(parent) {
+                                 int period) : HttpRequest(parent) {
   timer = new QTimer(this);
   timer->setTimerType(Qt::VeryCoarseTimer);
   QObject::connect(timer, &QTimer::timeout, [=]() {
-    if ((!uiState()->scene.started || while_onroad) && device()->isAwake() && !active()) {
+    if (!uiState()->scene.started && device()->isAwake() && !active()) {
       sendRequest(requestURL);
     }
   });

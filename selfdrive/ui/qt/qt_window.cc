@@ -27,10 +27,3 @@ void setMainWindow(QWidget *w) {
   assert(egl != nullptr);
 #endif
 }
-
-
-extern "C" {
-  void set_main_window(void *w) {
-    setMainWindow((QWidget*)w);
-  }
-}

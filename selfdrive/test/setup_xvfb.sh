@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Sets up a virtual display for running map renderer and simulator without an X11 display
+# Sets up a virtual display for running the UI tests without an X11 display
 
 DISP_ID=99
 export DISPLAY=:$DISP_ID

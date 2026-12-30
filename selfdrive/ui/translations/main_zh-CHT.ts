@@ -1717,6 +1717,30 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>短提示音改由車子的儀表板發出。連續或緊急的警示，以及啟用和解除的聲音，仍由這台裝置播放。</translation>
     </message>
     <message>
+        <source>Steering Status in the Instrument Cluster</source>
+        <translation>儀表板顯示轉向狀態</translation>
+    </message>
+    <message>
+        <source>The lane icon in the instrument cluster turns green once this device has steered for a second, and white as soon as it stops. If this device crashes, it can take a few seconds to turn white. Keep your hands on the wheel, also while it&apos;s green.</source>
+        <translation>系統控制方向盤滿 1 秒後，儀表板的車道圖示會變成綠色，一停止就變回白色。這台裝置當機時，可能要幾秒後才會變白。圖示是綠色時，也請握好方向盤。</translation>
+    </message>
+    <message>
+        <source>Warn When the Assistance Stops</source>
+        <translation>輔助中斷警告</translation>
+    </message>
+    <message>
+        <source>Also without cruise control, sounds an alarm when the steering stops because of a fault in the car or in this device, or when the brake hold lets go by itself. Beeps a few times when this device gets too hot, because the steering and the brake hold may stop, or when a program stops, because the steering may get worse. There may be no second warning when it does stop. For the steering, the instrument cluster can also ask you to hold the wheel.</source>
+        <translation>沒有開啟定速時，轉向因為車子或這台裝置故障而停止，或煞停維持自己放開，也會發出警示音。這台裝置過熱，轉向和煞停維持可能停止時，或有程式停止，轉向可能變差時，會先響幾聲提醒。之後真的停止時不一定會再響。和轉向有關時，儀表板也可能提示握住方向盤。</translation>
+    </message>
+    <message>
+        <source>Mark This Moment with the Distance Button</source>
+        <translation>車距鍵標記此刻</translation>
+    </message>
+    <message>
+        <source>While cruise control is off, press the distance button on the steering wheel to keep the recording of this moment. A sound confirms it. The button then only changes the driving personality and experimental mode while cruise control is on.</source>
+        <translation>沒有開啟定速時，按方向盤上的車距鍵，會保留這一刻的行車紀錄，並發出提示音。使用這項功能時，要先開啟定速，才能用這個鍵切換駕駛風格和實驗模式。</translation>
+    </message>
+    <message>
         <source>Lock the Doors When You Leave</source>
         <translation>離車自動上鎖</translation>
     </message>

@@ -65,6 +65,9 @@ class Events:
       bisect.insort(self.static_events, event_name)
     bisect.insort(self.events, event_name)
 
+  def remove(self, event_name: int) -> None:
+    self.events = [e for e in self.events if e != event_name]
+
   def clear(self) -> None:
     self.event_counters = {k: (v + 1 if k in self.events else 0) for k, v in self.event_counters.items()}
     self.events = self.static_events.copy()
@@ -1064,6 +1067,48 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
 
   EventName.steeringUnavailable: {
     ET.PERMANENT: NormalPermanentAlert("轉向無法使用", "駕駛模型沒有回應"),
+  },
+
+  # steeringModelLost for everything else that stops the always-on steering
+  EventName.steeringAssistLost: {
+    ET.WARNING: Alert(
+      "立即手動接管控制",
+      "轉向輔助已失效",
+      AlertStatus.critical, AlertSize.full,
+      Priority.HIGH, VisualAlert.steerRequired, AudibleAlert.warningSoft, 3.),
+  },
+
+  EventName.steeringProcessStopped: {
+    ET.PERMANENT: Alert(
+      "請準備接手方向盤",
+      "有程式停止運作，輔助可能變差",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.MID, VisualAlert.steerRequired, AudibleAlert.promptRepeat, 5.),
+  },
+
+  # overheat only shows a text unless openpilot is active
+  EventName.deviceOverheating: {
+    ET.PERMANENT: Alert(
+      "請準備接手方向盤",
+      "裝置過熱，轉向和煞停維持可能停止",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.MID, VisualAlert.steerRequired, AudibleAlert.promptRepeat, 5.),
+  },
+
+  EventName.brakeHoldLost: {
+    ET.PERMANENT: Alert(
+      "請踩煞車",
+      "煞停維持已放開",
+      AlertStatus.critical, AlertSize.full,
+      Priority.HIGHEST, VisualAlert.none, AudibleAlert.warningSoft, 3.),
+  },
+
+  EventName.bookmarkedByButton: {
+    ET.PERMANENT: Alert(
+      "已標記此刻",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 1.5),
   },
 
   EventName.blinkerSteeringPaused: {

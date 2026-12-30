@@ -133,6 +133,9 @@ class Car:
       if self.params.get_bool("DashChime"):
         top_params |= structs.TopFlags.ToyotaDashChime
 
+      if self.params.get_bool("ClusterSteeringStatus"):
+        top_params |= structs.TopFlags.ToyotaClusterSteering
+
       if self.params.get_bool("CoastMode"):
         top_params |= structs.TopFlags.ToyotaCoastMode
 

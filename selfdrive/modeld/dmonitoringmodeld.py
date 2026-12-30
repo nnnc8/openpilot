@@ -31,8 +31,8 @@ OUTPUT_SIZE = 83 + FEATURE_LEN
 PROCESS_NAME = "selfdrive.modeld.dmonitoringmodeld"
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 MODEL_PKL_PATH = Path(__file__).parent / 'models/dmonitoring_model_tinygrad.pkl'
-# s. After this long, the driving model has at least given all of its work to the GPU. This model takes about 11 ms, so there
-# is time left before the next frame
+# s. This model takes about 11 ms, so there is time left before the next frame. A driving model in one piece has given all of its
+# work to the GPU long before. One in two pieces (vision, then policy) that is still in the first one is held up as without this
 DRIVING_MODEL_TIMEOUT = 0.03
 SAME_FRAME = 25e6  # ns. The cameras take their pictures together, 50 ms apart
 

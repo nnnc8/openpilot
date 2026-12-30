@@ -2,7 +2,7 @@
 ========================
 * 行車數據保留更久，日後比較查得出車子為什麼那樣開
 * 影片的保留時間約少一成，空間讓給行車數據
-* 連上網路後傳送行車資料時，C3 的負擔比較小
+* 開車時 C3 的負擔再小一點，傳送行車資料時最明顯
 
 <!--
 The list above is what the comma three shows before it installs an update. Everything below this comment isn't shown.

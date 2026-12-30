@@ -1,4 +1,8 @@
+import os
+import pty
 import pytest
+import random
+import threading
 import time
 
 import cereal.messaging as messaging
@@ -7,6 +11,47 @@ from openpilot.common.gpio import gpio_read
 from openpilot.selfdrive.test.helpers import with_processes
 from openpilot.system.manager.process_config import managed_processes
 from openpilot.system.hardware.tici.pins import GPIO
+from openpilot.system.ubloxd import pigeond
+
+
+def test_receives_everything_without_polling_all_the_time(monkeypatch):
+  ublox, tty = pty.openpty()
+  monkeypatch.setattr(pigeond, "UBLOX_TTY", os.ttyname(tty))
+  monkeypatch.setattr(pigeond, "init", lambda pigeon: pigeon.set_baud(460800))
+  sent, received = [], []
+
+  class PubMaster:
+    def __init__(self, services):
+      threading.Thread(target=send).start()
+
+    def send(self, service, msg):
+      received.append(msg.ubloxRaw)
+
+  def send():
+    for _ in range(20):
+      time.sleep(0.04)
+      sent.append(bytes(random.choices(range(1, 256), k=1500)))  # it starts again when it reads a zero first
+      os.write(ublox, sent[-1])
+
+  reads = 0
+  receive = pigeond.TTYPigeon.receive
+
+  def count_reads(self):
+    nonlocal reads
+    reads += 1
+    return receive(self)
+
+  monkeypatch.setattr(pigeond.messaging, "PubMaster", PubMaster)
+  monkeypatch.setattr(pigeond.TTYPigeon, "receive", count_reads)
+  monkeypatch.setattr(pigeond.cloudlog, "warning", lambda *args: None)
+  try:
+    pigeond.run_receiving(duration=2)
+  finally:
+    os.close(ublox)
+    os.close(tty)
+  assert len(sent) == 20
+  assert b"".join(received) == b"".join(sent)
+  assert reads < 400  # it was more than 1500
 
 
 # TODO: test TTFF when we have good A-GNSS

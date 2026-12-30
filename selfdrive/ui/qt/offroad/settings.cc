@@ -231,7 +231,7 @@ void TogglesPanel::updateToggles() {
   }
 }
 
-DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent), parentWindow(parent) {
+DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent) {
   addItem(new LabelControl(tr("Dongle ID"), getDongleId().value_or(tr("N/A")), "", "../assets/icons/friday_dongle.svg", this));
 
   // Nothing on the screen shows that there is a web page for the phone, because only the owner should know about it.
@@ -456,8 +456,6 @@ void DevicePanel::flashPanda() {
     if (ConfirmationDialog::confirm(tr("Are you sure you want to flash the Panda firmware?"), tr("Flash"), this)) {
       if (!uiState()->engaged()) {
         std::thread([this]() {
-          parentWindow->keepScreenOn = true;
-
           flashPandaBtn->setEnabled(false);
           flashPandaBtn->setValue(tr("Flashing..."));
 

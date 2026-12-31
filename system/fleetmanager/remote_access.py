@@ -198,9 +198,9 @@ def _end_with_parent() -> None:
   ctypes.CDLL(None).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
 
 
-def _read_connection() -> dict[str, Any]:
+def _read_connection(timeout: float = COMMAND_TIMEOUT) -> dict[str, Any]:
   try:
-    result = subprocess.run(tailscale("status", "--json"), capture_output=True, timeout=COMMAND_TIMEOUT, check=True)
+    result = subprocess.run(tailscale("status", "--json"), capture_output=True, timeout=timeout, check=True)
     status: dict[str, Any] = json.loads(result.stdout)
     return status
   except (OSError, subprocess.SubprocessError, ValueError):
@@ -217,8 +217,8 @@ def start_daemon(directory: Path, *arguments: str) -> subprocess.Popen[bytes]:
                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=_end_with_parent)
 
 
-def wait_for_daemon(daemon: subprocess.Popen[bytes]) -> None:
-  end = time.monotonic() + START_TIMEOUT
+def wait_for_daemon(daemon: subprocess.Popen[bytes], timeout: float = START_TIMEOUT) -> None:
+  end = time.monotonic() + timeout
   while not SOCKET.exists():
     if daemon.poll() is not None or time.monotonic() > end:
       raise RemoteAccessError("Tailscale 無法啟動")

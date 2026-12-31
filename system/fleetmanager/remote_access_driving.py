@@ -21,13 +21,16 @@ from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.system.fleetmanager import remote_access
-from openpilot.system.fleetmanager.remote_access import COMMAND_TIMEOUT, START_TIMEOUT, RemoteAccessError, tailscale
+from openpilot.system.fleetmanager.remote_access import RemoteAccessError, tailscale
 
 PORT = 2222
 SYSTEM_SSH_PORT = 22
 CLOSED = "tcp://127.0.0.1:1"  # nothing listens there, and only root could
 SHELL = Path(__file__).with_name("driving_shell.py")
 CHECK_INTERVAL = 5.
+# This only gets what the other programs leave of the small cores, so starting a program can take many seconds during a drive
+COMMAND_TIMEOUT = 60.
+MAX_RETRY_DELAY = 30.  # a drive is short
 PR_SET_NO_NEW_PRIVS = 38
 
 
@@ -116,18 +119,21 @@ def run() -> None:
   processes = [start_sshd()]
   try:
     processes.append(remote_access.start_daemon(directory, f"--config={config}"))
-    remote_access.wait_for_daemon(processes[1])
-    end = time.monotonic() + START_TIMEOUT
-    while (state := remote_access._read_connection().get("BackendState")) != "Running":
+    remote_access.wait_for_daemon(processes[1], COMMAND_TIMEOUT)
+    # Tailscale connects by itself when there is a network, which can be much later. Starting again would only take longer
+    while (state := remote_access._read_connection(COMMAND_TIMEOUT).get("BackendState")) != "Running":
       # logging in is only possible in park
-      if state in ("NeedsLogin", "NeedsMachineAuth") or time.monotonic() > end:
+      if state in ("NeedsLogin", "NeedsMachineAuth"):
         raise RemoteAccessError(f"not connected: {state}")
+      if any(process.poll() is not None for process in processes):
+        raise RemoteAccessError("a program ended")
       time.sleep(1)
     _command("serve", "--bg", "--yes", f"--tcp={SYSTEM_SSH_PORT}", CLOSED)
     check_closed()
     subprocess.run(remote_access.get_up_command(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   timeout=START_TIMEOUT, check=True)  # without the block
+                   timeout=COMMAND_TIMEOUT, check=True)  # without the block
     check_closed()
+    cloudlog.info("remote access while driving: ready")
     while all(process.poll() is None for process in processes):
       time.sleep(CHECK_INTERVAL)
     raise RemoteAccessError("a program ended")
@@ -153,7 +159,7 @@ def main() -> None:
     if time.monotonic() - started >= remote_access.LONG_RUN:
       delay = remote_access.RETRY_DELAY
     time.sleep(delay)
-    delay = min(delay * 2, remote_access.MAX_RETRY_DELAY)
+    delay = min(delay * 2, MAX_RETRY_DELAY)
 
 
 if __name__ == "__main__":

@@ -103,12 +103,19 @@ def log(arguments: list[str]) -> None:
     raise CommandError("用法：log [行數]")
   count = min(int(arguments[0]) if arguments else 100, MAX_LOG_LINES)
   paths = sorted(path for path in LOGS.glob("swaglog.*") if path.is_file() and not path.is_symlink())
-  if not paths or not count:
+  if not count:
     return
-  with paths[-1].open("rb") as f:
-    size = f.seek(0, os.SEEK_END)
-    f.seek(max(size - MAX_LOG_BYTES, 0))
-    lines = [line for line in f.read(MAX_LOG_BYTES).splitlines() if HIDDEN_LOG not in line]
+  lines: list[bytes] = []
+  left = MAX_LOG_BYTES
+  for path in reversed(paths):  # a new file starts every minute
+    with path.open("rb") as f:
+      size = f.seek(0, os.SEEK_END)
+      f.seek(max(size - left, 0))
+      data = f.read(left)
+    lines = [line for line in data.splitlines() if HIDDEN_LOG not in line] + lines
+    left -= len(data)
+    if len(lines) >= count or left <= 0:
+      break
   for line in lines[-count:]:
     print(line.decode(errors="replace"))
 

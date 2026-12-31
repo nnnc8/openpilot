@@ -110,10 +110,12 @@ def log(arguments: list[str]) -> None:
   for path in reversed(paths):  # a new file starts every minute
     with path.open("rb") as f:
       size = f.seek(0, os.SEEK_END)
-      f.seek(max(size - left, 0))
+      start = f.seek(max(size - left, 0))
       data = f.read(left)
+    if start > 0:
+      data = data.partition(b"\n")[2]  # the rest of a line, which can have the position without the text that hides it
     lines = [line for line in data.splitlines() if HIDDEN_LOG not in line] + lines
-    left -= len(data)
+    left -= size
     if len(lines) >= count or left <= 0:
       break
   for line in lines[-count:]:

@@ -34,6 +34,10 @@ MAX_RETRY_DELAY = 30.  # a drive is short
 PR_SET_NO_NEW_PRIVS = 38
 
 
+class LoginNeeded(RemoteAccessError):
+  pass
+
+
 def get_sshd_options(directory: Path) -> dict[str, str]:
   return {
     "ListenAddress": f"127.0.0.1:{PORT}",  # not on the Wi-Fi
@@ -124,7 +128,7 @@ def run() -> None:
     while (state := remote_access._read_connection(COMMAND_TIMEOUT).get("BackendState")) != "Running":
       # logging in is only possible in park
       if state in ("NeedsLogin", "NeedsMachineAuth"):
-        raise RemoteAccessError(f"not connected: {state}")
+        raise LoginNeeded(f"not connected: {state}")
       if any(process.poll() is not None for process in processes):
         raise RemoteAccessError("a program ended")
       time.sleep(CHECK_INTERVAL)  # often without a network for the whole drive, and every check starts a program
@@ -154,6 +158,8 @@ def main() -> None:
         run()
       except RemoteAccessError as error:
         cloudlog.error(f"remote access while driving: {error}")
+        if isinstance(error, LoginNeeded):
+          delay = remote_access.MAX_RETRY_DELAY
       except (OSError, ValueError, subprocess.SubprocessError):
         cloudlog.exception("remote access while driving failed")
     if time.monotonic() - started >= remote_access.LONG_RUN:

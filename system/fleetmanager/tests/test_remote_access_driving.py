@@ -69,6 +69,16 @@ def test_log(device):
   assert len(device("log 9999")[1].splitlines()) == driving_shell.MAX_LOG_LINES
 
 
+def test_log_never_shows_a_part_of_a_hidden_line(device, monkeypatch):
+  hidden = '{"msg": {"event": "STATUS_PACKET", "location": 25.03}}\n'
+  (device.path / "LOGS" / "swaglog.0000000001").write_text("old\n" + hidden + "after\n")
+  (device.path / "LOGS" / "swaglog.0000000002").write_text("newest\n")
+  for limit in range(1, len("old\n" + hidden + "after\nnewest\n") + 5):
+    monkeypatch.setattr(driving_shell, "MAX_LOG_BYTES", limit)
+    out = device("log 100")[1]
+    assert "location" not in out and set(out.splitlines()) <= {"old", "after", "newest"}
+
+
 def test_get_only_reads_the_logs(device, tmp_path):
   segment = device.path / "RECORDINGS" / SEGMENT
   segment.mkdir()

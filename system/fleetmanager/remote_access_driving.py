@@ -127,7 +127,7 @@ def run() -> None:
         raise RemoteAccessError(f"not connected: {state}")
       if any(process.poll() is not None for process in processes):
         raise RemoteAccessError("a program ended")
-      time.sleep(1)
+      time.sleep(CHECK_INTERVAL)  # often without a network for the whole drive, and every check starts a program
     _command("serve", "--bg", "--yes", f"--tcp={SYSTEM_SSH_PORT}", CLOSED)
     check_closed()
     subprocess.run(remote_access.get_up_command(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

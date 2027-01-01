@@ -41,6 +41,8 @@ json11::Json::object trip_to_json(const JourneyTrip &trip) {
     {"full_distance", trip.full_distance},
     {"steer_distance", trip.steer_distance},
     {"manual_distance", trip.manual_distance},
+    {"engine_off_distance", trip.engine_off_distance},
+    {"engine_on_distance", trip.engine_on_distance},
     {"takeovers", trip.takeovers},
     {"hard_brakes", trip.hard_brakes},
   };
@@ -57,6 +59,8 @@ std::optional<JourneyTrip> trip_from_json(const json11::Json &obj) {
   trip.full_distance = positive(obj, "full_distance");
   trip.steer_distance = positive(obj, "steer_distance");
   trip.manual_distance = positive(obj, "manual_distance");
+  trip.engine_off_distance = positive(obj, "engine_off_distance");
+  trip.engine_on_distance = positive(obj, "engine_on_distance");
   trip.takeovers = positive(obj, "takeovers");
   trip.hard_brakes = positive(obj, "hard_brakes");
   return trip;
@@ -108,6 +112,8 @@ std::optional<JourneyTrip> JourneyTracker::update(const JourneySample &sample) {
       } else {
         current.manual_distance += distance;
       }
+      if (sample.engine == JourneySample::Engine::OFF) current.engine_off_distance += distance;
+      if (sample.engine == JourneySample::Engine::RUNNING) current.engine_on_distance += distance;
     }
     last_move = sample.t;
     current.duration = last_move - start;

@@ -51,14 +51,16 @@ def _read_index(segment_id: str) -> dict[str, Any] | None:
   return _read_once(fleet.get_index_path(segment_id), segment_id, _index_cache)
 
 
-def _get_speeds(segments: list[fleet.Segment], distance: float) -> dict[str, float | None]:
-  """The average speed from the first to the last movement, and without the stops, in km/h. None when a part of the trip isn't known."""
-  unknown: dict[str, float | None] = {"averageSpeed": None, "movingSpeed": None}
+def _get_motion(segments: list[fleet.Segment], distance: float) -> dict[str, float | None]:
+  """The average speed from the first to the last movement, and without the stops, in km/h, and how much of the distance
+  the engine was off, in percent. None when a part of the trip isn't known."""
+  unknown: dict[str, float | None] = {"averageSpeed": None, "movingSpeed": None, "engineOff": None}
   files = [_read_once(fleet.get_motion_path(s.segment_id), s.segment_id, _motion_cache) for s in segments if not s.recording]
   # the last log can be empty when the device lost power, and then it isn't part of the distance either
   if files and files[-1] == {"motion": None}:
     files.pop()
   first, last, moving_time = None, 0., 0.
+  engine_off = engine_on = 0.
   for n, (segment, file) in enumerate(zip(segments, files, strict=False)):
     motion = (file or {}).get("motion")
     if motion is None or segment.num != segments[0].num + n:
@@ -68,9 +70,16 @@ def _get_speeds(segments: list[fleet.Segment], distance: float) -> dict[str, flo
       first = offset + motion["first"] if first is None else first
       last = offset + motion["last"]
     moving_time += motion["time"]
+    engine_off += motion.get("engineOff", 0.)  # not in the files of the version before
+    engine_on += motion.get("engineOn", 0.)
   if first is None or last <= first or moving_time <= 0. or distance < MIN_SPEED_DISTANCE:
     return unknown
-  return {"averageSpeed": round(3.6 * distance / (last - first), 1), "movingSpeed": round(3.6 * distance / moving_time, 1)}
+  engine_known = engine_off + engine_on
+  return {
+    "averageSpeed": round(3.6 * distance / (last - first), 1),
+    "movingSpeed": round(3.6 * distance / moving_time, 1),
+    "engineOff": round(100 * engine_off / engine_known) if engine_known >= 0.9 * distance else None,  # as in common/journey.h
+  }
 
 
 def _read_marks() -> list[dict[str, Any]]:
@@ -131,7 +140,7 @@ def _build_trip(route_id: str, segments: list[fleet.Segment], marks: list[dict[s
     "start": round(start, 1) if start is not None else None,
     "duration": round((segments[-1].num - first_num) * fleet.SEGMENT_SEC + min(last_duration, fleet.SEGMENT_SEC)),
     "distance": distance,
-    **_get_speeds(segments, distance),
+    **_get_motion(segments, distance),
     "from": _place(next((i["from"] for i in known if i.get("from")), None)),
     "to": _place(next((i["to"] for i in reversed(known) if i.get("to")), None)),
     "indexed": all(index is not None or s.recording for s, index in zip(segments, indexes, strict=True)),

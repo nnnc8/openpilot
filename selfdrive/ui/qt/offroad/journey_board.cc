@@ -39,11 +39,12 @@ QString weekday(const QDate &date) {
   return QString("一二三四五六日").mid(date.dayOfWeek() - 1, 1);
 }
 
-QString format_day(const QDate &date) {
+QString format_day(const QDate &date, bool with_weekday = true) {
   const QDate today = local_time(seconds_since_epoch()).date();
   if (date == today) return "今天";
   if (date == today.addDays(-1)) return "昨天";
-  return QString("%1/%2 週%3").arg(date.month()).arg(date.day()).arg(weekday(date));
+  const QString day = QString("%1/%2").arg(date.month()).arg(date.day());
+  return with_weekday ? day + " 週" + weekday(date) : day;
 }
 
 QString format_distance(double meters) {
@@ -63,6 +64,11 @@ QString format_speed(double speed) {
 
 QString format_share(double part, double whole) {
   return QString("%1%").arg(whole > 0. ? std::lround(100. * part / whole) : 0);
+}
+
+QString format_engine_off(const JourneyTrip &trip) {
+  const auto share = trip.engine_off_share();
+  return share ? QString("純電 %1").arg(format_share(*share, 1.)) : "";
 }
 
 // percentages that add up to 100, by rounding up the ones that lose the most from rounding down
@@ -203,6 +209,8 @@ JourneyTripView::JourneyTripView(int figure_size, QWidget *parent) : QWidget(par
   steer_share = add_legend(legend, STEER_COLOR, "只輔助轉向");
   manual_share = add_legend(legend, MANUAL_COLOR, "自己開");
   legend->addStretch(1);
+  engine_off = make_label(SMALL, PRIMARY);
+  legend->addWidget(engine_off);
   layout->addLayout(legend);
 }
 
@@ -230,6 +238,7 @@ void JourneyTripView::setTrip(const JourneyTrip &trip, bool in_progress) {
   full_share->setText(QString("%1%").arg(shares[0]));
   steer_share->setText(QString("%1%").arg(shares[1]));
   manual_share->setText(QString("%1%").arg(shares[2]));
+  engine_off->setText(format_engine_off(trip));
 }
 
 // JourneyWeekChart
@@ -348,13 +357,15 @@ JourneyBoardPanel::JourneyBoardPanel(QWidget *parent) : QWidget(parent) {
     row_layout->setContentsMargins(0, 0, 0, 0);
     row_layout->setSpacing(24);
     row.time = make_label(SMALL, SECONDARY);
-    row.time->setFixedWidth(330);
+    row.time->setFixedWidth(220);
     row.distance = make_label(SMALL, PRIMARY);
     row.distance->setFixedWidth(180);
     row.duration = make_label(SMALL, SECONDARY);
-    row.duration->setFixedWidth(240);
+    row.duration->setFixedWidth(225);
     row.speed = make_label(SMALL, SECONDARY);
     row.speed->setFixedWidth(150);
+    row.engine_off = make_label(SMALL, SECONDARY);
+    row.engine_off->setFixedWidth(170);
     row.bar = new JourneySplitBar(12);
     row.events = make_label(SMALL, SECONDARY);
     row.events->setFixedWidth(290);
@@ -363,6 +374,7 @@ JourneyBoardPanel::JourneyBoardPanel(QWidget *parent) : QWidget(parent) {
     row_layout->addWidget(row.distance);
     row_layout->addWidget(row.duration);
     row_layout->addWidget(row.speed);
+    row_layout->addWidget(row.engine_off);
     row_layout->addWidget(row.bar, 1);
     row_layout->addWidget(row.events);
     recent_layout->addWidget(row.widget);
@@ -481,10 +493,11 @@ void JourneyBoardPanel::refreshRecent(const std::vector<JourneyTrip> &trips) {
 
     const JourneyTrip &trip = trips[trips.size() - 2 - i];
     const QDateTime start = local_time(trip.start_time);
-    row.time->setText(trip.start_time > 0. ? format_day(start.date()) + start.toString("  HH:mm") : "時間不明");
+    row.time->setText(trip.start_time > 0. ? format_day(start.date(), false) + start.toString("  HH:mm") : "時間不明");
     row.distance->setText(format_distance(trip.distance()) + " 公里");
     row.duration->setText(format_duration(trip.duration));
     row.speed->setText(trip.average_speed() > 0. ? format_speed(trip.average_speed()) + " km/h" : "");
+    row.engine_off->setText(format_engine_off(trip));
     row.bar->setTrip(trip);
     row.events->setText(format_events(trip));
   }

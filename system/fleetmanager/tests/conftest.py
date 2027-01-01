@@ -17,8 +17,8 @@ VIN = "JTDPRIVATEPRIVATE"
 
 
 def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, critical=None, bookmarks=(), gps=TAIPEI, accuracy=None,
-               seconds=60, video_start=None) -> None:
-  """accels, enabled, critical, accuracy, and also speed and gps when they change, are functions of the time in the segment"""
+               seconds=60, video_start=None, engine=None) -> None:
+  """accels, enabled, critical, accuracy, engine, and also speed and gps when they change, are functions of the time in the segment"""
   payload = bytearray()
   boot = 5_000_000_000
 
@@ -33,6 +33,8 @@ def write_qlog(path: Path, start: float, speed=10., accels=None, enabled=None, c
     msg = add("carState", t)
     msg.carState.vEgo = speed(t) if callable(speed) else speed
     msg.carState.aEgo = accels(t) if accels else 0.
+    if engine:
+      msg.carState.engineState = engine(t)
     payload += msg.to_bytes()
     msg = add("selfdriveState", t)
     msg.selfdriveState.enabled = enabled(t) if enabled else False

@@ -66,10 +66,12 @@ def get_track(messages) -> list[tuple[float, float, float]]:
 
 
 def get_motion(messages) -> dict | None:
-  """When the car first and last moved, in seconds from the first frame of the video, and for how long. None without data."""
+  """When the car first and last moved, in seconds from the first frame of the video, for how long, and how far with the engine
+  off and on. None without data."""
   start = get_video_start(messages) if messages else 0
   first = last = None
   moving_time, last_car_state = 0., None
+  engine_distance = {"off": 0., "running": 0.}
   for msg in messages:
     if msg.which() != "carState":
       continue
@@ -79,8 +81,13 @@ def get_motion(messages) -> dict | None:
       last = t
       if last_car_state is not None and 0 < t - last_car_state < 1.:
         moving_time += t - last_car_state
+        engine = str(msg.carState.engineState)
+        if engine in engine_distance:
+          engine_distance[engine] += msg.carState.vEgo * (t - last_car_state)
     last_car_state = t
-  return {"first": first, "last": last, "time": moving_time} if last_car_state is not None else None
+  if last_car_state is None:
+    return None
+  return {"first": first, "last": last, "time": moving_time, "engineOff": engine_distance["off"], "engineOn": engine_distance["running"]}
 
 
 def index_messages(messages) -> dict:

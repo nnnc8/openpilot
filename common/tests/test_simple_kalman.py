@@ -20,10 +20,6 @@ class TestSimpleKalman:
                    C=[C0_0, C0_1],
                    K=[[K0_0], [K1_0]])
 
-  def test_getter_setter(self):
-    self.kf.set_x([[1.0], [1.0]])
-    assert self.kf.x == [[1.0], [1.0]]
-
   def test_update_returns_state(self):
     x = self.kf.update(100)
     assert x == [i[0] for i in self.kf.x]

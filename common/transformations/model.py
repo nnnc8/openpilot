@@ -5,12 +5,8 @@ from openpilot.common.transformations.camera import get_view_frame_from_calib_fr
 
 CAMERA_HEIGHT = 1.22  # m above the road, where the calibration starts from
 
-# segnet
-SEGNET_SIZE = (512, 384)
-
 # MED model
 MEDMODEL_INPUT_SIZE = (512, 256)
-MEDMODEL_YUV_SIZE = (MEDMODEL_INPUT_SIZE[0], MEDMODEL_INPUT_SIZE[1] * 3 // 2)
 MEDMODEL_CY = 47.6
 
 medmodel_fl = 910.0
@@ -20,20 +16,8 @@ medmodel_intrinsics = np.array([
   [0.0,  0.0,                                   1.0]])
 
 
-# BIG model
-BIGMODEL_INPUT_SIZE = (1024, 512)
-BIGMODEL_YUV_SIZE = (BIGMODEL_INPUT_SIZE[0], BIGMODEL_INPUT_SIZE[1] * 3 // 2)
-
-bigmodel_fl = 910.0
-bigmodel_intrinsics = np.array([
-  [bigmodel_fl,  0.0,  0.5 * BIGMODEL_INPUT_SIZE[0]],
-  [0.0,  bigmodel_fl,             256 + MEDMODEL_CY],
-  [0.0,  0.0,                                   1.0]])
-
-
 # SBIG model (big model with the size of small model)
 SBIGMODEL_INPUT_SIZE = (512, 256)
-SBIGMODEL_YUV_SIZE = (SBIGMODEL_INPUT_SIZE[0], SBIGMODEL_INPUT_SIZE[1] * 3 // 2)
 
 sbigmodel_fl = 455.0
 sbigmodel_intrinsics = np.array([
@@ -48,9 +32,6 @@ dmonitoringmodel_intrinsics = np.array([
   [0.0, dmonitoringmodel_fl, DM_INPUT_SIZE[1]/2 - (_ar_ox_fisheye.height - DM_INPUT_SIZE[1])/2],
   [0.0,  0.0, 1.0]])
 
-bigmodel_frame_from_calib_frame = np.dot(bigmodel_intrinsics,
-  get_view_frame_from_calib_frame(0, 0, 0, 0))
-
 
 sbigmodel_frame_from_calib_frame = np.dot(sbigmodel_intrinsics,
   get_view_frame_from_calib_frame(0, 0, 0, 0))
@@ -58,7 +39,6 @@ sbigmodel_frame_from_calib_frame = np.dot(sbigmodel_intrinsics,
 medmodel_frame_from_calib_frame = np.dot(medmodel_intrinsics,
   get_view_frame_from_calib_frame(0, 0, 0, 0))
 
-medmodel_frame_from_bigmodel_frame = np.dot(medmodel_intrinsics, np.linalg.inv(bigmodel_intrinsics))
 
 calib_from_medmodel = np.linalg.inv(medmodel_frame_from_calib_frame[:, :3])
 calib_from_sbigmodel = np.linalg.inv(sbigmodel_frame_from_calib_frame[:, :3])

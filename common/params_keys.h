@@ -69,10 +69,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"JoystickDebugMode", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, BOOL}},
     {"LanguageSetting", {PERSISTENT, STRING, "main_en"}},
     {"LastAthenaPingTime", {CLEAR_ON_MANAGER_START, INT}},
-    {"LastGPSPosition", {PERSISTENT, STRING}},
     {"LastManagerExitReason", {CLEAR_ON_MANAGER_START, STRING}},
     {"LastOffroadStatusPacket", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, JSON}},
-    {"LastPowerDropDetected", {CLEAR_ON_MANAGER_START, STRING}},
     {"LastUpdateException", {CLEAR_ON_MANAGER_START, STRING}},
     {"LastUpdateRouteCount", {PERSISTENT, INT, "0"}},
     {"LastUpdateTime", {PERSISTENT, TIME}},
@@ -94,7 +92,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"Offroad_ExcessiveActuation", {PERSISTENT, JSON}},
     {"Offroad_IsTakingSnapshot", {CLEAR_ON_MANAGER_START, JSON}},
     {"Offroad_NeosUpdate", {CLEAR_ON_MANAGER_START, JSON}},
-    {"Offroad_NoFirmware", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, JSON}},
     {"Offroad_Recalibration", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, JSON}},
     {"Offroad_StorageMissing", {CLEAR_ON_MANAGER_START, JSON}},
     {"Offroad_TemperatureTooHigh", {CLEAR_ON_MANAGER_START, JSON}},
@@ -142,6 +139,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SettingsRestore", {PERSISTENT, JSON}},
     {"SmoothStops", {PERSISTENT, BOOL, "0"}},
     {"SpeedAwareSteering", {PERSISTENT, BOOL, "0"}},
+    {"DrivingModelFirst", {PERSISTENT, BOOL, "0"}},
     {"Dynamic_Follow", {PERSISTENT, BOOL}},
     {"HighSpeedGap", {PERSISTENT, BOOL, "0"}},
     {"GreenLightAlert", {PERSISTENT, BOOL, "0"}},
@@ -177,7 +175,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoLockRequest", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION | CLEAR_ON_OFFROAD_TRANSITION, FLOAT}},
     {"BeepTest", {PERSISTENT, BOOL, "0"}},
     {"InPark", {CLEAR_ON_MANAGER_START, INT}},  // only in shared memory, see system/fleetmanager/vehicle.py
-    {"LateralAllowed", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BOOL}},
     {"NNFF", {PERSISTENT, BOOL}},
     {"NudgelessLaneChange", {PERSISTENT, BOOL}},
     {"Offroad_TiciSupport", {CLEAR_ON_MANAGER_START, JSON}},
@@ -188,7 +185,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"road_edge_detection", {PERSISTENT, BOOL, "1"}},
     {"TimSignals", {PERSISTENT, BOOL, "1"}},
     {"toyota_stock_long", {PERSISTENT, BOOL}},
-    {"UserExperimentalMode", {CLEAR_ON_MANAGER_START, BOOL}},
 
     // Smart Cruise Control
     {"SmartCruiseControlVision", {PERSISTENT, BOOL, "1"}},

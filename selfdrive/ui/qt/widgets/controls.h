@@ -24,12 +24,6 @@ inline QFrame *horizontal_line(QWidget *parent = nullptr) {
   return line;
 }
 
-inline QFrame *vertical_space(int height = 10) {
-  QFrame *spacer = new QFrame();
-  spacer->setFixedHeight(height);
-  return spacer;
-}
-
 class ElidedLabel : public QLabel {
   Q_OBJECT
 
@@ -303,9 +297,6 @@ public:
     refresh();
   }
 
-signals:
-  void showDescriptionEvent();
-
 private:
   std::string key;
   Params params;
@@ -324,7 +315,6 @@ class ListWidget : public QWidget {
   }
   inline void addItem(QWidget *w) { inner_layout.addWidget(w); }
   inline void addItem(QLayout *layout) { inner_layout.addLayout(layout); }
-  inline void setSpacing(int spacing) { inner_layout.setSpacing(spacing); }
 
 private:
   void paintEvent(QPaintEvent *) override {
@@ -341,166 +331,4 @@ private:
   }
   QVBoxLayout outer_layout;
   QVBoxLayout inner_layout;
-};
-
-
-class PushButton : public QPushButton {
-  Q_OBJECT
-
-public:
-  PushButton(const QString &text, int width = 0, QWidget *parent = nullptr) : QPushButton(text, parent) {
-    if (width > 0) {
-      setFixedWidth(width);
-    }
-
-    setStyleSheet(tesla_theme::css(R"(
-      QPushButton {
-        font-size: 48px;
-        margin: 10px;
-        padding: 15px 30px;
-        border-width: 0;
-        border-radius: 16px;
-        color: @text;
-        background-color: @button;
-        border: none;
-        text-align: left;
-        min-height: 120px;
-      }
-      QPushButton:pressed {
-        background-color: @button_pressed;
-      }
-    )"));
-  }
-};
-
-
-class OptionControl : public AbstractControl {
-  Q_OBJECT
-
-public:
-  OptionControl(const QString &param, const QString &title, const QString &desc, const QString &icon,
-                std::pair<int, int> range, QWidget *parent = nullptr)
-      : AbstractControl(title, desc, icon, parent), key(param.toStdString()) {
-
-    QHBoxLayout *controls_layout = new QHBoxLayout();
-
-    minus_btn = new QPushButton("-");
-    minus_btn->setFixedSize(96, 96);
-    minus_btn->setStyleSheet(tesla_theme::css(R"(
-      QPushButton {
-        border-radius: 16px;
-        font-size: 48px;
-       
-        background-color: @button;
-        border: none;
-        color: @text;
-      }
-      QPushButton:pressed {
-        background-color: @button_pressed;
-      }
-    )"));
-
-    plus_btn = new QPushButton("+");
-    plus_btn->setFixedSize(96, 96);
-    plus_btn->setStyleSheet(minus_btn->styleSheet());
-
-    value_label = new QLabel();
-    value_label->setAlignment(Qt::AlignCenter);
-    value_label->setMinimumWidth(150);
-    value_label->setStyleSheet(tesla_theme::css("font-size: 36px; color: @text;"));
-
-    controls_layout->addWidget(minus_btn);
-    controls_layout->addWidget(value_label);
-    controls_layout->addWidget(plus_btn);
-
-    hlayout->addLayout(controls_layout);
-
-    min_val = range.first;
-    max_val = range.second;
-    current_val = std::atoi(params.get(key).c_str());
-
-    updateDisplay();
-
-    connect(minus_btn, &QPushButton::clicked, [this]() {
-      if (current_val > min_val) {
-        current_val--;
-        params.put(key, std::to_string(current_val));
-        updateDisplay();
-        emit updateLabels();
-      }
-    });
-
-    connect(plus_btn, &QPushButton::clicked, [this]() {
-      if (current_val < max_val) {
-        current_val++;
-        params.put(key, std::to_string(current_val));
-        updateDisplay();
-        emit updateLabels();
-      }
-    });
-  }
-
-  void setLabel(const QString &text) {
-    suffix_text = text;
-    updateDisplay();
-  }
-
-signals:
-  void updateLabels();
-
-public slots:
-  void showDescription() {
-  }
-
-private slots:
-  void updateDisplay() {
-    value_label->setText(QString::number(current_val) + suffix_text);
-    minus_btn->setEnabled(current_val > min_val);
-    plus_btn->setEnabled(current_val < max_val);
-  }
-
-private:
-  std::string key;
-  Params params;
-  QPushButton *minus_btn, *plus_btn;
-  QLabel *value_label;
-  int current_val, min_val, max_val;
-  QString suffix_text;
-};
-
-
-class PanelBackButton : public QPushButton {
-  Q_OBJECT
-
-public:
-  PanelBackButton(const QString &label = "Back", QWidget *parent = nullptr) : QPushButton(label, parent) {
-    setObjectName("back_btn");
-    setStyleSheet(tesla_theme::css(R"(
-      QPushButton {
-        font-size: 48px;
-        margin: 0px;
-        padding: 15px;
-        border-width: 0;
-        border-radius: 16px;
-        color: @text;
-        background-color: @button;
-        border: none;
-      }
-      QPushButton:pressed {
-        background-color: @button_pressed;
-      }
-    )"));
-    setFixedSize(400, 100);
-  }
-};
-
-
-// convenience class for wrapping layouts
-class LayoutWidget : public QWidget {
-  Q_OBJECT
-
-public:
-  LayoutWidget(QLayout *l, QWidget *parent = nullptr) : QWidget(parent) {
-    setLayout(l);
-  }
 };

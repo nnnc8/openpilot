@@ -110,6 +110,10 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     return Params().getBool("NNFF") ? tr("Has no effect while NNFF Torque Control is on") : QString();
   });
 
+  FridayToggle *model_first = addToggle("DrivingModelFirst", tr("Driving Model First"),
+    tr("The graphics chip runs one model at a time. This lets the driving model go first and watches the driver after it, so the wheel may react a few thousandths of a second sooner. Watching the driver is about 0.03 seconds later."),
+    "../assets/icons/friday_lateral.svg", next_start);
+
   // CAMERA_RIGHT_OF_CENTER in modeld.py. Only to the right, because the other way would bring the car closer to oncoming traffic
   auto camera_right = new ButtonParamControl("CameraRightOfCenter", tr("Camera Right of Center"),
     tr("The camera is kept in the middle of the lane, so the car drives too far left when this device is mounted right of the car's center. "
@@ -248,7 +252,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     main_layout->setCurrentWidget(home);
   });
 
-  addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause, early_steer_cut, speed_aware, camera_right});
+  addGroup(tr("Steering"), {always_on_lateral, nnff, lane_change, road_edge, blinker_pause, button_pause, early_steer_cut, speed_aware, model_first, camera_right});
   addGroup(tr("Following and braking"), {stock_long, dynamic_follow, high_speed_gap, early_lead_braking, coast_mode, smooth_stops, vision_turns, brake_hold, brake_hold_guarded, brake_hold_on_press, speed_steps},
            tr("The driving and acceleration personalities are in Toggles."));
   addGroup(tr("Alerts and other"), {cluster_steering, assist_loss, lead_departure, green_light, dash_chime, distance_bookmark, tire_check, quiet, meter_brightness, screen_off, auto_lock, car});

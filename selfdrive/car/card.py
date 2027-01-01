@@ -328,8 +328,6 @@ class Car:
 
     self.state_publish(CS, RD)
 
-    self.reverse_acc_change = self.params.get_bool("ReverseAccChange")
-
     initialized = (not any(e.name == EventName.selfdriveInitializing for e in self.sm['onroadEvents']) and
                    self.sm.seen['onroadEvents'])
     if not self.CP.passive and initialized:
@@ -343,6 +341,7 @@ class Car:
   def params_thread(self, evt):
     while not evt.is_set():
       self.is_metric = self.params.get_bool("IsMetric")
+      self.reverse_acc_change = self.params.get_bool("ReverseAccChange")
       self.experimental_mode = self.params.get_bool("ExperimentalMode") and self.CP.openpilotLongitudinalControl
       if self.auto_lock is not None:
         self.auto_lock_request = self.params.get("AutoLockRequest")

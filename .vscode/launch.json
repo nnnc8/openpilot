@@ -7,8 +7,7 @@
       "description": "Select the process to debug",
       "options": [
         "selfdrive/controls/controlsd.py",
-        "system/timed/timed.py",
-        "tools/sim/run_bridge.py"
+        "system/timed/timed.py"
       ]
     },
     {

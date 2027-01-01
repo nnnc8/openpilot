@@ -64,7 +64,19 @@ def test_log(device):
   (device.path / "LOGS" / "swaglog.0000000001").write_text("old\n")
   (device.path / "LOGS" / "swaglog.0000000002").write_text("".join(f"line {i}\n" for i in range(1000)) + '{"msg": {"event": "STATUS_PACKET", "location": 1}}\n')
   assert device("log 2")[1] == "line 998\nline 999\n"
+  (device.path / "LOGS" / "swaglog.0000000003").write_text("newest\n")
+  assert device("log 2")[1] == "line 999\nnewest\n"
   assert len(device("log 9999")[1].splitlines()) == driving_shell.MAX_LOG_LINES
+
+
+def test_log_never_shows_a_part_of_a_hidden_line(device, monkeypatch):
+  hidden = '{"msg": {"event": "STATUS_PACKET", "location": 25.03}}\n'
+  (device.path / "LOGS" / "swaglog.0000000001").write_text("old\n" + hidden + "after\n")
+  (device.path / "LOGS" / "swaglog.0000000002").write_text("newest\n")
+  for limit in range(1, len("old\n" + hidden + "after\nnewest\n") + 5):
+    monkeypatch.setattr(driving_shell, "MAX_LOG_BYTES", limit)
+    out = device("log 100")[1]
+    assert "location" not in out and set(out.splitlines()) <= {"old", "after", "newest"}
 
 
 def test_get_only_reads_the_logs(device, tmp_path):
@@ -131,6 +143,17 @@ for argument; do case "$argument" in --statedir=*) echo changed > "${argument#--
   assert (root / "tailscaled.state").read_text() == '{"login": 1}'
   remote_access.clean_up()
   assert not (root / "driving" / "tailscaled.state").exists() and (root / "tailscaled.state").exists()
+
+
+def test_waits_for_a_network(root, monkeypatch):  # noqa: F811
+  prepare(root, monkeypatch)
+  add_program("tailscale", CLIENT.format(root=root, state="Starting").replace("#!/bin/sh\n", f"#!/bin/sh\n[ -e {root}/calls ] && exec {root}/online \"$@\"\n"))
+  (root / "online").write_text(CLIENT.format(root=root, state="Running"))
+  (root / "online").chmod(0o755)
+  with pytest.raises(remote_access.RemoteAccessError, match="ended"):
+    remote_access_driving.run()
+  calls = get_calls(root)
+  assert calls[:2] == ["status --json"] * 2 and calls[2].startswith("serve --bg") and calls[4].startswith("up --reset")
 
 
 def test_never_asks_for_a_login(root, monkeypatch):  # noqa: F811

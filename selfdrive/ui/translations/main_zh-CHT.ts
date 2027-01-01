@@ -1609,8 +1609,8 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>煞停維持：減少誤觸發</translation>
     </message>
     <message>
-        <source>Waits after reverse or park until you have gone faster than 15 km/h, and only comes on by itself while your foot is on the brake. Press the brake again to let go.</source>
-        <translation>打過 R 或 P 檔後，車速要超過 15 km/h 才會恢復，而且踩著煞車時才會自動啟動。再踩一次煞車就會取消。</translation>
+        <source>Waits after reverse or park until you have gone faster than 15 km/h, and only comes on by itself while your foot is on the brake. To let go, take your foot off for at least 0.3 seconds and press the brake again.</source>
+        <translation>打過 R 或 P 檔後，車速要超過 15 km/h 才會恢復，而且踩著煞車時才會自動啟動。想取消時，腳先放開 0.3 秒以上，再踩一次煞車。</translation>
     </message>
     <message>
         <source>No effect while Press Harder to Activate is on</source>
@@ -1621,8 +1621,8 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>煞停維持：踩深才啟動</translation>
     </message>
     <message>
-        <source>Only holds the brakes when you press the pedal harder once you have stopped. Press it again to let go. If you don&apos;t hear the sound, the car isn&apos;t held and rolls when you release the pedal.</source>
-        <translation>停住後要再把煞車踩深一點，才會維持煞車。再踩一次就會取消。沒聽到提示音就代表沒有維持，放開踏板車子會滑動。</translation>
+        <source>Only holds the brakes when you press the pedal harder once you have stopped. To let go, take your foot off for at least 0.3 seconds and press the brake again. If you don&apos;t hear the sound, the car isn&apos;t held and rolls when you release the pedal.</source>
+        <translation>停住後要再把煞車踩深一點，才會維持煞車。想取消時，腳先放開 0.3 秒以上，再踩一次煞車。沒聽到提示音就代表沒有維持，放開踏板車子會滑動。</translation>
     </message>
     <message>
         <source>No effect while Automatic Brake Hold is off</source>
@@ -1759,6 +1759,18 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
     <message>
         <source>While cruise control is off, press the distance button on the steering wheel to keep the recording of this moment. A sound confirms it. The button then only changes the driving personality and experimental mode while cruise control is on.</source>
         <translation>沒有開啟定速時，按方向盤上的車距鍵，會保留這一刻的行車紀錄，並發出提示音。使用這項功能時，要先開啟定速，才能用這個鍵切換駕駛風格和實驗模式。</translation>
+    </message>
+    <message>
+        <source>Tire and Alignment Check</source>
+        <translation>輪胎與定位檢查</translation>
+    </message>
+    <message>
+        <source>Records on every drive at which angle the steering wheel is when you drive straight, and how much faster or slower the wheels turn than the GPS speed. After a few drives it tells you in park when they are very different from usual, for example after a deep pothole or a curb. It also does that after new tires, a wheel alignment or remounting this device, which is normal. It can&apos;t measure the tire pressure: watch the car&apos;s own warning light for that.</source>
+        <translation>每趟記錄直走時的方向盤角度，以及輪速和 GPS 車速的差。累積幾趟後，如果和平常差很多，會在 P 檔提醒你檢查，例如撞到坑洞或路緣之後。剛換輪胎、做四輪定位或重新安裝這台裝置後也會提醒，這是正常的。這不是胎壓偵測，胎壓不足請看車子原本的警示燈。</translation>
+    </message>
+    <message>
+        <source>Last drive:</source>
+        <translation>最近一趟：</translation>
     </message>
     <message>
         <source>Lock the Doors When You Leave</source>

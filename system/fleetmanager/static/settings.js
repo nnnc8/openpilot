@@ -13,7 +13,7 @@ const valueOf = (key) => pending.has(key) ? pending.get(key) : settings.get(key)
 const describe = ({options}, value) => value === undefined || value === null ? "未設定" : options ? options[value] : value ? "開" : "關";
 
 function settingRow(setting) {
-  const {key, name, description, options, notes} = setting;
+  const {key, name, description, options, notes, status} = setting;
   const control = options
     ? element("select", {}, options.map((option, i) => element("option", {value: i, textContent: option})))
     : element("input", {type: "checkbox", className: "switch"});
@@ -28,7 +28,7 @@ function settingRow(setting) {
   const title = description ? element("details", {}, [element("summary", {textContent: name}), element("p", {textContent: description})])
     : element("span", {textContent: name});
   const note = element("p", {className: "note"});
-  const row = element("div", {className: "setting"}, [title, control, note]);
+  const row = element("div", {className: "setting"}, [title, control, note, ...(status ? [element("p", {className: "status", textContent: status})] : [])]);
 
   rows.push(() => {
     const value = valueOf(key);

@@ -41,6 +41,7 @@ TOGGLES = {
   "GreenLightAlert": "綠燈提醒",
   "DashChime": "儀表板提示音",
   "DistanceButtonBookmark": "車距鍵標記此刻",
+  "TireAlignmentCheck": "輪胎與定位檢查",
   "AutoLockDoors": "離車自動上鎖",
   "QuietDrive": "安靜模式",
   "MeterBrightness": "螢幕亮度跟隨儀表板",

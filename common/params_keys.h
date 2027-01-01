@@ -151,6 +151,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ClusterSteeringStatus", {PERSISTENT, BOOL, "0"}},
     {"AssistLossWarning", {PERSISTENT, BOOL, "0"}},
     {"DistanceButtonBookmark", {PERSISTENT, BOOL, "0"}},
+    {"TireAlignmentCheck", {PERSISTENT, BOOL, "0"}},
+    {"TireAlignmentData", {PERSISTENT, JSON}},
     {"CoastMode", {PERSISTENT, BOOL, "0"}},
     {"EarlyLeadBraking", {PERSISTENT, BOOL, "0"}},
     {"EarlySteerCut", {PERSISTENT, BOOL, "0"}},

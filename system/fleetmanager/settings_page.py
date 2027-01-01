@@ -34,8 +34,8 @@ GROUPS = {
     "SmoothStops": "停住前的最後一刻逐漸放鬆煞車，減少點頭。系統規劃的煞車力道不會減弱。",
     "SmartCruiseControlVision": "依鏡頭看到的前方彎道，提前降低車速。",
     "AleSato_AutomaticBrakeHold": "停住約 1 秒後自動維持煞車，可以放開踏板，踩油門就會起步。系統控制車速時，或在較陡的下坡，不會啟動。",
-    "BrakeHoldGuarded": "打過 R 或 P 檔後，車速要超過 15 km/h 才會恢復，而且踩著煞車時才會自動啟動。再踩一次煞車就會取消。",
-    "BrakeHoldOnPress": "停住後要再把煞車踩深一點，才會維持煞車。再踩一次就會取消。沒聽到提示音就代表沒有維持，放開踏板車子會滑動。",
+    "BrakeHoldGuarded": "打過 R 或 P 檔後，車速要超過 15 km/h 才會恢復，而且踩著煞車時才會自動啟動。想取消時，腳先放開 0.3 秒以上，再踩一次煞車。",
+    "BrakeHoldOnPress": "停住後要再把煞車踩深一點，才會維持煞車。想取消時，腳先放開 0.3 秒以上，再踩一次煞車。沒聽到提示音就代表沒有維持，放開踏板車子會滑動。",
     "ReverseAccChange": "開啟：+/- 鍵改用較大的級距調整定速。\n關閉：短按 1、長按 5。",
   },
   "提示與其他": {
@@ -45,6 +45,8 @@ GROUPS = {
     "GreenLightAlert": "停在第一台時，駕駛模型判斷可以前進就發出提示音。它不能直接辨識燈號，可能誤報或沒響。只提醒，不會讓車子起步。請自行確認號誌和路況。",
     "DashChime": "短提示音改由車子的儀表板發出。連續或緊急的警示，以及啟用和解除的聲音，仍由這台裝置播放。",
     "DistanceButtonBookmark": "沒有開啟定速時，按方向盤上的車距鍵，會保留這一刻的行車紀錄，並發出提示音。使用這項功能時，要先開啟定速，才能用這個鍵切換駕駛風格和實驗模式。",
+    "TireAlignmentCheck": ("每趟記錄直走時的方向盤角度，以及輪速和 GPS 車速的差。累積幾趟後，如果和平常差很多，會在 P 檔提醒你檢查，例如撞到坑洞或路緣之後。"
+                           + "剛換輪胎、做四輪定位或重新安裝這台裝置後也會提醒，這是正常的。這不是胎壓偵測，胎壓不足請看車子原本的警示燈。"),
     "AutoLockDoors": "P 檔、車子發動著時，你下車關好門，車子因為鑰匙不在而發出提示音，就會自動上鎖。這台裝置沒聽到就不會上鎖，離開前請自行確認。車上還有其他人時也會上鎖。請不要把小孩單獨留在車上。",
     "QuietDrive": "關閉啟用和解除時的提示音，其他警示音照常發出。",
     "MeterBrightness": "開大燈使儀表板變暗時，這個螢幕也會立刻變暗，並跟隨儀表板的亮度調整。",
@@ -80,12 +82,20 @@ NOTES = {
 }
 
 
+def get_status(params: Params) -> dict[str, str]:
+  """What a setting has found out, below its name"""
+  data = params.get("TireAlignmentData")
+  texts = [data.get("change_text"), data.get("text") and f"最近一趟：{data['text']}"] if isinstance(data, dict) else []
+  return {"TireAlignmentCheck": "\n".join(text for text in texts if text and isinstance(text, str))}
+
+
 def get_groups(params: Params) -> list[dict[str, Any]]:
   values = read_settings(params)
+  status = get_status(params)
 
   def describe(key: str, description: str = "") -> dict[str, Any]:
     return {"key": key, "name": label(key), "description": description, "value": values.get(key),
-            "options": CHOICES[key][1] if key in CHOICES else None, "notes": NOTES.get(key, [])}
+            "options": CHOICES[key][1] if key in CHOICES else None, "notes": NOTES.get(key, []), "status": status.get(key, "")}
 
   groups = [{"name": name, "settings": [describe(key, text) for key, text in texts.items()]} for name, texts in GROUPS.items()]
   described = {key for texts in GROUPS.values() for key in texts}

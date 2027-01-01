@@ -164,7 +164,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
     "../assets/icons/friday_brake_hold.svg", next_start);
 
   FridayToggle *brake_hold_guarded = addToggle("BrakeHoldGuarded", tr("Brake Hold: Fewer Accidental Activations"),
-    tr("Waits after reverse or park until you have gone faster than 15 km/h, and only comes on by itself while your foot is on the brake. Press the brake again to let go."),
+    tr("Waits after reverse or park until you have gone faster than 15 km/h, and only comes on by itself while your foot is on the brake. To let go, take your foot off for at least 0.3 seconds and press the brake again."),
     "../assets/icons/friday_brake_hold.svg", next_start);
   brake_hold_guarded->setNote([] {
     if (!Params().getBool("AleSato_AutomaticBrakeHold")) return tr("No effect while Automatic Brake Hold is off");
@@ -172,7 +172,7 @@ TimpilotPanel::TimpilotPanel(QWidget *parent) : QWidget(parent) {
   });
 
   FridayToggle *brake_hold_on_press = addToggle("BrakeHoldOnPress", tr("Brake Hold: Press Harder to Activate"),
-    tr("Only holds the brakes when you press the pedal harder once you have stopped. Press it again to let go. If you don't hear the sound, the car isn't held and rolls when you release the pedal."),
+    tr("Only holds the brakes when you press the pedal harder once you have stopped. To let go, take your foot off for at least 0.3 seconds and press the brake again. If you don't hear the sound, the car isn't held and rolls when you release the pedal."),
     "../assets/icons/friday_brake_hold.svg", next_start);
   brake_hold_on_press->setNote([] {
     return Params().getBool("AleSato_AutomaticBrakeHold") ? QString() : tr("No effect while Automatic Brake Hold is off");

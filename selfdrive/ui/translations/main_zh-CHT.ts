@@ -1609,8 +1609,8 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>煞停維持：減少誤觸發</translation>
     </message>
     <message>
-        <source>Waits after reverse or park until you have gone faster than 15 km/h, and only comes on by itself while your foot is on the brake. Press the brake again to let go.</source>
-        <translation>打過 R 或 P 檔後，車速要超過 15 km/h 才會恢復，而且踩著煞車時才會自動啟動。再踩一次煞車就會取消。</translation>
+        <source>Waits after reverse or park until you have gone faster than 15 km/h, and only comes on by itself while your foot is on the brake. To let go, take your foot off for at least 0.3 seconds and press the brake again.</source>
+        <translation>打過 R 或 P 檔後，車速要超過 15 km/h 才會恢復，而且踩著煞車時才會自動啟動。想取消時，腳先放開 0.3 秒以上，再踩一次煞車。</translation>
     </message>
     <message>
         <source>No effect while Press Harder to Activate is on</source>
@@ -1621,8 +1621,8 @@ Firehose Mode allows you to maximize your training data uploads to improve openp
         <translation>煞停維持：踩深才啟動</translation>
     </message>
     <message>
-        <source>Only holds the brakes when you press the pedal harder once you have stopped. Press it again to let go. If you don&apos;t hear the sound, the car isn&apos;t held and rolls when you release the pedal.</source>
-        <translation>停住後要再把煞車踩深一點，才會維持煞車。再踩一次就會取消。沒聽到提示音就代表沒有維持，放開踏板車子會滑動。</translation>
+        <source>Only holds the brakes when you press the pedal harder once you have stopped. To let go, take your foot off for at least 0.3 seconds and press the brake again. If you don&apos;t hear the sound, the car isn&apos;t held and rolls when you release the pedal.</source>
+        <translation>停住後要再把煞車踩深一點，才會維持煞車。想取消時，腳先放開 0.3 秒以上，再踩一次煞車。沒聽到提示音就代表沒有維持，放開踏板車子會滑動。</translation>
     </message>
     <message>
         <source>No effect while Automatic Brake Hold is off</source>

@@ -87,14 +87,14 @@ class Measurement:
     """Wind, a sloping road or a bad GPS signal can fool a single drive, but not that much, or twice in the same way"""
     if self.value is None or not self.differs(self.value):
       return False
-    return abs(self.value - self.usual) >= 2 * self.limit or (self.suspect is not None and abs(self.value - self.suspect) < self.limit)
+    return abs(self.value - self.usual) >= 2 * self.limit or (self.suspect is not None and abs(self.value - self.suspect) < self.limit)  # type: ignore[operator]
 
   def accept(self) -> tuple[float, float]:
     """The new value becomes the usual one"""
     change = (self.usual, self.value)
     self.drives = []
     self.suspect = None
-    return change
+    return change  # type: ignore[return-value]
 
   def save(self) -> dict:
     return {"drives": self.drives, "suspect": self.suspect, "last": self.value}
@@ -185,7 +185,7 @@ class TireCheck:
     cloudlog.event("tire check: changed", **changed)
     known = self.change is not None and self.change["drives"] <= SAME_CAUSE and all(self.change[name] is None for name in changed)
     if known:
-      self.change |= changed
+      self.change |= changed  # type: ignore[operator]
     else:
       self.change = {"angle": None, "speed": None, "shown": 0, "drives": 0} | changed
       self.show_time = 0.

@@ -1,4 +1,7 @@
+import os
+import subprocess
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -22,6 +25,7 @@ def run_updated(tmp_path, monkeypatch, mocker):
   mocker.patch.object(updated, "init_overlay")
   mocker.patch.object(updated, "system_time_valid", return_value=True)
   mocker.patch.object(Updater, "update_available", new_callable=mocker.PropertyMock, return_value=True)
+  mocker.patch.object(Updater, "is_installed", new_callable=mocker.PropertyMock, return_value=False)
   mocker.patch.object(Updater, "check_for_update", autospec=True, side_effect=lambda self: setattr(self, "branches", {BRANCH: NEWEST}))
   fetch_update = mocker.patch.object(Updater, "fetch_update")
   Params().put("UpdaterTargetBranch", BRANCH)
@@ -90,3 +94,53 @@ def test_shown_before_the_first_check(run_updated):
   failed(NEWEST, previous="another version")
   updater.set_params(False, 0, None)
   assert state()[1:] == (False, None)
+
+
+def test_already_installed(run_updated, mocker):
+  mocker.patch.object(Updater, "is_installed", new_callable=mocker.PropertyMock, return_value=True)
+  set_consistent_flag = mocker.patch.object(updated, "set_consistent_flag")
+  assert run_updated(UserRequest.NONE) == 0
+  # nothing gets installed on the next boot, not even what was downloaded for another branch
+  assert [call.args for call in set_consistent_flag.call_args_list] == [(False,), (False,)]
+  # so that a newer version isn't downloaded right away with a metered connection
+  assert Params().get("UpdaterLastFetchTime") is not None
+
+  # but somebody can ask for it
+  assert run_updated(UserRequest.FETCH) == 1
+
+
+def test_is_installed(tmp_path, monkeypatch):
+  def git(*args: str) -> str:
+    return subprocess.check_output(["git", "-c", "user.name=test", "-c", "user.email=test@localhost", *args], cwd=tmp_path, encoding="utf8").strip()
+
+  git("init", "-q", "-b", BRANCH)
+  (tmp_path / "file").write_text("content")
+  git("add", ".")
+  git("commit", "-q", "-m", "version")
+  monkeypatch.setattr(updated, "BASEDIR", str(tmp_path))
+  Params().put("UpdaterTargetBranch", BRANCH)
+
+  updater = Updater()
+  assert not updater.is_installed  # not checked yet
+  updater.branches = {BRANCH: git("rev-parse", "HEAD"), "another-branch": git("rev-parse", "HEAD")}
+  assert updater.is_installed
+
+  (tmp_path / "built").touch()
+  index = Path(tmp_path / ".git/index")
+  os.utime(tmp_path / "file", (1, 1))  # git would like to write this down
+  before = index.stat().st_mtime_ns
+  assert updater.is_installed
+  assert index.stat().st_mtime_ns == before
+
+  Params().put("UpdaterTargetBranch", "another-branch")
+  assert not updater.is_installed
+  Params().put("UpdaterTargetBranch", BRANCH)
+
+  # after a power loss, a file can be empty. The next boot repairs it with the same version
+  (tmp_path / "file").write_text("")
+  assert not updater.is_installed
+  (tmp_path / "file").write_text("content")
+  assert updater.is_installed
+
+  updater.branches[BRANCH] = NEWEST
+  assert not updater.is_installed

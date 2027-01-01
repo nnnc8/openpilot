@@ -268,6 +268,15 @@ class Updater:
     return False
 
   @property
+  def is_installed(self) -> bool:
+    """Whether the newest version is the one that is running, without changed or damaged files."""
+    newest = (self.target_branch, self.branches[self.target_branch])
+    if (self.get_branch(BASEDIR), self.get_commit_hash(BASEDIR)) != newest:
+      return False
+    # without the option, this can update the index in .git. Then the launch script wouldn't install the next update
+    return run(["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"], BASEDIR).strip() == ""
+
+  @property
   def failed_build(self) -> previous_version.FailedBuild | None:
     """The newest version, when it was installed already but couldn't be built."""
     failed = previous_version.get_failed_build()
@@ -500,6 +509,11 @@ def main() -> None:
           cloudlog.info("skipping fetch, connection metered")
         elif wait_helper.user_request == UserRequest.CHECK:
           cloudlog.info("skipping fetch, only checking")
+        elif updater.is_installed and not user_requested_fetch:
+          # what is downloaded gets installed on the next boot, also when it's the same version. That takes long, since it isn't built yet
+          cloudlog.info("skipping fetch, the newest version is already installed")
+          set_consistent_flag(False)  # it could be from another branch, which isn't the target anymore
+          write_time_to_param(params, "UpdaterLastFetchTime")
         else:
           # it's a newer version, or somebody asked to try the same one again
           previous_version.forget_failed_build()

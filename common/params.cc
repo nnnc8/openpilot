@@ -225,11 +225,13 @@ void Params::clearAll(ParamKeyFlag key_flag) {
 }
 
 void Params::putNonBlocking(const std::string &key, const std::string &val) {
-   queue.push(std::make_pair(key, val));
-  // start thread on demand
-  if (!future.valid() || future.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
-    future = std::async(std::launch::async, &Params::asyncWriteThread, this);
-  }
+  queue.push(std::make_pair(key, val));
+  // The last thread may have found the queue empty just before this, and would leave the new value there.
+  // So there is always another one, which waits for it
+  future = std::async(std::launch::async, [this, last = std::move(future)]() mutable {
+    if (last.valid()) last.get();
+    asyncWriteThread();
+  });
 }
 
 void Params::asyncWriteThread() {

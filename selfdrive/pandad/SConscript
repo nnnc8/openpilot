@@ -11,3 +11,4 @@ Export('pandad_python')
 
 if GetOption('extras'):
   env.Program('tests/test_pandad_usbprotocol', ['tests/test_pandad_usbprotocol.cc'], LIBS=[panda] + libs)
+  env.Program('tests/test_cluster_fallback', ['tests/test_cluster_fallback.cc'], LIBS=libs)

@@ -4,8 +4,8 @@ from pathlib import Path
 
 SCRIPT_PATH = Path(__file__).resolve().parents[3] / "scripts" / "c3_stability_check.py"
 SPEC = importlib.util.spec_from_file_location("c3_stability_check", SCRIPT_PATH)
+assert SPEC is not None and SPEC.loader is not None
 c3_stability_check = importlib.util.module_from_spec(SPEC)
-assert SPEC.loader is not None
 SPEC.loader.exec_module(c3_stability_check)
 
 

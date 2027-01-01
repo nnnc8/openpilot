@@ -1,6 +1,9 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QPainter>
+#include <QTimer>
+
 #include "selfdrive/ui/ui.h"
 
 class HudRenderer : public QObject {
@@ -12,21 +15,11 @@ public:
   void draw(QPainter &p, const QRect &surface_rect);
 
 private:
-  void drawSetSpeed(QPainter &p, const QRect &surface_rect);
+  void drawStatusPanel(QPainter &p);
   void drawCurrentSpeed(QPainter &p, const QRect &surface_rect);
-  void drawText(QPainter &p, int x, int y, const QString &text, int alpha = 255);
-
-  void drawIcon(QPainter &p, QPoint pos, const QPixmap &img, QColor bg_color = QColor(0,0,0,0), qreal opacity = 1.0);
-  void drawDrivingPersonalities(QPainter &p, const QRect &rect);
-  void drawTimSignals(QPainter &p, const QRect &rect);
-
-  bool pulseElement(int frame);
-  void drawSmartCruiseControlOnroadIcon(QPainter &p, const QRect &surface_rect, int x_offset, int y_offset, std::string name);
-
-  static constexpr int btn_size = 250;
-  static constexpr int UI_BORDER_SIZE = 15;
-  static constexpr int bdr_s = 30;
-  static constexpr int footer_h = 60;
+  void drawPersonality(QPainter &p, const QRect &surface_rect);
+  void drawBlindspot(QPainter &p, const QRect &surface_rect, bool left, bool blinker);
+  void drawTurnSignal(QPainter &p, const QRect &surface_rect, bool left, bool blindspot);
 
   float speed = 0;
   float set_speed = 0;
@@ -34,33 +27,27 @@ private:
   bool is_cruise_available = true;
   bool is_metric = false;
   bool v_ego_cluster_seen = false;
-  bool brakeLights = false;
-  int status = STATUS_DISENGAGED;
+  bool brake_lights = false;
+  bool alka_active = false;
+  bool enabled = false;
+  bool selfdrive_lost = false;
+  bool steering_paused = false;
+  bool experimental_mode = false;
+  bool curve_slowdown = false;
+  bool has_alert = false;
+  UIStatus status = STATUS_DISENGAGED;
 
-  bool longOverride;
-  bool smartCruiseControlVisionEnabled;
-  bool smartCruiseControlVisionActive;
-  int smartCruiseControlVisionFrame;
+  bool blindspot_left = false;
+  bool blindspot_right = false;
+  bool blinker_left = false;
+  bool blinker_right = false;
+  bool show_blinkers = false;
+  bool blink_on = true;
+  QTimer *blink_timer;
+  QPixmap signal_imgs[2][2];  // left and right, the two frames of the animation
+  QPixmap blindspot_img[2];
 
-  bool blindSpotLeft = false;
-  bool blindSpotRight = false;
-  bool drivingPersonalitiesUIWheel = false;
-  bool timSignals = false;
-  bool hideBottomIcons = false;
-  bool turnSignalLeft = false;
-  bool turnSignalRight = false;
-  bool rightHandDM = false;
-  bool fridayToyotaScenePresets = false;
-  int toyotaAccelProfile = 3;
-  int personalityProfile = 0;
-  int animationFrameIndex = 0;
-  static constexpr int totalFrames = 4;
-  QVector<std::pair<QPixmap, QString>> profile_data;
-  std::vector<QPixmap> signalImgVector;
-
-  QTimer *animation_timer = nullptr;
-
-  inline QColor redColor(int alpha = 255) { return QColor(201, 34, 49, alpha); }
-  inline QColor whiteColor(int alpha = 255) { return QColor(255, 255, 255, alpha); }
-  inline QColor blackColor(int alpha = 255) { return QColor(0, 0, 0, alpha); }
+  bool show_personality = false;
+  int personality = -1;
+  QElapsedTimer personality_changed;
 };

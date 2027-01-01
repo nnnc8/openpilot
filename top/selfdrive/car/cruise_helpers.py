@@ -13,7 +13,6 @@ ButtonType = car.CarState.ButtonEvent.Type
 EventName = log.OnroadEvent.EventName
 
 DISTANCE_LONG_PRESS = 150
-DISTANCE_SHORT_PRESS = 50
 
 
 class CruiseHelper:
@@ -25,35 +24,13 @@ class CruiseHelper:
     self._experimental_mode = False
     self.experimental_mode_switched = False
 
-    self.experimental_mode_via_wheel = self.CP.experimentalModeViaWheel
-    self.ispressed_prev = False
-    self.distance_button_hold = False
-    self.gap_button_counter = 0
-    self.short_press_button_counter = 0
-
-    if self.params.get("UserExperimentalMode") is None:
-      user_exp_mode = self.params.get_bool("ExperimentalMode")
-      self.params.put_bool("UserExperimentalMode", user_exp_mode)
-    self.manual_exp_mode_change = False
-    self.last_exp_mode_state = self.params.get_bool("ExperimentalMode")
-
   def update(self, CS, events, experimental_mode) -> None:
     if self.CP.openpilotLongitudinalControl:
       if CS.cruiseState.available:
         self.update_button_frame_counts(CS)
 
-        current_exp_mode = self.params.get_bool("ExperimentalMode")
-        if current_exp_mode != self.last_exp_mode_state and not self.manual_exp_mode_change:
-          self._reset_button_counters()
-          print("CruiseHelper: Detected external experimental mode change, resetting counters")
-        distance_button_pressed = self._get_distance_button_state(CS)
-
-        self._update_distance_button_logic(distance_button_pressed, experimental_mode)
-
         # toggle experimental mode once on distance button hold
         self.update_experimental_mode(events, experimental_mode)
-        self.last_exp_mode_state = current_exp_mode
-        self.manual_exp_mode_change = False
 
   def update_button_frame_counts(self, CS) -> None:
     for button in self.button_frame_counts:
@@ -71,46 +48,3 @@ class CruiseHelper:
       self.params.put_bool_nonblocking("ExperimentalMode", self._experimental_mode)
       events.add(EventName.experimentalModeSwitched)
       self.experimental_mode_switched = True
-
-  def _get_distance_button_state(self, CS) -> bool:
-    for button_event in CS.buttonEvents:
-      if button_event.type == ButtonType.gapAdjustCruise and button_event.pressed:
-        return True
-    return False
-
-  def _reset_button_counters(self) -> None:
-    self.gap_button_counter = 0
-    self.short_press_button_counter = 0
-    self.distance_button_hold = False
-
-  def _update_distance_button_logic(self, distance_button_pressed: bool, experimental_mode: bool) -> None:
-    # change experimental/chill mode on fly with long press
-    if distance_button_pressed:
-      self.short_press_button_counter += 1
-      if not self.distance_button_hold:
-        self.gap_button_counter += 1
-        if self.gap_button_counter > DISTANCE_LONG_PRESS:
-          new_exp_mode = not self.params.get_bool("ExperimentalMode")
-          self.params.put_bool_nonblocking('ExperimentalMode', new_exp_mode)
-          self.params.put_bool_nonblocking('UserExperimentalMode', new_exp_mode)
-          self.manual_exp_mode_change = True
-          print(f"CruiseHelper: Manual experimental mode switch to {new_exp_mode}")
-          self.gap_button_counter = 0
-
-    if not distance_button_pressed and self.ispressed_prev and self.short_press_button_counter < DISTANCE_SHORT_PRESS:
-      self.distance_button_hold = True
-
-    if not self.ispressed_prev and not distance_button_pressed:
-      self.distance_button_hold = False
-      self.short_press_button_counter = 0
-
-    self.ispressed_prev = distance_button_pressed
-
-  def reset_experimental_mode_switch(self) -> None:
-    self.experimental_mode_switched = False
-
-  def get_distance_button_hold_state(self) -> bool:
-    return self.distance_button_hold
-
-  def get_gap_button_counter(self) -> int:
-    return self.gap_button_counter

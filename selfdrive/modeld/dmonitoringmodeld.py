@@ -14,6 +14,7 @@ from pathlib import Path
 from cereal import messaging
 from cereal.messaging import PubMaster, SubMaster
 from msgq.visionipc import VisionIpcClient, VisionStreamType, VisionBuf
+from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.realtime import config_realtime_process
 from openpilot.common.transformations.model import dmonitoringmodel_intrinsics, DM_INPUT_SIZE
@@ -30,6 +31,10 @@ OUTPUT_SIZE = 83 + FEATURE_LEN
 PROCESS_NAME = "selfdrive.modeld.dmonitoringmodeld"
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 MODEL_PKL_PATH = Path(__file__).parent / 'models/dmonitoring_model_tinygrad.pkl'
+# s. This model takes about 11 ms, so there is time left before the next frame. A driving model in one piece has given all of its
+# work to the GPU long before. One in two pieces (vision, then policy) that is still in the first one is held up as without this
+DRIVING_MODEL_TIMEOUT = 0.03
+SAME_FRAME = 25e6  # ns. The cameras take their pictures together, 50 ms apart
 
 # TODO: slice from meta
 class DriverStateResult(ctypes.Structure):
@@ -123,6 +128,20 @@ def get_driverstate_packet(model_output: np.ndarray, frame_id: int, location_ts:
   return msg
 
 
+def wait_for_driving_model(sm: SubMaster, timestamp_eof: int) -> None:
+  """
+  The GPU takes the work of the two models in the order it is given, and doesn't stop one for the other. Without this, this
+  model gets in first with most frames, and the driving model waits for it. Doesn't wait without modeld (driver view).
+  """
+  deadline = time.monotonic() + DRIVING_MODEL_TIMEOUT
+  sm.update(0)
+  while sm.alive["cameraOdometry"] and timestamp_eof - sm["cameraOdometry"].timestampEof > SAME_FRAME:
+    left = deadline - time.monotonic()
+    if left <= 0:
+      break
+    sm.update(math.ceil(left * 1000))
+
+
 def main():
   config_realtime_process(7, 5)
 
@@ -137,7 +156,11 @@ def main():
   assert vipc_client.is_connected()
   cloudlog.warning(f"connected with buffer size: {vipc_client.buffer_len}")
 
-  sm = SubMaster(["liveCalibration"])
+  driving_model_first = Params().get_bool("DrivingModelFirst")
+  if driving_model_first:
+    sm = SubMaster(["liveCalibration", "cameraOdometry"], poll="cameraOdometry")  # the last message of modeld for a frame
+  else:
+    sm = SubMaster(["liveCalibration"])
   pm = PubMaster(["driverStateV2"])
 
   calib = np.zeros(CALIB_LEN, dtype=np.float32)
@@ -152,8 +175,11 @@ def main():
       cam = _os_fisheye if buf.width == _os_fisheye.width else _ar_ox_fisheye
       model_transform = np.linalg.inv(np.dot(dmonitoringmodel_intrinsics, np.linalg.inv(cam.intrinsics))).astype(np.float32)
 
-    sm.update(0)
-    if sm.updated["liveCalibration"]:
+    if driving_model_first:
+      wait_for_driving_model(sm, vipc_client.timestamp_eof)
+    else:
+      sm.update(0)
+    if sm.seen["liveCalibration"]:
       calib[:] = np.array(sm["liveCalibration"].rpyCalib)
 
     t1 = time.perf_counter()

@@ -1,12 +1,14 @@
 #include "selfdrive/ui/qt/widgets/toggle.h"
 
+#include <algorithm>
+
 #include <QPainter>
 
 #include "selfdrive/ui/qt/tesla_theme.h"
 
 Toggle::Toggle(QWidget *parent) : QAbstractButton(parent),
 _height(80),
-_height_rect(60),
+_height_rect(72),
 on(false),
 _anim(new QPropertyAnimation(this, "offset_circle", this))
 {
@@ -25,17 +27,23 @@ void Toggle::paintEvent(QPaintEvent *e) {
   p.setPen(Qt::NoPen);
   p.setRenderHint(QPainter::Antialiasing, true);
 
-  // Draw toggle background left
-  p.setBrush(green);
-  p.drawRoundedRect(QRect(0, _y_rect, _x_circle + _radius, _height_rect), _height_rect/2, _height_rect/2);
+  // the track and the knob change color as the knob passes
+  const double progress = double(_x_circle - _radius) / (width() - 2 * _radius);
+  QColor on_color = green;
+  on_color.setAlphaF(std::clamp(progress, 0.0, 1.0));
+  const QRectF track(0, _y_rect, width(), _height_rect);
+  p.setBrush(enabled ? tesla_theme::panel_pressed() : tesla_theme::panel_hover());
+  p.drawRoundedRect(track, _height_rect / 2, _height_rect / 2);
+  p.setBrush(on_color);
+  p.drawRoundedRect(track, _height_rect / 2, _height_rect / 2);
 
-  // Draw toggle background right
-  p.setBrush(enabled ? tesla_theme::panel_hover() : QColor(0x2a, 0x2d, 0x34));
-  p.drawRoundedRect(QRect(_x_circle - _radius, _y_rect, width() - (_x_circle - _radius), _height_rect), _height_rect/2, _height_rect/2);
-
-  // Draw toggle circle
+  const int knob = _height_rect / 2 - 8;
   p.setBrush(circleColor);
-  p.drawEllipse(QRectF(_x_circle - _radius, _y_circle - _radius, 2 * _radius, 2 * _radius));
+  p.drawEllipse(QPointF(_x_circle, _y_circle), knob, knob);
+  QColor knob_on_color = tesla_theme::on_accent();
+  knob_on_color.setAlphaF(on_color.alphaF());
+  p.setBrush(knob_on_color);
+  p.drawEllipse(QPointF(_x_circle, _y_circle), knob, knob);
 }
 
 void Toggle::mouseReleaseEvent(QMouseEvent *e) {
@@ -77,9 +85,9 @@ void Toggle::setEnabled(bool value) {
   enabled = value;
   if (value) {
     circleColor = tesla_theme::text();
-    green = tesla_theme::blue();
+    green = tesla_theme::accent();
   } else {
-    circleColor = QColor(0x7a, 0x80, 0x88);
-    green = QColor(0x18, 0x1d, 0x28);
+    circleColor = tesla_theme::text_disabled();
+    green = tesla_theme::text_disabled();
   }
 }

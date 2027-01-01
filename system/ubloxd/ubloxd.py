@@ -20,17 +20,12 @@ SECS_IN_WEEK = 7 * SECS_IN_DAY
 
 
 class UbxFramer:
-  PREAMBLE1 = 0xB5
-  PREAMBLE2 = 0x62
   HEADER_SIZE = 6
   CHECKSUM_SIZE = 2
 
   def __init__(self) -> None:
     self.buf = bytearray()
     self.last_log_time = 0.0
-
-  def reset(self) -> None:
-    self.buf.clear()
 
   @staticmethod
   def _checksum_ok(frame: bytes) -> bool:
@@ -498,7 +493,7 @@ def main():
   sock = messaging.sub_sock('ubloxRaw', timeout=100, conflate=False)
 
   while True:
-    msg = messaging.recv_one_or_none(sock)
+    msg = messaging.recv_one(sock)  # waits, the one without waiting used a whole core
     if msg is None:
       continue
 

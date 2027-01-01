@@ -10,16 +10,13 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QHash>
-#include <QImage>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLayoutItem>
 #include <QStyleOption>
-#include <QPainterPath>
 #include <QTextStream>
 #include <QtXml/QDomDocument>
-#include <QRegularExpression>
-#include <algorithm>
 
 #include "common/swaglog.h"
 #include "common/util.h"
@@ -32,7 +29,7 @@ QString getVersion() {
 
 QString getBrand() {
   const bool lite = getenv("LITE");
-  return QObject::tr("FRIDAY") + (lite ? QString::fromStdString(" - Lite") : QString(""));
+  return QObject::tr("DSF") + (lite ? QString::fromStdString(" - Lite") : QString(""));
 }
 
 QString getUserAgent() {
@@ -89,12 +86,11 @@ QString timeAgo(const QDateTime &date) {
 }
 
 QString uiFontFamily() {
-  static QString family;
-  if (family.isEmpty()) {
+  static const QString family = [] {
     const int font_id = QFontDatabase::addApplicationFont("../assets/fonts/Cubic_11.ttf");
     const QStringList families = QFontDatabase::applicationFontFamilies(font_id);
-    family = families.empty() ? QStringLiteral("Cubic 11") : families.first();
-  }
+    return families.empty() ? QStringLiteral("Cubic 11") : families.first();
+  }();
   return family;
 }
 
@@ -162,10 +158,14 @@ void swagLogMessageHandler(QtMsgType type, const QMessageLogContext &context, co
   cloudlog_e(levels[type], file.c_str(), context.line, function.c_str(), "%s", bts.constData());
 }
 
-
-QWidget* topWidget(QWidget* widget) {
-  while (widget->parentWidget() != nullptr) widget=widget->parentWidget();
-  return widget;
+void setButtonIcon(QAbstractButton *button, const QString &fileName, int size, int gap) {
+  QPixmap pixmap(size + gap, size);
+  pixmap.fill(Qt::transparent);
+  QPainter p(&pixmap);
+  QIcon(fileName).paint(&p, 0, 0, size, size);
+  p.end();
+  button->setIcon(QIcon(pixmap));
+  button->setIconSize(pixmap.size());
 }
 
 QPixmap loadPixmap(const QString &fileName, const QSize &size, Qt::AspectRatioMode aspectRatioMode) {
@@ -173,91 +173,6 @@ QPixmap loadPixmap(const QString &fileName, const QSize &size, Qt::AspectRatioMo
     return QPixmap(fileName);
   } else {
     return QPixmap(fileName).scaled(size, aspectRatioMode, Qt::SmoothTransformation);
-  }
-}
-
-QPixmap recolorBluePixels(const QPixmap &source, const QColor &target) {
-  QImage image = source.toImage().convertToFormat(QImage::Format_ARGB32);
-
-  for (int y = 0; y < image.height(); ++y) {
-    QRgb *line = reinterpret_cast<QRgb *>(image.scanLine(y));
-    for (int x = 0; x < image.width(); ++x) {
-      QColor pixel = QColor::fromRgba(line[x]);
-      if (pixel.alpha() == 0) {
-        continue;
-      }
-
-      const int strongest_non_blue = std::max(pixel.red(), pixel.green());
-      const bool saturated_blue = pixel.blue() > 120 && pixel.blue() - strongest_non_blue > 45;
-      if (!saturated_blue) {
-        continue;
-      }
-
-      const double value = std::clamp((0.2126 * pixel.red() + 0.7152 * pixel.green() + 0.0722 * pixel.blue()) / 180.0, 0.72, 1.10);
-      QColor themed(
-        std::clamp(static_cast<int>(target.red() * value), 0, 255),
-        std::clamp(static_cast<int>(target.green() * value), 0, 255),
-        std::clamp(static_cast<int>(target.blue() * value), 0, 255),
-        pixel.alpha()
-      );
-      line[x] = themed.rgba();
-    }
-  }
-
-  return QPixmap::fromImage(image);
-}
-
-void drawRoundedRect(QPainter &painter, const QRectF &rect, qreal xRadiusTop, qreal yRadiusTop, qreal xRadiusBottom, qreal yRadiusBottom){
-  qreal w_2 = rect.width() / 2;
-  qreal h_2 = rect.height() / 2;
-
-  xRadiusTop = 100 * qMin(xRadiusTop, w_2) / w_2;
-  yRadiusTop = 100 * qMin(yRadiusTop, h_2) / h_2;
-
-  xRadiusBottom = 100 * qMin(xRadiusBottom, w_2) / w_2;
-  yRadiusBottom = 100 * qMin(yRadiusBottom, h_2) / h_2;
-
-  qreal x = rect.x();
-  qreal y = rect.y();
-  qreal w = rect.width();
-  qreal h = rect.height();
-
-  qreal rxx2Top = w*xRadiusTop/100;
-  qreal ryy2Top = h*yRadiusTop/100;
-
-  qreal rxx2Bottom = w*xRadiusBottom/100;
-  qreal ryy2Bottom = h*yRadiusBottom/100;
-
-  QPainterPath path;
-  path.arcMoveTo(x, y, rxx2Top, ryy2Top, 180);
-  path.arcTo(x, y, rxx2Top, ryy2Top, 180, -90);
-  path.arcTo(x+w-rxx2Top, y, rxx2Top, ryy2Top, 90, -90);
-  path.arcTo(x+w-rxx2Bottom, y+h-ryy2Bottom, rxx2Bottom, ryy2Bottom, 0, -90);
-  path.arcTo(x, y+h-ryy2Bottom, rxx2Bottom, ryy2Bottom, 270, -90);
-  path.closeSubpath();
-
-  painter.drawPath(path);
-}
-
-QColor interpColor(float xv, std::vector<float> xp, std::vector<QColor> fp) {
-  assert(xp.size() == fp.size());
-
-  int N = xp.size();
-  int hi = 0;
-
-  while (hi < N and xv > xp[hi]) hi++;
-  int low = hi - 1;
-
-  if (hi == N && xv > xp[low]) {
-    return fp[fp.size() - 1];
-  } else if (hi == 0){
-    return fp[0];
-  } else {
-    return QColor(
-      (xv - xp[low]) * (fp[hi].red() - fp[low].red()) / (xp[hi] - xp[low]) + fp[low].red(),
-      (xv - xp[low]) * (fp[hi].green() - fp[low].green()) / (xp[hi] - xp[low]) + fp[low].green(),
-      (xv - xp[low]) * (fp[hi].blue() - fp[low].blue()) / (xp[hi] - xp[low]) + fp[low].blue(),
-      (xv - xp[low]) * (fp[hi].alpha() - fp[low].alpha()) / (xp[hi] - xp[low]) + fp[low].alpha());
   }
 }
 
@@ -325,24 +240,4 @@ void ParamWatcher::fileChanged(const QString &path) {
 
 void ParamWatcher::addParam(const QString &param_name) {
   watcher->addPath(QString::fromStdString(params.getParamPath(param_name.toStdString())));
-}
-
-QStringList searchFromList(const QString &query, const QStringList &list) {
-  if (query.isEmpty()) {
-    return list;
-  }
-
-  QStringList search_terms = query.simplified().toLower().replace(QRegularExpression("[^a-zA-Z0-9\\s]"), " ").split(" ", QString::SkipEmptyParts);
-  QStringList search_results;
-
-  for (const QString &element : list) {
-    if (std::all_of(search_terms.begin(), search_terms.end(), [&](const QString &term) {
-          QString normalized_term = term.normalized(QString::NormalizationForm_KD).toLower();
-          QString normalized_element = element.normalized(QString::NormalizationForm_KD).toLower();
-          return normalized_element.contains(normalized_term, Qt::CaseInsensitive);
-        })) {
-      search_results << element;
-    }
-  }
-  return search_results;
 }

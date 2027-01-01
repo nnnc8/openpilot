@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import os
 from openpilot.system.hardware import TICI
 os.environ['DEV'] = 'QCOM' if TICI else 'CPU'
@@ -25,9 +26,10 @@ from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, smooth_value, get_curvature_from_plan
+from openpilot.selfdrive.modeld.model_contract import STATEFUL_IMG_SHAPE, bundle_errors, is_stateful
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_pose_msg, PublishState
-from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
+from openpilot.selfdrive.modeld.constants import LAT_SMOOTH_SECONDS, ModelConstants, Plan
 from openpilot.selfdrive.modeld.models.commonmodel_pyx import DrivingModelFrame, CLContext
 from openpilot.selfdrive.modeld.runners.tinygrad_helpers import qcom_tensor_from_opencl_address
 from top.selfdrive.controls.lib.road_edge_detector import RoadEdgeDetector
@@ -38,9 +40,9 @@ SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 
 DEFAULT_MODEL_DIR = Path(__file__).parent / 'models'
 
-LAT_SMOOTH_SECONDS = 0.1
 LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
+CAMERA_RIGHT_OF_CENTER = (0.0, 0.05, 0.10, 0.15, 0.20, 0.25)  # m, for each value of CameraRightOfCenter
 
 
 def model_cache_root() -> Path:
@@ -49,13 +51,18 @@ def model_cache_root() -> Path:
 
 
 def resolve_model_dir() -> Path:
-  active_dir = model_cache_root() / 'active'
+  active_dir = model_cache_root() / 'active-v5'  # CACHE_ACTIVE_NAME in tools/model_selector.py
   has_supercombo = (active_dir / 'driving_supercombo_tinygrad.pkl').is_file() and \
                    (active_dir / 'driving_supercombo_metadata.pkl').is_file()
   has_split = all((active_dir / f'{name}_{suffix}.pkl').is_file()
                   for name in ('driving_vision', 'driving_policy')
                   for suffix in ('tinygrad', 'metadata'))
   return active_dir if has_supercombo or has_split else DEFAULT_MODEL_DIR
+
+
+def get_camera_right_of_center(params: Params) -> float:
+  choice = params.get("CameraRightOfCenter", return_default=True)
+  return CAMERA_RIGHT_OF_CENTER[choice] if choice in range(len(CAMERA_RIGHT_OF_CENTER)) else 0.0
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
@@ -65,13 +72,17 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
                                                      plan[:,Plan.ACCELERATION][:,0],
                                                      ModelConstants.T_IDXS,
                                                      action_t=long_action_t)
-    desired_accel = smooth_value(desired_accel, prev_action.desiredAcceleration, LONG_SMOOTH_SECONDS)
-
     desired_curvature = get_curvature_from_plan(plan[:,Plan.T_FROM_CURRENT_EULER][:,2],
                                                 plan[:,Plan.ORIENTATION_RATE][:,2],
                                                 ModelConstants.T_IDXS,
                                                 v_ego,
                                                 lat_action_t)
+    if 'action' in model_output:
+      # newer models directly output the lateral and longitudinal acceleration to drive with, same handling as upstream
+      desired_curvature = model_output['action'][0,0] / max(2.5, v_ego)**2
+      desired_accel = model_output['action'][0,1]
+
+    desired_accel = smooth_value(desired_accel, prev_action.desiredAcceleration, LONG_SMOOTH_SECONDS)
     if v_ego > MIN_LAT_CONTROL_SPEED:
       desired_curvature = smooth_value(desired_curvature, prev_action.desiredCurvature, LAT_SMOOTH_SECONDS)
     else:
@@ -159,6 +170,8 @@ class ModelState:
     policy_metadata_path = model_dir / 'driving_policy_metadata.pkl'
     vision_pkl_path = model_dir / 'driving_vision_tinygrad.pkl'
     policy_pkl_path = model_dir / 'driving_policy_tinygrad.pkl'
+    off_policy_metadata_path = model_dir / 'driving_off_policy_metadata.pkl'
+    off_policy_pkl_path = model_dir / 'driving_off_policy_tinygrad.pkl'
 
     with open(vision_metadata_path, 'rb') as f:
       vision_metadata = pickle.load(f)
@@ -172,6 +185,16 @@ class ModelState:
       self.policy_input_shapes =  policy_metadata['input_shapes']
       self.policy_output_slices = policy_metadata['output_slices']
       policy_output_size = policy_metadata['output_shapes']['outputs'][1]
+
+    # newer models move the lane line, road edge and lead outputs into a third model
+    self.off_policy_run = None
+    metadata = {'driving_vision': vision_metadata, 'driving_policy': policy_metadata}
+    if off_policy_metadata_path.is_file():
+      with open(off_policy_metadata_path, 'rb') as f:
+        metadata['driving_off_policy'] = pickle.load(f)
+      self.off_policy_output_slices = metadata['driving_off_policy']['output_slices']
+    if errors := bundle_errors(metadata):
+      raise ValueError(f"unsupported driving model: {'; '.join(errors)}")
 
     self.frames = {name: DrivingModelFrame(context, ModelConstants.MODEL_RUN_FREQ//ModelConstants.MODEL_CONTEXT_FREQ) for name in self.vision_input_names}
     self.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32)
@@ -195,6 +218,10 @@ class ModelState:
 
     with open(policy_pkl_path, "rb") as f:
       self.policy_run = pickle.load(f)
+
+    if 'driving_off_policy' in metadata:
+      with open(off_policy_pkl_path, "rb") as f:
+        self.off_policy_run = pickle.load(f)
 
   def slice_outputs(self, model_outputs: np.ndarray, output_slices: dict[str, slice]) -> dict[str, np.ndarray]:
     parsed_model_outputs = {k: model_outputs[np.newaxis, v] for k,v in output_slices.items()}
@@ -223,25 +250,35 @@ class ModelState:
       return None
 
     self.vision_output = self.vision_run(**self.vision_inputs).contiguous().realize().uop.base.buffer.numpy()
-    vision_outputs_dict = self.parser.parse_vision_outputs(self.slice_outputs(self.vision_output, self.vision_output_slices))
+    outputs = self.slice_outputs(self.vision_output, self.vision_output_slices)
 
-    self.full_input_queues.enqueue({'features_buffer': vision_outputs_dict['hidden_state'], 'desire_pulse': new_desire})
+    self.full_input_queues.enqueue({'features_buffer': outputs['hidden_state'], 'desire_pulse': new_desire})
     for k in ['desire_pulse', 'features_buffer']:
       self.numpy_inputs[k][:] = self.full_input_queues.get(k)[k]
     self.numpy_inputs['traffic_convention'][:] = inputs['traffic_convention']
 
     self.policy_output = self.policy_run(**self.policy_inputs).contiguous().realize().uop.base.buffer.numpy()
-    policy_outputs_dict = self.parser.parse_policy_outputs(self.slice_outputs(self.policy_output, self.policy_output_slices))
+    raw_outputs = [self.vision_output, self.policy_output]
+    if self.off_policy_run is not None:
+      off_policy_output = self.off_policy_run(**self.policy_inputs).contiguous().realize().uop.base.buffer.numpy()
+      raw_outputs.append(off_policy_output)
+      outputs.update(self.slice_outputs(off_policy_output, self.off_policy_output_slices))
+    # the on-policy plan is the one to drive, so it replaces the off-policy one
+    outputs.update(self.slice_outputs(self.policy_output, self.policy_output_slices))
 
-    combined_outputs_dict = {**vision_outputs_dict, **policy_outputs_dict}
-    if SEND_RAW_PRED:
-      combined_outputs_dict['raw_pred'] = np.concatenate([self.vision_output.copy(), self.policy_output.copy()])
+    raw_pred = np.concatenate(raw_outputs) if SEND_RAW_PRED else None
+    combined_outputs_dict = self.parser.parse_outputs(outputs)
+    if raw_pred is not None:
+      combined_outputs_dict['raw_pred'] = raw_pred
 
     return combined_outputs_dict
 
 
 class SupercomboModelState:
-  """Runtime for the signed single-file TOP01013 model bundle."""
+  """
+  Runtime for the signed single-file model bundles. Newer models keep their own history of frames, desires and features.
+  compile_stateful_model.py makes those take the usual camera buffers and update their history in place.
+  """
 
   def __init__(self, context: CLContext, model_dir: Path):
     metadata_path = model_dir / 'driving_supercombo_metadata.pkl'
@@ -249,8 +286,18 @@ class SupercomboModelState:
 
     with open(metadata_path, 'rb') as f:
       metadata = pickle.load(f)
+    if errors := bundle_errors({'driving_supercombo': metadata}):
+      raise ValueError(f"unsupported driving model: {'; '.join(errors)}")
 
     self.input_shapes = metadata['input_shapes']
+    self.stateful = is_stateful(self.input_shapes)
+    self.history: dict[str, Tensor] = {}
+    if self.stateful:
+      self.history = {name: Tensor(np.zeros(shape, dtype=np.uint8 if 'img' in name else np.float32)).realize()
+                      for name, shape in self.input_shapes.items() if name.startswith('state_')}
+      _, channels, height, width = STATEFUL_IMG_SHAPE
+      frames = dict.fromkeys(('img', 'big_img'), (1, ModelConstants.N_FRAMES * channels, height, width))
+      self.input_shapes = frames | {name: self.input_shapes[name] for name in ('desire', 'traffic_convention', 'action_t')}
     self.vision_input_names = [name for name in self.input_shapes if 'img' in name]
     self.output_slices = metadata['output_slices']
     self.frames = {name: DrivingModelFrame(context, ModelConstants.MODEL_RUN_FREQ//ModelConstants.MODEL_CONTEXT_FREQ)
@@ -259,12 +306,13 @@ class SupercomboModelState:
     self.hidden_state = np.zeros((1, ModelConstants.FEATURE_LEN), dtype=np.float32)
     self.numpy_inputs = {name: np.zeros(shape, dtype=np.float32)
                          for name, shape in self.input_shapes.items() if name not in self.vision_input_names}
-    self.full_input_queues = InputQueues(ModelConstants.MODEL_CONTEXT_FREQ, ModelConstants.MODEL_RUN_FREQ, ModelConstants.N_FRAMES)
-    self.full_input_queues.update_dtypes_and_shapes(
-      {name: self.numpy_inputs[name].dtype for name in ('desire_pulse', 'features_buffer')},
-      {name: self.numpy_inputs[name].shape for name in ('desire_pulse', 'features_buffer')},
-    )
-    self.full_input_queues.reset()
+    if not self.stateful:
+      self.full_input_queues = InputQueues(ModelConstants.MODEL_CONTEXT_FREQ, ModelConstants.MODEL_RUN_FREQ, ModelConstants.N_FRAMES)
+      self.full_input_queues.update_dtypes_and_shapes(
+        {name: self.numpy_inputs[name].dtype for name in ('desire_pulse', 'features_buffer')},
+        {name: self.numpy_inputs[name].shape for name in ('desire_pulse', 'features_buffer')},
+      )
+      self.full_input_queues.reset()
     self.image_inputs: dict[str, Tensor] = {}
     self.scalar_inputs = {name: Tensor(value, device='NPY').realize() for name, value in self.numpy_inputs.items()}
     self.parser = Parser()
@@ -292,16 +340,20 @@ class SupercomboModelState:
         frame_input = self.frames[key].buffer_from_cl(imgs_cl[key]).reshape(self.input_shapes[key])
         self.image_inputs[key] = Tensor(frame_input, dtype=dtypes.uint8).realize()
 
-    if prepare_only:
+    # a model that keeps its own history only knows the frames that it runs on, upstream also doesn't skip any for those
+    if prepare_only and not self.stateful:
       return None
 
-    self.full_input_queues.enqueue({'features_buffer': self.hidden_state, 'desire_pulse': new_desire})
-    for name in ('desire_pulse', 'features_buffer'):
-      self.numpy_inputs[name][:] = self.full_input_queues.get(name)[name]
+    if self.stateful:
+      self.numpy_inputs['desire'][:] = new_desire
+    else:
+      self.full_input_queues.enqueue({'features_buffer': self.hidden_state, 'desire_pulse': new_desire})
+      for name in ('desire_pulse', 'features_buffer'):
+        self.numpy_inputs[name][:] = self.full_input_queues.get(name)[name]
     self.numpy_inputs['traffic_convention'][:] = inputs['traffic_convention']
     self.numpy_inputs['action_t'][:] = inputs['action_t']
 
-    model_inputs = {**self.image_inputs, **self.scalar_inputs}
+    model_inputs = {**self.image_inputs, **self.scalar_inputs, **self.history}
     output = self.run_model(**model_inputs).contiguous().realize().uop.base.buffer.numpy()
     if output.ndim == 2 and output.shape[0] == 1:
       output = output[0]
@@ -311,6 +363,36 @@ class SupercomboModelState:
     if SEND_RAW_PRED:
       parsed_outputs['raw_pred'] = output.copy()
     return parsed_outputs
+
+
+def is_supercombo_dir(model_dir: Path) -> bool:
+  return (model_dir / 'driving_supercombo_tinygrad.pkl').is_file() and \
+         (model_dir / 'driving_supercombo_metadata.pkl').is_file()
+
+
+def load_model(context: CLContext, model_dir: Path) -> tuple[ModelState | SupercomboModelState, Path]:
+  """Load model_dir. A downloaded model that can't be loaded must not leave the car without a model."""
+  try:
+    return (SupercomboModelState if is_supercombo_dir(model_dir) else ModelState)(context, model_dir), model_dir
+  except Exception:
+    if model_dir == DEFAULT_MODEL_DIR:
+      raise
+    cloudlog.exception(f"failed to load driving model from {model_dir}, using the built-in model")
+    return load_model(context, DEFAULT_MODEL_DIR)
+
+
+def update_model_name(params: Params, selected_dir: Path, loaded_dir: Path) -> None:
+  """Settings > Software must show the model that really drives, not just the one that was selected."""
+  if selected_dir == DEFAULT_MODEL_DIR:
+    return
+  try:
+    name = json.loads((selected_dir / 'bundle.json').read_text())['name']
+  except (OSError, ValueError, KeyError):
+    name = params.get("DrivingModelV5")
+  if loaded_dir != selected_dir:
+    name = f"Stock ({name} failed to load)"
+  if params.get("DrivingModelNameV5") != name:
+    params.put("DrivingModelNameV5", name)
 
 
 def main(demo=False):
@@ -327,17 +409,16 @@ def main(demo=False):
   cloudlog.warning("setting up CL context")
   cl_context = CLContext()
   cloudlog.warning("CL context ready; loading model")
-  supercombo = (model_dir / 'driving_supercombo_tinygrad.pkl').is_file() and \
-               (model_dir / 'driving_supercombo_metadata.pkl').is_file()
-  layout = 'top01013-supercombo' if supercombo else 'top01013-two-onnx'
+  model, loaded_dir = load_model(cl_context, model_dir)
+  update_model_name(params, model_dir, loaded_dir)
+  model_dir = loaded_dir
   cloudlog.event(
     "driving_model_loaded",
-    model_id=params.get("DrivingModel"),
-    model_name=params.get("DrivingModelName"),
+    model_id=params.get("DrivingModelV5"),
+    model_name=params.get("DrivingModelNameV5"),
     model_dir=str(model_dir),
-    layout=layout,
+    layout='top01013-supercombo' if is_supercombo_dir(model_dir) else 'top01013-two-onnx',
   )
-  model = SupercomboModelState(cl_context, model_dir) if supercombo else ModelState(cl_context, model_dir)
   cloudlog.warning(f"models loaded in {time.monotonic() - st:.1f}s, modeld starting")
 
   # visionipc clients
@@ -396,6 +477,7 @@ def main(demo=False):
 
   DH = DesireHelper()
   RED = RoadEdgeDetector(params.get_bool("road_edge_detection"))
+  camera_right_of_center = get_camera_right_of_center(params)
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame
@@ -439,8 +521,9 @@ def main(demo=False):
     if sm.updated["liveCalibration"] and sm.seen['roadCameraState'] and sm.seen['deviceState']:
       device_from_calib_euler = np.array(sm["liveCalibration"].rpyCalib, dtype=np.float32)
       dc = DEVICE_CAMERAS[(str(sm['deviceState'].deviceType), str(sm['roadCameraState'].sensor))]
-      model_transform_main = get_warp_matrix(device_from_calib_euler, dc.ecam.intrinsics if main_wide_camera else dc.fcam.intrinsics, False).astype(np.float32)
-      model_transform_extra = get_warp_matrix(device_from_calib_euler, dc.ecam.intrinsics, True).astype(np.float32)
+      model_transform_main = get_warp_matrix(device_from_calib_euler, dc.ecam.intrinsics if main_wide_camera else dc.fcam.intrinsics, False,
+                                             camera_right_of_center).astype(np.float32)
+      model_transform_extra = get_warp_matrix(device_from_calib_euler, dc.ecam.intrinsics, True, camera_right_of_center).astype(np.float32)
       live_calib_seen = True
 
     traffic_convention = np.zeros(2)
@@ -463,12 +546,17 @@ def main(demo=False):
     if prepare_only:
       cloudlog.error(f"skipping model eval. Dropped {vipc_dropped_frames} frames")
 
+    # DT_MDL: time passed since the frame was captured, timestamp_eof is 50ms old on average
+    # DT_MDL / 2: the steering target holds until the next frame, so aim for the middle of that interval
+    lat_action_t = lat_delay + DT_MDL + DT_MDL / 2
+    long_action_t = long_delay + DT_MDL
+
     bufs = {name: buf_extra if 'big' in name else buf_main for name in model.vision_input_names}
     transforms = {name: model_transform_extra if 'big' in name else model_transform_main for name in model.vision_input_names}
     inputs:dict[str, np.ndarray] = {
       'desire_pulse': vec_desire,
       'traffic_convention': traffic_convention,
-      'action_t': np.array([lat_delay + DT_MDL, long_delay + DT_MDL], dtype=np.float32),
+      'action_t': np.array([lat_action_t, long_action_t], dtype=np.float32),
     }
 
     mt1 = time.perf_counter()
@@ -482,7 +570,7 @@ def main(demo=False):
       posenet_send = messaging.new_message('cameraOdometry')
       model_ext_send = messaging.new_message('modelExt')
 
-      action = get_action_from_model(model_output, prev_action, lat_delay + DT_MDL, long_delay + DT_MDL, v_ego)
+      action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego)
       prev_action = action
       fill_model_msg(drivingdata_send, modelv2_send, model_output, action,
                      publish_state, meta_main.frame_id, meta_extra.frame_id, frame_id,
@@ -495,6 +583,7 @@ def main(demo=False):
       RED.update(modelv2_send.modelV2.roadEdgeStds, modelv2_send.modelV2.laneLineProbs)
       model_ext_send.modelExt.leftEdgeDetected = RED.left_edge_detected
       model_ext_send.modelExt.rightEdgeDetected = RED.right_edge_detected
+      model_ext_send.modelExt.cameraRightOfCenter = camera_right_of_center
       DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob, RED.left_edge_detected, RED.right_edge_detected)
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
       modelv2_send.modelV2.meta.laneChangeDirection = DH.lane_change_direction

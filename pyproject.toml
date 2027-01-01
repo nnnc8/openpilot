@@ -29,14 +29,6 @@ dependencies = [
   "setuptools",
   "numpy >=2.0",
 
-  # body / webrtcd
-  "aiohttp",
-  "aiortc",
-  # aiortc does not put an upper bound on pyopenssl and is now incompatible
-  # with the latest release
-  "pyopenssl < 24.3.0",
-  "pyaudio",
-
   # ubloxd (TODO: just use struct)
   "kaitaistruct",
 
@@ -82,7 +74,6 @@ dependencies = [
 docs = [
   "Jinja2",
   "natsort",
-  "mkdocs",
 ]
 
 testing = [
@@ -115,8 +106,6 @@ dev = [
   "parameterized >=0.8, <0.9",
   "pyautogui",
   "pygame",
-  "pyopencl; platform_machine != 'aarch64'", # broken on arm64
-  "pytools < 2024.1.11; platform_machine != 'aarch64'", # pyopencl use a broken version
   "pywinctl",
   "pyprof2calltree",
   "tabulate",
@@ -125,8 +114,8 @@ dev = [
 ]
 
 tools = [
-  "metadrive-simulator @ https://github.com/commaai/metadrive/releases/download/MetaDrive-minimal-0.4.2.4/metadrive_simulator-0.4.2.4-py3-none-any.whl ; (platform_machine != 'aarch64')",
   "dearpygui>=2.1.0",
+  "pyyaml",  # jotpluggler layouts
 ]
 
 [project.urls]
@@ -162,11 +151,11 @@ testpaths = [
   "system/updated",
   "system/athena",
   "system/camerad",
+  "system/fleetmanager",
   "system/hardware",
   "system/loggerd",
   "system/tests",
   "system/ubloxd",
-  "system/webrtc",
   "tools/lib/tests",
   "tools/replay",
   "tools/cabana",

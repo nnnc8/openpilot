@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 import bisect
 import math
-import os
 from enum import IntEnum
 from collections.abc import Callable
 
 from cereal import log, car
 import cereal.messaging as messaging
 from openpilot.common.constants import CV
-from openpilot.common.git import get_short_branch
 from openpilot.common.realtime import DT_CTRL
 from openpilot.selfdrive.locationd.calibrationd import MIN_SPEED_FILTER
-from openpilot.system.micd import SAMPLE_RATE, SAMPLE_BUFFER
-from openpilot.selfdrive.ui.feedback.feedbackd import FEEDBACK_MAX_DURATION
 
 AlertSize = log.SelfdriveState.AlertSize
 AlertStatus = log.SelfdriveState.AlertStatus
@@ -66,6 +62,9 @@ class Events:
     if static:
       bisect.insort(self.static_events, event_name)
     bisect.insort(self.events, event_name)
+
+  def remove(self, event_name: int) -> None:
+    self.events = [e for e in self.events if e != event_name]
 
   def clear(self) -> None:
     self.event_counters = {k: (v + 1 if k in self.events else 0) for k, v in self.event_counters.items()}
@@ -227,13 +226,6 @@ def user_soft_disable_alert(alert_text_2: str) -> AlertCallbackType:
     return UserSoftDisableAlert(alert_text_2)
   return func
 
-def startup_master_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
-  branch = get_short_branch()  # Ensure get_short_branch is cached to avoid lags on startup
-  if "REPLAY" in os.environ:
-    branch = "replay"
-
-  return StartupAlert("WARNING: This branch is not tested", branch, alert_status=AlertStatus.userPrompt)
-
 def below_engage_speed_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
   return NoEntryAlert(f"Drive above {get_display_speed(CP.minEnableSpeed, metric)} to engage")
 
@@ -269,14 +261,6 @@ def torque_nn_load_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubM
       model_name,
       AlertStatus.userPrompt, AlertSize.mid,
       Priority.LOW, VisualAlert.none, AudibleAlert.engage, 5.0)
-
-
-def audio_feedback_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
-  duration = FEEDBACK_MAX_DURATION - ((sm['audioFeedback'].blockNum + 1) * SAMPLE_BUFFER / SAMPLE_RATE)
-  return NormalPermanentAlert(
-    "Recording Audio Feedback",
-    f"{round(duration)} second{'s' if round(duration) != 1 else ''} remaining. Press again to save early.",
-    priority=Priority.LOW)
 
 
 # *** debug alerts ***
@@ -348,11 +332,6 @@ def low_memory_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaste
   return NormalPermanentAlert("記憶體不足", f"{sm['deviceState'].memoryUsagePercent}% used")
 
 
-def high_cpu_usage_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
-  x = max(sm['deviceState'].cpuUsagePercent, default=0.)
-  return NormalPermanentAlert("CPU 使用率過高", f"{x}% used")
-
-
 def modeld_lagging_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
   return NormalPermanentAlert("Driving Model Lagging", f"{sm['modelV2'].frameDropPerc:.1f}% frames dropped")
 
@@ -421,7 +400,7 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   },
 
   EventName.startup: {
-    ET.PERMANENT: StartupAlert("FRIDAY 已啟動"),
+    ET.PERMANENT: StartupAlert("DSF 已啟動"),
   },
 
   EventName.startupMaster: {
@@ -503,6 +482,15 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   # ********** events only containing alerts that display while engaged **********
 
   EventName.steerTempUnavailableSilent: {
+    ET.WARNING: Alert(
+      "方向盤暫時不受系統控制",
+      "",
+      AlertStatus.userPrompt, AlertSize.small,
+      Priority.LOW, VisualAlert.steerRequired, AudibleAlert.prompt, 1.8),
+  },
+
+  # steerTempUnavailable while only the always-on steering is active
+  EventName.steerTempUnavailableAlwaysOn: {
     ET.WARNING: Alert(
       "方向盤暫時不受系統控制",
       "",
@@ -1027,10 +1015,6 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.PERMANENT: NormalPermanentAlert("Bookmark Saved", duration=1.5),
   },
 
-  EventName.audioFeedback: {
-    ET.PERMANENT: audio_feedback_alert,
-  },
-
   EventName.atlEngageSound: {
     ET.PERMANENT: EngagementAlert(AudibleAlert.engage),
   },
@@ -1041,6 +1025,117 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
 
   EventName.torqueNNLoad: {
     ET.PERMANENT: torque_nn_load_alert,
+  },
+
+  EventName.greenLight: {
+    ET.PERMANENT: Alert(
+      "可能已是綠燈，請確認",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventName.leadDeparture: {
+    ET.PERMANENT: Alert(
+      "前車已起步",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventName.steeringModelLost: {
+    ET.WARNING: Alert(
+      "立即手動接管控制",
+      "駕駛模型沒有回應，已停止轉向",
+      AlertStatus.critical, AlertSize.full,
+      Priority.HIGH, VisualAlert.steerRequired, AudibleAlert.warningSoft, 3.),
+  },
+
+  EventName.steeringUnavailable: {
+    ET.PERMANENT: NormalPermanentAlert("轉向無法使用", "駕駛模型沒有回應"),
+  },
+
+  # steeringModelLost for everything else that stops the always-on steering
+  EventName.steeringAssistLost: {
+    ET.WARNING: Alert(
+      "立即手動接管控制",
+      "轉向輔助已失效",
+      AlertStatus.critical, AlertSize.full,
+      Priority.HIGH, VisualAlert.steerRequired, AudibleAlert.warningSoft, 3.),
+  },
+
+  EventName.steeringProcessStopped: {
+    ET.PERMANENT: Alert(
+      "請準備接手方向盤",
+      "有程式停止運作，輔助可能變差",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.MID, VisualAlert.steerRequired, AudibleAlert.promptRepeat, 5.),
+  },
+
+  # overheat only shows a text unless openpilot is active
+  EventName.deviceOverheating: {
+    ET.PERMANENT: Alert(
+      "請準備接手方向盤",
+      "裝置過熱，轉向和煞停維持可能停止",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.MID, VisualAlert.steerRequired, AudibleAlert.promptRepeat, 5.),
+  },
+
+  EventName.brakeHoldLost: {
+    ET.PERMANENT: Alert(
+      "請踩煞車",
+      "煞停維持已放開",
+      AlertStatus.critical, AlertSize.full,
+      Priority.HIGHEST, VisualAlert.none, AudibleAlert.warningSoft, 3.),
+  },
+
+  EventName.bookmarkedByButton: {
+    ET.PERMANENT: Alert(
+      "已標記此刻",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 1.5),
+  },
+
+  # only in park, see tire_check.py
+  EventName.tireAlignmentChanged: {
+    ET.PERMANENT: Alert(
+      "輪胎或定位可能變了",
+      "沒換輪胎也沒做定位的話，請檢查",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 1.),
+  },
+
+  EventName.blinkerSteeringPaused: {
+    ET.PERMANENT: Alert(
+      "方向燈開啟，轉向已暫停",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
+  EventName.steeringPaused: {
+    ET.PERMANENT: Alert(
+      "轉向已暫停，按車道維持鍵恢復",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOWEST, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
+  EventName.steeringPausedByButton: {
+    ET.PERMANENT: Alert(
+      "轉向已暫停",
+      "請自己握好方向盤，再按一次車道維持鍵恢復",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventName.steeringResumedByButton: {
+    ET.PERMANENT: Alert(
+      "轉向已恢復",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
   },
 
   EventName.automaticBrakehold: {

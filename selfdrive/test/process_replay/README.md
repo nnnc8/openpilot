@@ -38,13 +38,14 @@ optional arguments:
 
 ## Forks
 
-openpilot forks can use this test with their own reference logs, by default `test_proccesses.py` saves logs locally.
+The reference logs of this fork aren't uploaded anywhere. `ref_commit` is a commit of this fork, and CI replays the segments with that commit and with the tested commit, and compares the logs. The logs of `ref_commit` are cached until it changes.
 
-To generate new logs:
+When the test fails, look at the `Print diff` step. If a change is unintended, fix it. If all changes are intended:
 
-`./test_processes.py`
+1. Commit the change.
+2. Write the full hash of that commit to `ref_commit`, and commit that too. Merge without squashing, so that the commit stays available.
 
-Then, check in the new logs using git-lfs. Make sure to also update the `ref_commit` file to the current commit.
+To run the comparison locally, run `./test_processes.py --generate-refs` in a checkout of `ref_commit`, copy its `fakedata` directory, and then run `./test_processes.py`.
 
 ## API
 

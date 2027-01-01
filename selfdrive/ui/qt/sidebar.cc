@@ -1,40 +1,49 @@
 #include "selfdrive/ui/qt/sidebar.h"
 
 #include <QMouseEvent>
+#include <QPainter>
 
 #include "selfdrive/ui/qt/tesla_theme.h"
 #include "selfdrive/ui/qt/util.h"
 
-void Sidebar::drawMetric(QPainter &p, const QPair<QString, QString> &label, QColor c, int y) {
-  const QRect rect = {30, y, 240, 126};
+namespace {
 
+const int MARGIN = 40;
+
+void drawButton(QPainter &p, const QRect &r, const QPixmap &icon, const QColor &color) {
   p.setPen(Qt::NoPen);
-  p.setBrush(QBrush(c));
-  p.setClipRect(rect.x() + 4, rect.y(), 18, rect.height(), Qt::ClipOperation::ReplaceClip);
-  p.drawRoundedRect(QRect(rect.x() + 4, rect.y() + 4, 100, 118), 18, 18);
-  p.setClipping(false);
-
-  QPen pen = QPen(tesla_theme::panel_border(135));
-  pen.setWidth(2);
-  p.setPen(pen);
-  p.setBrush(Qt::NoBrush);
-  p.drawRoundedRect(rect, 20, 20);
-
-  p.setPen(QColor(0xff, 0xff, 0xff));
-  p.setFont(InterFont(35, QFont::DemiBold));
-  p.drawText(rect.adjusted(22, 0, 0, 0), Qt::AlignCenter, label.first + "\n" + label.second);
+  p.setBrush(color);
+  p.drawRoundedRect(r, 20, 20);
+  p.drawPixmap(r.center().x() - icon.width() / 2, r.center().y() - icon.height() / 2, icon);
 }
 
-Sidebar::Sidebar(QWidget *parent) : QFrame(parent), onroad(false), flag_pressed(false), settings_pressed(false), mic_indicator_pressed(false) {
-  home_img = loadPixmap("../assets/tesla_theme/icons/button_home.png", home_btn.size());
-  home_img = home_img.scaled(home_img.width() * 1.25, home_img.height() * 1.25, Qt::KeepAspectRatio);
-  home_img = recolorBluePixels(home_img, tesla_theme::blue());
-  flag_img = loadPixmap("../assets/tesla_theme/icons/button_flag.png", home_btn.size());
-  flag_img = recolorBluePixels(flag_img, tesla_theme::blue());
-  settings_img = loadPixmap("../assets/tesla_theme/icons/button_settings.png", settings_btn.size(), Qt::KeepAspectRatio);
-  settings_img = recolorBluePixels(settings_img, tesla_theme::blue());
-  mic_img = loadPixmap("../assets/icons/microphone.png", QSize(30, 30));
-  link_img = loadPixmap("../assets/icons/link.png", QSize(60, 60));
+}  // namespace
+
+// A normal state is plain text. Anything else gets a color and a dot.
+void Sidebar::drawMetric(QPainter &p, const ItemStatus &status, int y) {
+  const bool normal = status.second == good_color;
+  const int width = this->width() - 2 * MARGIN;
+
+  p.setFont(InterFont(36));
+  p.setPen(tesla_theme::text_muted());
+  p.drawText(QRect(MARGIN, y, width, 48), Qt::AlignLeft | Qt::AlignVCenter, status.first.first);
+  if (!normal) {
+    p.setPen(Qt::NoPen);
+    p.setBrush(status.second);
+    p.drawEllipse(QPoint(this->width() - MARGIN - 10, y + 24), 10, 10);
+  }
+
+  p.setFont(InterFont(48));
+  p.setPen(normal ? tesla_theme::text() : status.second);
+  p.drawText(QRect(MARGIN, y + 48, width, 60), Qt::AlignLeft | Qt::AlignVCenter, status.first.second);
+}
+
+Sidebar::Sidebar(QWidget *parent) : QFrame(parent), onroad(false), recording_audio(false), flag_pressed(false), settings_pressed(false), mic_indicator_pressed(false) {
+  flag_img = loadPixmap("../assets/icons/friday_bookmark.svg", QSize(64, 64));
+  settings_img = loadPixmap("../assets/icons/friday_settings.svg", QSize(64, 64));
+  mic_img = loadPixmap("../assets/icons/microphone.png", QSize(36, 36));
+  logo_img = loadPixmap("../assets/icons/dsf_logo.svg", QSize(84, 84));
+  link_img = loadPixmap("../assets/icons/link.png", QSize(48, 48));
 
   connect(this, &Sidebar::valueChanged, [=] { update(); });
 
@@ -111,7 +120,6 @@ void Sidebar::updateState(const UIState &s) {
   auto ts = deviceState.getThermalStatus();
   if (ts == cereal::DeviceState::ThermalStatus::GREEN) {
     tempStatus = {{tr("TEMP"), good_disp.toUtf8().data()}, good_color};
-    //tempStatus = {{tr("TEMP"), tr("GOOD")}, good_color};
   } else if (ts == cereal::DeviceState::ThermalStatus::YELLOW) {
     tempStatus = {{tr("TEMP"), good_disp.toUtf8().data()}, warning_color};
   }
@@ -119,7 +127,7 @@ void Sidebar::updateState(const UIState &s) {
 
   ItemStatus pandaStatus = {{tr("VEHICLE"), tr("ONLINE")}, good_color};
   if (s.scene.pandaType == cereal::PandaState::PandaType::UNKNOWN) {
-    pandaStatus = {{tr("NO"), tr("PANDA")}, danger_color};
+    pandaStatus = {{tr("VEHICLE"), tr("OFFLINE")}, danger_color};
   }
   setProperty("pandaStatus", QVariant::fromValue(pandaStatus));
 
@@ -128,49 +136,48 @@ void Sidebar::updateState(const UIState &s) {
 
 void Sidebar::paintEvent(QPaintEvent *event) {
   QPainter p(this);
-  p.setPen(Qt::NoPen);
   p.setRenderHint(QPainter::Antialiasing);
-
-  p.fillRect(rect(), QColor(4, 8, 18));
+  p.fillRect(rect(), tesla_theme::background());
 
   // buttons
-  p.setOpacity(settings_pressed ? 0.65 : 1.0);
-  p.drawPixmap(settings_btn.x(), settings_btn.y(), settings_img);
-  p.setOpacity(onroad && flag_pressed ? 0.65 : 1.0);
-  p.drawPixmap(onroad ? home_btn.x() : home_btn.x() - 20, onroad ? home_btn.y() : home_btn.y() - 30, onroad ? flag_img : home_img);
-  if (recording_audio) {
-    p.setBrush(danger_color);
-    p.setOpacity(mic_indicator_pressed ? 0.65 : 1.0);
-    p.drawRoundedRect(mic_indicator_btn, mic_indicator_btn.height() / 2, mic_indicator_btn.height() / 2);
-    int icon_x = mic_indicator_btn.x() + (mic_indicator_btn.width() - mic_img.width()) / 2;
-    int icon_y = mic_indicator_btn.y() + (mic_indicator_btn.height() - mic_img.height()) / 2;
-    p.drawPixmap(icon_x, icon_y, mic_img);
+  drawButton(p, settings_btn, settings_img, settings_pressed ? tesla_theme::panel_pressed() : tesla_theme::panel_hover());
+  if (onroad) {
+    drawButton(p, home_btn, flag_img, flag_pressed ? tesla_theme::panel_pressed() : tesla_theme::panel_hover());
   }
-  p.setOpacity(1.0);
 
   // network
-  int x = 58;
-  const QColor gray(0x54, 0x54, 0x54);
+  p.setPen(Qt::NoPen);
   for (int i = 0; i < 5; ++i) {
-    p.setBrush(i < net_strength ? tesla_theme::blue() : gray);
-    p.drawEllipse(x, 196, 27, 27);
-    x += 37;
+    p.setBrush(i < net_strength ? tesla_theme::text() : tesla_theme::panel_pressed());
+    p.drawEllipse(QPoint(MARGIN + 9 + i * 32, 229), 9, 9);
+  }
+  if (recording_audio) {
+    p.setBrush(mic_indicator_pressed ? tesla_theme::danger() : danger_fill);
+    p.drawRoundedRect(mic_indicator_btn, mic_indicator_btn.height() / 2, mic_indicator_btn.height() / 2);
+    p.drawPixmap(mic_indicator_btn.center().x() - mic_img.width() / 2, mic_indicator_btn.center().y() - mic_img.height() / 2, mic_img);
   }
 
-  p.setFont(InterFont(35));
-  p.setPen(QColor(0xff, 0xff, 0xff));
-  const QRect r = QRect(0, 247, event->rect().width(), 50);
-  //p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter, net_type);
+  const QRect r(MARGIN, 256, width() - 2 * MARGIN, 56);
   if (net_type == "Hotspot") {
-    p.drawPixmap(r.x() + (r.width() - link_img.width()) / 2, r.y() + (r.height() - link_img.height()) / 2, link_img);
-  } else if (net_type == network_type[cereal::DeviceState::NetworkType::WIFI]) {
-    p.drawText(r, Qt::AlignCenter, wifi_addr);
+    p.drawPixmap(r.x(), r.y() + (r.height() - link_img.height()) / 2, link_img);
   } else {
-    p.drawText(r, Qt::AlignCenter, net_type);
+    const QString text = net_type == network_type[cereal::DeviceState::NetworkType::WIFI] ? wifi_addr : net_type;
+    QFont font = InterFont(36);
+    // the longest addresses are wider than the sidebar
+    while (font.pixelSize() > 28 && QFontMetrics(font).horizontalAdvance(text) > r.width()) {
+      font.setPixelSize(font.pixelSize() - 1);
+    }
+    p.setFont(font);
+    p.setPen(tesla_theme::text());
+    p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter, text);
   }
 
   // metrics
-  drawMetric(p, temp_status.first, temp_status.second, 338);
-  drawMetric(p, panda_status.first, panda_status.second, 496);
-  drawMetric(p, connect_status.first, connect_status.second, 654);
+  drawMetric(p, temp_status, 376);
+  drawMetric(p, panda_status, 536);
+  drawMetric(p, connect_status, 696);
+
+  if (!onroad) {
+    p.drawPixmap(MARGIN, height() - MARGIN - logo_img.height(), logo_img);
+  }
 }

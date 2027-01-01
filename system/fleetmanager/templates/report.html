@@ -1,0 +1,52 @@
+{% extends "layout.html" %}
+
+{% block title %}回報問題{% endblock %}
+
+{% block main %}
+  <h1>回報問題</h1>
+  <p id="message" role="status">讀取中</p>
+
+  <section id="now" hidden>
+    <p id="now-hint"></p>
+    <button id="mark" class="primary">標記這一刻</button>
+  </section>
+
+  <form id="report" hidden>
+    <p>把一個時間點前後的車輛訊號、錯誤紀錄和影片包成一個檔案，傳給 Claude 就能查原因。</p>
+
+    <fieldset>
+      <legend>哪個時間點？</legend>
+      <div id="moments"></div>
+      <p class="muted">不在清單上的話，到「紀錄」播放到那個時間，再按「回報這個時間點」。</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>從多久以前開始？</legend>
+      <label class="choice"><input type="radio" name="before" value="60" checked> 前 1 分鐘</label>
+      <label class="choice"><input type="radio" name="before" value="120"> 前 2 分鐘</label>
+      <p class="muted">也會包含之後的 30 秒。</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>要附上影片嗎？</legend>
+      <label class="choice"><input type="checkbox" id="with-video" checked> 包含前鏡頭影片</label>
+      <p class="muted">影片看得到路名、車牌和你經過的地方。沒有聲音，也沒有車內畫面。</p>
+    </fieldset>
+
+    <label class="field">發生了什麼事？（可以不寫）
+      <textarea id="note" rows="3" maxlength="500" placeholder="例如：前方沒有車，卻突然煞車"></textarea>
+    </label>
+
+    <button id="download" class="primary">下載回報檔</button>
+    <p id="download-hint" class="muted" role="status"></p>
+
+    <details>
+      <summary>檔案裡有什麼</summary>
+      <p class="muted">車速、煞車、方向盤等車輛訊號，系統當時的判斷，錯誤訊息，版本、模型和開關設定。不含密碼、GPS 位置、車身號碼、裝置序號和聲音。</p>
+    </details>
+  </form>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='report.js') }}"></script>
+{% endblock %}

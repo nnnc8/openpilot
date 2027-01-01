@@ -297,8 +297,8 @@ def run_receiving(duration: int = 0):
         save_almanac(pigeon)
         last_almanac_save = time.monotonic()
     else:
-      # prevent locking up a CPU core if ublox disconnects
-      time.sleep(0.001)
+      # it sends about 20 messages a second, and 10 ms of them are a ninth of the buffer of the tty
+      time.sleep(0.01)
 
 
 def main():

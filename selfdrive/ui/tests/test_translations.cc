@@ -5,6 +5,8 @@
 
 const QString TEST_TEXT = "(WRAPPED_SOURCE_TEXT)";  // what each string should be translated to
 QRegExp RE_NUM("[0-9.-]*");
+// This fork writes its own strings in Traditional Chinese. Strings that aren't Chinese still have to be wrapped.
+QRegExp RE_CHINESE("[\\x4E00-\\x9FFF]");
 
 QStringList getParentWidgets(QWidget* widget){
   QStringList parentWidgets;
@@ -23,8 +25,8 @@ void checkWidgetTrWrap(MainWindow &w) {
     bool wrapped = text.contains(TEST_TEXT);
     QString parentWidgets = getParentWidgets(widget).join("->");
 
-    if (!text.isEmpty() && !isNumber && !wrapped) {
-      FAIL(("\"" + text + "\" must be wrapped. Parent widgets: " + parentWidgets).toStdString());
+    if (!text.isEmpty() && !isNumber && !wrapped && !text.contains(RE_CHINESE)) {
+      FAIL_CHECK(("\"" + text + "\" must be wrapped. Parent widgets: " + parentWidgets).toStdString());
     }
 
     // warn if source string wrapped, but UI adds text

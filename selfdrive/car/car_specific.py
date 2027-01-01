@@ -101,10 +101,8 @@ class CarSpecificEvents:
       if self.dp_atl and not self.toyota_stock_long and (self.CP.carFingerprint in TSS2_CAR or (self.CP.flags & ToyotaFlags.SMART_DSU)):
         if not self.prev_atl and CS_prev.cruiseState.available:
           events.add(EventName.atlEngageSound)
-          Params().put_bool("LateralAllowed", True)
         elif self.prev_atl and not (CS_prev.cruiseState.available and self.CP.openpilotLongitudinalControl):
           events.add(EventName.atlDisengageSound)
-          Params().put_bool("LateralAllowed", False)
         self.prev_atl = CS_prev.cruiseState.available
 
       if CS.brakeholdGovernor:

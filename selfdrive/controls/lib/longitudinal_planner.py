@@ -14,6 +14,8 @@ from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDX
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.controls.lib.coast_mode import CoastMode
+from openpilot.selfdrive.controls.lib.early_lead_braking import EarlyLeadBraking
 from openpilot.top.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerTOP
 
 LON_MPC_STEP = 0.2  # first step is 0.2s
@@ -54,19 +56,6 @@ def limit_accel_in_turns(v_ego, angle_steers, a_target, CP):
   return [a_target[0], min(a_target[1], a_x_allowed)]
 
 
-def apply_brake_assist_output(output_a_target, output_should_stop, brake_assist_output):
-  if getattr(brake_assist_output, 'active', False):
-    output_a_target = min(output_a_target, float(brake_assist_output.a_target))
-    output_should_stop = output_should_stop or bool(brake_assist_output.should_stop)
-  return output_a_target, output_should_stop
-
-
-def apply_brake_assist_allow_throttle(allow_throttle, brake_assist_output):
-  if getattr(brake_assist_output, 'active', False):
-    return allow_throttle and bool(brake_assist_output.allow_throttle)
-  return allow_throttle
-
-
 class LongitudinalPlanner(LongitudinalPlannerTOP):
   def __init__(self, CP, init_v=0.0, init_a=0.0, dt=DT_MDL):
     self.CP = CP
@@ -91,6 +80,9 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
     self.params = Params()
     self.dynamic_follow = False
     self.dynamic_follow = self.params.get_bool("Dynamic_Follow")
+    self.high_speed_gap = self.params.get_bool("HighSpeedGap")
+    self.coast_mode = CoastMode(self.params, dt)
+    self.early_lead_braking = EarlyLeadBraking(self.params, dt)
 
   @staticmethod
   def parse_model(model_msg):
@@ -114,8 +106,7 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
 
   def update(self, sm):
     LongitudinalPlannerTOP.update(self, sm)
-    carstate = sm['carState']
-    self.accel_controller.update(carstate)
+    self.accel_controller.update()
 
     mode = 'blended' if sm['selfdriveState'].experimentalMode else 'acc'
 
@@ -180,6 +171,7 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
       clipped_accel_coast_interp = np.interp(v_ego, [MIN_ALLOW_THROTTLE_SPEED, MIN_ALLOW_THROTTLE_SPEED*2], [accel_clip[1], clipped_accel_coast])
       accel_clip[1] = min(accel_clip[1], clipped_accel_coast_interp)
 
+    v_cruise_set = v_cruise
     # Get new v_cruise and a_desired from the TOP longitudinal planner.
     v_cruise, self.a_desired = LongitudinalPlannerTOP.update_targets(self, sm, self.v_desired_filter.x, self.a_desired, v_cruise)
 
@@ -192,7 +184,8 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
     v_lead1 = lead_xv_1[0,1]
     self.mpc.set_weights(prev_accel_constraint, personality=sm['selfdriveState'].personality, v_lead0=v_lead0, v_lead1=v_lead1)
     self.mpc.set_cur_state(self.v_desired_filter.x, self.a_desired)
-    self.mpc.update(sm['radarState'], v_cruise, x, v, a, j, personality=sm['selfdriveState'].personality, dynamic_follow=self.dynamic_follow, pitch_rad=pitch_rad)
+    self.mpc.update(sm['radarState'], v_cruise, x, v, a, j, personality=sm['selfdriveState'].personality, dynamic_follow=self.dynamic_follow, pitch_rad=pitch_rad,
+                    high_speed_gap=self.high_speed_gap)
 
     self.v_desired_trajectory = np.interp(CONTROL_N_T_IDX, T_IDXS_MPC, self.mpc.v_solution)
     self.a_desired_trajectory = np.interp(CONTROL_N_T_IDX, T_IDXS_MPC, self.mpc.a_solution)
@@ -221,8 +214,12 @@ class LongitudinalPlanner(LongitudinalPlannerTOP):
       output_a_target = min(output_a_target_mpc, output_a_target_e2e)
       self.output_should_stop = output_should_stop_e2e or output_should_stop_mpc
 
-    output_a_target, self.output_should_stop = apply_brake_assist_output(output_a_target, self.output_should_stop, self.brake_assist_output)
-    self.allow_throttle = apply_brake_assist_allow_throttle(self.allow_throttle, self.brake_assist_output)
+    # only for the set speed: not for turns, the driver monitoring's slowdown, or stops
+    can_coast = mode == 'acc' and not reset_state and not self.output_should_stop and v_cruise >= v_cruise_set
+    output_a_target = self.coast_mode.update(sm['radarState'], v_ego, v_cruise_set, pitch_rad, self.mpc.desired_gap, output_a_target, can_coast)
+
+    # it only ever brakes more than planned, and never decides to stop
+    output_a_target = self.early_lead_braking.update(sm['radarState'].leadOne, v_ego, self.mpc.desired_gap, output_a_target, reset_state)
 
     for idx in range(2):
       accel_clip[idx] = np.clip(accel_clip[idx], self.prev_accel_clip[idx] - 0.05, self.prev_accel_clip[idx] + 0.05)

@@ -31,7 +31,8 @@ class Plant:
     self.distance = 0.
     self.speed = speed
     self.should_stop = False
-    self.acceleration = 0.0
+    self.acceleration = 0.0  # planned
+    self.car_acceleration = 0.0
 
     # lead car
     self.lead_relevancy = lead_relevancy
@@ -67,9 +68,6 @@ class Plant:
     lp = messaging.new_message('liveParameters')
     car_control = messaging.new_message('carControl')
     model = messaging.new_message('modelV2')
-    car_state_top = messaging.new_message('carStateTOP')
-    live_map_data_top = messaging.new_message('liveMapDataTOP')
-    gps_data = messaging.new_message('gpsLocation')
     a_lead = (v_lead - self.v_lead_prev)/self.ts
     self.v_lead_prev = v_lead
 
@@ -136,14 +134,17 @@ class Plant:
           'controlsState': control.controlsState,
           'selfdriveState': ss.selfdriveState,
           'liveParameters': lp.liveParameters,
-          'modelV2': model.modelV2,
-          'carStateTOP': car_state_top.carStateTOP,
-          'liveMapDataTOP': live_map_data_top.liveMapDataTOP,
-          'gpsLocation': gps_data.gpsLocation}
+          'modelV2': model.modelV2}
     self.planner.update(sm)
     self.acceleration = self.planner.output_a_target
-    self.speed = self.speed + self.acceleration * self.ts
     self.should_stop = self.planner.output_should_stop
+    if self.should_stop:
+      # LongControl brakes until standstill instead of following the plan, so the car doesn't creep on
+      CP = self.planner.CP
+      self.car_acceleration = max(min(self.car_acceleration, 0.0) - CP.stoppingDecelRate * self.ts, CP.stopAccel)
+    else:
+      self.car_acceleration = self.acceleration
+    self.speed = self.speed + self.car_acceleration * self.ts
     fcw = self.planner.fcw
     self.distance_lead = self.distance_lead + v_lead * self.ts
 
@@ -151,7 +152,8 @@ class Plant:
     #print(self.distance, speed)
     if self.speed <= 0:
       self.speed = 0
-      self.acceleration = 0
+      self.acceleration = max(self.acceleration, 0.0)
+      self.car_acceleration = 0
     self.distance = self.distance + self.speed * self.ts
 
     # *** radar model ***

@@ -17,13 +17,18 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.common.gps import get_gps_location_service
 
 from openpilot.selfdrive.car.car_specific import CarSpecificEvents
+from openpilot.selfdrive.controls.lib.blinker_pause import BlinkerPause
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
+from openpilot.selfdrive.selfdrived.assist_loss import AssistLoss
+from openpilot.selfdrive.selfdrived.bookmark_button import BookmarkButton, ReminderGap
 from openpilot.selfdrive.selfdrived.events import Events, ET
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
+from openpilot.selfdrive.selfdrived.green_light import GreenLight
+from openpilot.selfdrive.selfdrived.lead_departure import LeadDeparture
 from openpilot.selfdrive.selfdrived.state import StateMachine
+from openpilot.selfdrive.selfdrived.steering_pause import SteeringPause
+from openpilot.selfdrive.selfdrived.tire_check import TireCheck
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
-
-from openpilot.top.selfdrive.controls.lib.accel_personality.toyota_preset_helper import ToyotaScenePresets
 
 from openpilot.system.hardware import HARDWARE
 from openpilot.system.version import get_build_metadata
@@ -91,7 +96,7 @@ class SelfdriveD(CruiseHelper):
     self.sm = messaging.SubMaster(['deviceState', 'pandaStates', 'peripheralState', 'modelV2', 'liveCalibration',
                                    'carOutput', 'driverMonitoringState', 'longitudinalPlan', 'livePose', 'liveDelay',
                                    'managerState', 'liveParameters', 'radarState', 'liveTorqueParameters',
-                                   'controlsState', 'carControl', 'driverAssistance', 'alertDebug', 'userBookmark', 'audioFeedback', 'modelExt', 'longitudinalPlanTOP'] + \
+                                   'controlsState', 'carControl', 'driverAssistance', 'alertDebug', 'userBookmark', 'modelExt', 'longitudinalPlanTOP'] + \
                                    self.camera_packets + self.sensor_packets + self.gps_packets,
                                   ignore_alive=ignore, ignore_avg_freq=ignore,
                                   ignore_valid=ignore, frequency=int(1/DT_CTRL))
@@ -119,6 +124,7 @@ class SelfdriveD(CruiseHelper):
     self.mismatch_counter = 0
     self.cruise_mismatch_counter = 0
     self.last_steering_pressed_frame = 0
+    self.steering_taken_over = False
     self.distance_traveled = 0
     self.last_functional_fan_frame = 0
     self.events_prev = []
@@ -126,21 +132,26 @@ class SelfdriveD(CruiseHelper):
     self.not_running_prev = None
     self.experimental_mode = False
     self.personality = self.params.get("LongitudinalPersonality", return_default=True)
-    self.toyota_drive_mode = False
-    self.friday_toyota_scene_presets = False
-    self.last_preset_accel_profile = None
     self.recalibrating_seen = False
     self.state_machine = StateMachine(self.alka)
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
     self.nn_alert_shown = False
+    self.lead_departure = LeadDeparture(self.params)
+    self.green_light = GreenLight(self.params)
+    self.blinker_pause = BlinkerPause(self.params)
+    self.steering_pause = SteeringPause(self.params)
+    self.assist_loss = AssistLoss(self.params)
+    self.bookmark_button = BookmarkButton(self.params)
+    self.reminder_gap = ReminderGap()
+    self.tire_check = TireCheck(self.params)
 
     # some comma three with NVMe experience NVMe dropouts mid-drive that
     # cause loggerd to crash on write, so ignore it only on that platform
-    self.ignored_processes = set()
+    self.ignored_processes = {'beepd'}  # only used while parked, it must never disengage openpilot
     nvme_expected = os.path.exists('/dev/nvme0n1') or (not os.path.isfile("/persist/comma/living-in-the-moment"))
     if HARDWARE.get_device_type() == 'tici' and nvme_expected:
-      self.ignored_processes = {'loggerd', }
+      self.ignored_processes.add('loggerd')
 
     # Determine startup event
     self.startup_event = EventName.startup if build_metadata.openpilot.comma_remote and build_metadata.tested_channel else EventName.startupMaster
@@ -182,12 +193,9 @@ class SelfdriveD(CruiseHelper):
       self.events.add(EventName.selfdriveInitializing)
       return
 
-    # Check for user bookmark press (bookmark button or end of LKAS button feedback)
+    # Check for user bookmark press
     if self.sm.updated['userBookmark']:
       self.events.add(EventName.userBookmark)
-
-    if self.sm.updated['audioFeedback']:
-      self.events.add(EventName.audioFeedback)
 
     # Don't add any more events while in dashcam mode
     if self.CP.passive:
@@ -222,6 +230,53 @@ class SelfdriveD(CruiseHelper):
         (CS.brakePressed and (not self.CS_prev.brakePressed or not CS.standstill)) or \
         (CS.regenBraking and (not self.CS_prev.regenBraking or not CS.standstill)):
         self.events.add(EventName.pedalPressed)
+
+    # Tell the driver that the car ahead has driven off
+    long_engaged = self.enabled and self.CP.openpilotLongitudinalControl
+    if self.lead_departure.update(CS, self.sm['radarState'].leadOne, self.sm.all_checks(['radarState']), long_engaged):
+      self.events.add(EventName.leadDeparture)
+    if self.green_light.update(CS, self.sm['modelV2'], self.sm['radarState'].leadOne, self.sm.all_checks(['modelV2', 'radarState']), long_engaged):
+      self.events.add(EventName.greenLight)
+
+    # controlsd releases the steering for as long as steeringPaused is present
+    if self.steering_pause.update(CS):
+      self.events.add(EventName.steeringPausedByButton if self.steering_pause.paused else EventName.steeringResumedByButton)
+    if self.steering_pause.paused:
+      self.events.add(EventName.steeringPaused)
+
+    # controlsd pauses the steering with the same logic. Only say so if it would be steering otherwise
+    alka_available = self.alka and CS.cruiseState.available and CS.gearShifter != car.CarState.GearShifter.reverse
+    blinker_paused = self.blinker_pause.update(CS)
+    if blinker_paused and (self.active or alka_available) and not CS.standstill and not self.steering_pause.paused:
+      self.events.add(EventName.blinkerSteeringPaused)
+
+    self.assist_loss.update(CS, self.sm)
+
+    # The always-on steering stops with the model. The alarm lasts until the driver steers, the text until the model is back.
+    # While openpilot is active, its own soft disable alerts come first
+    if self.sm.alive['modelV2'] or not (self.sm.seen['modelV2'] or self.assist_loss.started):
+      self.steering_taken_over = False
+    elif alka_available and not self.active and not CS.standstill and not (self.assist_loss.enabled and self.assist_loss.old_car_state):
+      self.events.add(EventName.steeringUnavailable if self.steering_taken_over else EventName.steeringModelLost)
+      self.steering_taken_over |= CS.steeringPressed
+
+    # A temporary fault releases the wheel. openpilot's own soft disable alert says so, but only while it is active
+    if EventName.steerTempUnavailable in self.events.names and alka_available and not self.active:
+      self.events.add(EventName.steerTempUnavailableAlwaysOn)
+
+    # Other reasons why the always-on steering or the brake hold stop by themselves
+    always_on = self.alka and CS.cruiseState.available and not self.active
+    paused = CS.standstill or CS.gearShifter == car.CarState.GearShifter.reverse or blinker_paused or self.steering_pause.paused
+    if self.assist_loss.steering_lost(CS, always_on, paused):
+      self.events.add(EventName.steeringAssistLost)
+    if self.assist_loss.brake_hold_lost(CS, self.CS_prev):
+      self.events.add(EventName.brakeHoldLost)
+    if self.assist_loss.unsent:  # it's only on in an old carState, and must not be confirmed again after the alarm
+      self.events.remove(EventName.automaticBrakehold)
+    if self.assist_loss.process_stopped(self.sm, always_on and not paused):
+      self.events.add(EventName.steeringProcessStopped)
+    if self.assist_loss.overheating(self.sm, (always_on and not paused) or CS.brakeholdGovernor):
+      self.events.add(EventName.deviceOverheating)
 
     # Create events for temperature, disk space, and memory
     if self.sm['deviceState'].thermalStatus >= ThermalStatus.red:
@@ -345,11 +400,13 @@ class SelfdriveD(CruiseHelper):
     # generic catch-all. ideally, a more specific event should be added above instead
     has_disable_events = self.events.contains(ET.NO_ENTRY) and (self.events.contains(ET.SOFT_DISABLE) or self.events.contains(ET.IMMEDIATE_DISABLE))
     no_system_errors = (not has_disable_events) or (len(self.events) == num_events)
-    if not (self.sm.all_alive() and self.sm.all_freq_ok()) and no_system_errors:
+    if not self.sm.all_checks() and no_system_errors:
       if not self.sm.all_alive():
         self.events.add(EventName.commIssue)
       elif not self.sm.all_freq_ok():
         self.events.add(EventName.commIssueAvgFreq)
+      else:
+        self.events.add(EventName.commIssue)
 
       logs = {
         'invalid': [s for s, valid in self.sm.valid.items() if not valid],
@@ -412,16 +469,25 @@ class SelfdriveD(CruiseHelper):
       self.distance_traveled = 0
     self.distance_traveled += abs(CS.vEgo) * DT_CTRL
 
+    if self.tire_check.update(CS, self.sm, self.gps_location_service):
+      self.events.add(EventName.tireAlignmentChanged)
+
     # TODO: fix simulator
     if not SIMULATION or REPLAY:
       if self.sm['modelV2'].frameDropPerc > 20:
         self.events.add(EventName.modeldLagging)
 
 
-    CruiseHelper.update(self, CS, self.events, self.experimental_mode)
+    # While it marks this moment, the distance button changes nothing else
+    bookmark_press = self.bookmark_button.update(CS, self.enabled or CS.cruiseState.enabled)
+    if self.bookmark_button.marked and not not_running & {'loggerd', 'feedbackd'}:  # it's only saved with these
+      self.events.add(EventName.bookmarkedByButton)
+
+    if not bookmark_press:
+      CruiseHelper.update(self, CS, self.events, self.experimental_mode)
 
     # Decrement personality on distance button press
-    if self.CP.openpilotLongitudinalControl:
+    if self.CP.openpilotLongitudinalControl and not bookmark_press:
       if any(not be.pressed and be.type == ButtonType.gapAdjustCruise for be in CS.buttonEvents):
         if not self.experimental_mode_switched:
           self.personality = (self.personality - 1) % 3
@@ -507,6 +573,8 @@ class SelfdriveD(CruiseHelper):
     ss.alertStatus = self.AM.current_alert.alert_status
     ss.alertType = self.AM.current_alert.alert_type
     ss.alertSound = self.AM.current_alert.audible_alert
+    if self.bookmark_button.enabled and self.reminder_gap.update(self.AM, self.sm.frame):
+      ss.alertSound = car.CarControl.HUDControl.AudibleAlert.none
     ss.alertHudVisual = self.AM.current_alert.visual_alert
 
     self.pm.send('selfdriveState', ss_msg)
@@ -528,17 +596,6 @@ class SelfdriveD(CruiseHelper):
 
     self.publish_selfdriveState(CS)
 
-    if self.toyota_drive_mode and self.friday_toyota_scene_presets:
-      if hasattr(CS, 'accelProfile') and CS.accelProfile is not None:
-        if CS.accelProfile != self.last_preset_accel_profile:
-          accel_p, long_p, label = ToyotaScenePresets.get_preset(CS.accelProfile)
-          if accel_p is not None and long_p is not None:
-            self.params.put_nonblocking("AccelPersonality", accel_p)
-            self.params.put_nonblocking("LongitudinalPersonality", long_p)
-            self.last_preset_accel_profile = CS.accelProfile
-    else:
-      self.last_preset_accel_profile = None
-
     self.CS_prev = CS
 
   def params_thread(self, evt):
@@ -548,8 +605,6 @@ class SelfdriveD(CruiseHelper):
       self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
       self.experimental_mode = self.params.get_bool("ExperimentalMode") and self.CP.openpilotLongitudinalControl
       self.personality = self.params.get("LongitudinalPersonality", return_default=True)
-      self.toyota_drive_mode = self.params.get_bool("ToyotaDriveMode")
-      self.friday_toyota_scene_presets = self.params.get_bool("FridayToyotaScenePresets")
       time.sleep(0.1)
 
   def run(self):

@@ -1,0 +1,15 @@
+{% extends "layout.html" %}
+
+{% block title %}登入{% endblock %}
+
+{% block body %}
+  <form class="login" method="post" action="/login">
+    <h1><i class="logo"></i>行車紀錄</h1>
+    <label>密碼
+      <input name="key" inputmode="numeric" autocomplete="current-password" required autofocus>
+    </label>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button class="primary">登入</button>
+    <p class="muted">密碼在 C3 上。忘記怎麼打開的話，請看「DSF 手機控制台」的說明。</p>
+  </form>
+{% endblock %}

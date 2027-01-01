@@ -20,10 +20,7 @@ void drawIcon(QPainter &p, const QPoint &center, const QPixmap &img, const QBrus
 ExperimentalButton::ExperimentalButton(QWidget *parent) : experimental_mode(false), engageable(false), QPushButton(parent) {
   setFixedSize(btn_size, btn_size);
 
-  engage_img = loadPixmap("../assets/tesla_theme/icons/button_home.png", {img_size, img_size});
-  engage_img = engage_img.scaled(engage_img.width() * 1.4, engage_img.height() * 1.4, Qt::KeepAspectRatio);
-  engage_img = recolorBluePixels(engage_img, tesla_theme::blue());
-  experimental_img = engage_img;
+  wheel_img = QIcon("../assets/icons/friday_lateral.svg").pixmap(96, 96);
   QObject::connect(this, &QPushButton::clicked, this, &ExperimentalButton::changeMode);
 }
 
@@ -47,6 +44,10 @@ void ExperimentalButton::updateState(const UIState &s) {
 
 void ExperimentalButton::paintEvent(QPaintEvent *event) {
   QPainter p(this);
-  QPixmap img = experimental_mode ? experimental_img : engage_img;
-  drawIcon(p, QPoint(btn_size / 2, btn_size / 2), img, tesla_theme::panel(0), (isDown() || !engageable) ? 0.6 : 1.0);
+  p.setRenderHint(QPainter::Antialiasing);
+  p.setPen(Qt::NoPen);
+  p.setBrush(experimental_mode ? tesla_theme::blue_dark() : QColor(0, 0, 0, 175));
+  p.drawEllipse(rect().center(), 72, 72);
+  p.setOpacity((isDown() || !engageable) ? 0.5 : 1.0);
+  p.drawPixmap((width() - 96) / 2, (height() - 96) / 2, wheel_img);
 }

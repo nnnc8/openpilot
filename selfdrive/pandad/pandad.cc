@@ -15,6 +15,7 @@
 #include "common/swaglog.h"
 #include "common/timing.h"
 #include "common/util.h"
+#include "selfdrive/pandad/cluster_fallback.h"
 #include "system/hardware/hw.h"
 
 // -- Multi-panda conventions --
@@ -77,6 +78,32 @@ Panda *connect(std::string serial="", uint32_t index=0) {
   return panda.release();
 }
 
+// Runs while card doesn't send anything, see cluster_fallback.h. Without the two settings nothing is sent
+void update_cluster(ClusterFallback &cluster, Panda *panda) {
+  if (!cluster.stale(nanos_since_boot())) return;
+
+  Params params;
+  const bool warn = params.getBool("AssistLossWarning");
+  if (!warn && !cluster.green()) return;
+
+  // other brands use this address for something else
+  AlignedBuffer aligned_buf;
+  const std::string car_params = params.get("CarParams");
+  if (car_params.empty()) return;
+  capnp::FlatArrayMessageReader cmsg(aligned_buf.align(car_params.data(), car_params.size()));
+  if (cmsg.getRoot<cereal::CarParams>().getBrand() != "toyota") return;
+
+  if (auto frame = cluster.next(nanos_since_boot(), warn)) {
+    MessageBuilder msg;
+    auto can = msg.initEvent().initSendcan(1);
+    can[0].setAddress(ClusterFallback::LKAS_HUD);
+    can[0].setDat(kj::arrayPtr(frame->data(), frame->size()));
+    can[0].setSrc(0);
+    panda->can_send(can.asReader());
+    LOGE("no sendcan while steering, clearing the instrument cluster");
+  }
+}
+
 void can_send_thread(std::vector<Panda *> pandas, bool fake_send) {
   util::set_thread_name("pandad_can_send");
 
@@ -85,11 +112,13 @@ void can_send_thread(std::vector<Panda *> pandas, bool fake_send) {
   std::unique_ptr<SubSocket> subscriber(SubSocket::create(context.get(), "sendcan"));
   assert(subscriber != NULL);
   subscriber->setTimeout(100);
+  ClusterFallback cluster;
 
   // run as fast as messages come in
   while (!do_exit && check_all_connected(pandas)) {
     std::unique_ptr<Message> msg(subscriber->receive());
     if (!msg) {
+      if (!fake_send) update_cluster(cluster, pandas[0]);
       continue;
     }
 
@@ -103,6 +132,7 @@ void can_send_thread(std::vector<Panda *> pandas, bool fake_send) {
         panda->can_send(event.getSendcan());
         LOGT("sendcan sent to panda: %s", (panda->hw_serial()).c_str());
       }
+      cluster.update(event.getSendcan(), nanos_since_boot());
     } else {
       LOGE("sendcan too old to send: %" PRIu64 ", %" PRIu64, nanos_since_boot(), event.getLogMonoTime());
     }

@@ -4,6 +4,7 @@
 #include <string>
 
 #include <QButtonGroup>
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QLabel>
 #include <QPushButton>
@@ -24,7 +25,6 @@ class SettingsWindow : public QFrame {
 public:
   explicit SettingsWindow(QWidget *parent = 0);
   void setCurrentPanel(int index, const QString &param = "");
-  bool keepScreenOn = false;
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -37,7 +37,6 @@ signals:
   void scrollToToggle(const QString &param);
 
 private:
-  QPushButton *sidebar_alert_widget;
   QWidget *sidebar_widget;
   QButtonGroup *nav_btns;
   QStackedWidget *panel_widget;
@@ -63,7 +62,8 @@ private:
   ButtonControl *pair_device;
   ButtonControl *resetCalibBtn;
   ButtonControl *flashPandaBtn;
-  SettingsWindow *parentWindow;
+  int serial_taps = 0;
+  QElapsedTimer last_serial_tap;
 };
 
 class TogglesPanel : public ListWidget {
@@ -101,7 +101,6 @@ private:
   bool is_onroad = false;
 
   QLabel *onroadLbl;
-  LabelControl *modelLbl;
   DrivingModelSelectorControl *modelSelector;
   ButtonControl *errorLogBtn;
   ButtonControl *installBtn;
@@ -111,18 +110,4 @@ private:
 
   Params params;
   ParamWatcher *fs_watch;
-};
-
-class TimpilotPanel : public QWidget {
-  Q_OBJECT
-
-private:
-  QStackedLayout* main_layout = nullptr;
-  QWidget* home = nullptr;
-  ForceCarRecognition* setCar = nullptr;
-
-  QWidget* home_widget;
-
-public:
-  explicit TimpilotPanel(QWidget *parent = nullptr);
 };

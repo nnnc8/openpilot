@@ -202,12 +202,7 @@ void CameraWidget::paintGL() {
   std::lock_guard lk(frame_lock);
   if (frames.empty()) return;
 
-  int frame_idx = frames.size() - 1;
-
-  // Always draw latest frame until sync logic is more stable
-  // for (frame_idx = 0; frame_idx < frames.size() - 1; frame_idx++) {
-  //   if (frames[frame_idx].first == draw_frame_id) break;
-  // }
+  int frame_idx = frames.size() - 1;  // always draw the latest frame
 
   // Log duplicate/dropped frames
   if (frames[frame_idx].first == prev_frame_id) {

@@ -82,7 +82,7 @@ def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard):
     raise NotImplementedError("Longitudinal personality not supported")
 
 
-def get_dynamic_follow(v_ego, personality=log.LongitudinalPersonality.standard):
+def get_dynamic_follow(v_ego, personality=log.LongitudinalPersonality.standard, high_speed_gap=False):
   # The Dynamic follow function is adjusted by Marc(cgw1968-5779)
   if personality==log.LongitudinalPersonality.relaxed:
     x_vel =  [0.,  6,   10., 10.01, 15., 27.7]
@@ -91,8 +91,15 @@ def get_dynamic_follow(v_ego, personality=log.LongitudinalPersonality.standard):
     x_vel =  [0.,  6,   10., 10.01, 15., 27.7]
     y_dist = [1.2, 1.25, 1.25,  1.3, 1.3, 1.35]
   elif personality==log.LongitudinalPersonality.aggressive:
-    x_vel =  [0.,  6,   10., 10.01, 15., 27.7]
-    y_dist = [0.95, 1.0, 1.0, 1.05, 1.05,  1.1]
+    if high_speed_gap:
+      # City driving stays close. Above 50 km/h the gap grows to about 42 m at 100 km/h. This is a
+      # compromise against cut-ins: Taiwan's freeway minimum is half the speed in meters (50 m).
+      # km/h:   0    22   36   50    60   70    80    90   100
+      x_vel =  [0.,  6,   10., 13.9, 16.7, 19.4, 22.2, 25., 27.8]
+      y_dist = [0.95, 1.0, 1.05, 1.05, 1.1, 1.18, 1.25, 1.3, 1.35]
+    else:
+      x_vel =  [0.,  6,   10., 10.01, 15., 27.7]
+      y_dist = [0.95, 1.0, 1.0, 1.05, 1.05,  1.1]
   else:
     raise NotImplementedError("Dynamic Follow personality not supported")
   return np.interp(v_ego, x_vel, y_dist)
@@ -385,15 +392,16 @@ class LongitudinalMpc:
     lead_xv = self.extrapolate_lead(x_lead, v_lead, a_lead, a_lead_tau)
     return lead_xv
 
-  def update(self, radarstate, v_cruise, x, v, a, j, personality=log.LongitudinalPersonality.standard, dynamic_follow=False, pitch_rad=0.0):
+  def update(self, radarstate, v_cruise, x, v, a, j, personality=log.LongitudinalPersonality.standard, dynamic_follow=False, pitch_rad=0.0, high_speed_gap=False):
     # t_follow = get_T_FOLLOW(personality)
     v_ego = self.x0[1]
-    t_follow = get_T_FOLLOW(personality) if not dynamic_follow else get_dynamic_follow(v_ego, personality)
+    t_follow = get_T_FOLLOW(personality) if not dynamic_follow else get_dynamic_follow(v_ego, personality, high_speed_gap)
     stop_distance = get_STOP_DISTANCE(personality)
     self.downhill = np.sin(pitch_rad) < -0.04
 
     if self.downhill:
       t_follow += 0.5
+    self.desired_gap = t_follow * v_ego + stop_distance
 
     self.status = radarstate.leadOne.status or radarstate.leadTwo.status
 

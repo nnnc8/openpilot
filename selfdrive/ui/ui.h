@@ -53,8 +53,11 @@ const QColor bg_colors [] = {
   [STATUS_DISENGAGED] = QColor(0x04, 0x08, 0x12, 0xd8),
   [STATUS_OVERRIDE] = QColor(0x6c, 0x74, 0x82, 0xf1),
   [STATUS_ENGAGED] = QColor(0x7a, 0xae, 0xce, 0xe4),
+  // the colours of the alert on the screen
+  [STATUS_WARNING] = QColor(0xda, 0x6f, 0x25, 0xf1),
+  [STATUS_ALERT] = QColor(0xc9, 0x22, 0x31, 0xf1),
   // dpatl {{
-  [STATUS_ALKA] = QColor(0x9f, 0xd1, 0xec, 0xe4),
+  [STATUS_ALKA] = QColor(0x3d, 0x6b, 0x88, 0xf1),
   // }} dpatl
 };
 
@@ -67,22 +70,22 @@ typedef struct UIScene {
   cereal::LongitudinalPlanTOP::AccelerationPersonality accel_personality;
 
   float light_sensor = -1;
+  bool meter_brightness = false;
+  int meter_dimmed_brightness = -1;  // percent, -1 when the instrument cluster isn't dimmed
   bool started, ignition, is_metric, recording_audio, longitudinal_control, alka_active;
+  bool selfdrive_lost = false;  // selfdriveState stopped on this drive, so what it last said may not hold
+  bool steering_paused = false;  // engaged and moving, but not steering
   uint64_t started_frame;
   bool lite = false;
   bool onroadScreenOff;
   bool blind_spot_left;
   bool blind_spot_right;
   bool driving_personalities_ui_wheel;
-  bool experimental_mode;
   bool experimental_mode_via_wheel;
   bool tim_signals;
   bool steering_wheel_car;
   bool turn_signal_left;
   bool turn_signal_right;
-  bool wide_cam; 
-  bool friday_toyota_scene_presets;
-  int toyota_accel_profile;
   int personality_profile;
 } UIScene;
 
@@ -144,7 +147,6 @@ private:
   void setAwake(bool on);
 
 signals:
-  void displayPowerChanged(bool on);
   void interactiveTimeout();
 
 public slots:

@@ -1,6 +1,5 @@
 import struct
-from enum import Enum
-from io import BytesIO, SEEK_CUR, SEEK_END, open  # noqa: F401
+from io import BytesIO
 
 __version__ = "0.11"
 API_VERSION = (0, 11)

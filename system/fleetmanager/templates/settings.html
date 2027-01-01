@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+
+{% block title %}設定{% endblock %}
+
+{% block main %}
+  <h1>設定</h1>
+  <p id="hint" role="status">讀取中</p>
+  <div id="groups"></div>
+
+  <section>
+    <h2>遠端連線</h2>
+    <p class="muted">C3 連上網路時，從你的電腦用 SSH 連進來。只在沒有發動時能連。</p>
+    <a class="outline" href="/remote">設定遠端連線</a>
+  </section>
+
+  <section>
+    <h2>備份</h2>
+    <p class="muted">把上面的設定存成一個檔案，換版本或重設裝置後可以還原。還原前會先列出差異。</p>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <button id="export" class="outline">下載設定檔</button>
+    <button id="choose" class="outline">用設定檔還原</button>
+    <p id="message" role="status"></p>
+  </section>
+
+  <div id="pending" class="selection" hidden>
+    <span id="count"></span>
+    <button id="undo">復原</button>
+    <button id="review" class="go">套用</button>
+  </div>
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <ul id="changes"></ul>
+    <p id="confirm-text"></p>
+    <p id="confirm-error" class="error" role="alert"></p>
+    <div class="actions">
+      <button id="cancel" class="outline">取消</button>
+      <button id="apply" class="primary">套用</button>
+    </div>
+  </dialog>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='settings.js') }}"></script>
+{% endblock %}

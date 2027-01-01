@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QLabel>
-#include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -34,37 +33,4 @@ class PairingPopup : public DialogBase {
 public:
   explicit PairingPopup(QWidget* parent);
   int exec() override;
-};
-
-
-// widget for paired users with prime
-class PrimeUserWidget : public QFrame {
-  Q_OBJECT
-
-public:
-  explicit PrimeUserWidget(QWidget* parent = 0);
-};
-
-
-// widget for paired users without prime
-class PrimeAdWidget : public QFrame {
-  Q_OBJECT
-public:
-  explicit PrimeAdWidget(QWidget* parent = 0);
-};
-
-
-// container widget
-class SetupWidget : public QFrame {
-  Q_OBJECT
-
-public:
-  explicit SetupWidget(QWidget* parent = 0);
-
-signals:
-  void openSettings(int index = 0, const QString &param = "");
-
-private:
-  PairingPopup *popup;
-  QStackedWidget *mainLayout;
 };

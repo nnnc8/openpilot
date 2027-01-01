@@ -4,11 +4,13 @@ import signal
 import time
 
 from cereal import car
+from openpilot.common.git import get_commit
 from openpilot.common.params import Params
 import openpilot.system.manager.manager as manager
-from openpilot.system.manager.process import ensure_running
+from openpilot.system.manager.process import DaemonProcess, ensure_running
 from openpilot.system.manager.process_config import managed_processes, procs
 from openpilot.system.hardware import HARDWARE
+from openpilot.system.updated import previous_version
 
 os.environ['FAKEUPLOAD'] = "1"
 
@@ -38,24 +40,35 @@ class TestManager:
     # TODO: ensure there are blacklisted procs until we have a dedicated test
     assert len(BLACKLIST_PROCS), "No blacklisted procs to test not_run"
 
-  def test_fleetmanager_runs_offroad_only(self, monkeypatch):
+  def test_fleetmanager_can_not_disengage(self):
+    # selfdrived disengages when a process in managerState stops unexpectedly
     fleetmanager = managed_processes["fleetmanager"]
-    monkeypatch.setattr("openpilot.system.manager.process_config.check_packages_and_install", lambda: True)
-    params = Params()
-    CP = car.CarParams.new_message()
+    assert isinstance(fleetmanager, DaemonProcess)
+    assert not fleetmanager.get_process_state_msg().shouldBeRunning
 
-    assert fleetmanager.should_run(False, params, CP)
-    assert not fleetmanager.should_run(True, params, CP)
+  def test_failed_build_is_shown(self, tmp_path, monkeypatch):
+    monkeypatch.setattr(previous_version, "RECORD", tmp_path / "failed_build.json")
+    monkeypatch.setattr(manager, "managed_processes", {})
+    monkeypatch.setattr(manager, "save_bootlog", lambda: None)
+    for previous, extra in ((get_commit(), "some-branch 1234567\nerror: 1/0"), ("another version", None)):
+      previous_version._write_record(previous_version.FailedBuild("1234567890", "some-branch", previous, ["error: 1/0"]))
+      manager.manager_init()
+      alert = Params().get("Offroad_BuildFailed")
+      assert (alert and alert["extra"]) == extra
 
   def test_clear_legacy_top_params_removes_unknown_keys(self):
     params = Params()
-    legacy_path = params.get_param_path("DrivingModel")
+    legacy_path = params.get_param_path(manager.LEGACY_TOP_PARAMS[0])
     with open(legacy_path, "wb") as f:
       f.write(b"legacy")
 
     manager.clear_legacy_top_params(params)
 
     assert not os.path.exists(legacy_path)
+
+  def test_clear_legacy_top_params_keeps_params_in_use(self):
+    in_use = {key.decode() if isinstance(key, bytes) else key for key in Params().all_keys()}
+    assert in_use.isdisjoint(manager.LEGACY_TOP_PARAMS)
 
   def test_set_params_with_default_value(self):
     params = Params()

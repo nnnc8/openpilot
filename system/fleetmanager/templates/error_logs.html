@@ -3,24 +3,12 @@
 {% block title %}錯誤日誌{% endblock %}
 
 {% block main %}
-  <section class="page-section">
-    <div class="section-row">
-      <div>
-        <p class="eyebrow">診斷資訊</p>
-        <h1>錯誤日誌</h1>
-      </div>
-    </div>
-    <div class="route-grid">
-      {% for row in rows %}
-        <a class="route-card compact-card" href="/error_logs/{{ row }}">
-          <div class="route-card-body">
-            <div class="route-card-header">
-              <strong>{{ row }}</strong>
-              <span>查看日誌</span>
-            </div>
-          </div>
-        </a>
-      {% endfor %}
-    </div>
-  </section>
+  <h1>錯誤日誌</h1>
+  <ul class="rows">
+    {% for row in rows %}
+    <li><a href="/error_logs/{{ row }}">{{ row }}</a></li>
+    {% else %}
+    <li>目前沒有錯誤日誌。</li>
+    {% endfor %}
+  </ul>
 {% endblock %}

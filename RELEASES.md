@@ -2,6 +2,7 @@
 ========================
 * 煞停維持：腳鬆開 0.3 秒以上再踩，才會取消維持
 * 煞停維持的兩個選項都沒打開時，和原本一樣
+* 可選：輪胎或定位和平常差很多時，在 P 檔提醒檢查
 
 <!--
 The list above is what the comma three shows before it installs an update. Everything below this comment isn't shown.

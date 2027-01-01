@@ -157,6 +157,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     brakeHoldLost @118;
     bookmarkedByButton @119;
     deviceOverheating @120;
+    tireAlignmentChanged @121;
   }
 }
 

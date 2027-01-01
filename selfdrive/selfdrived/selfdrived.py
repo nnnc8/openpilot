@@ -27,6 +27,7 @@ from openpilot.selfdrive.selfdrived.green_light import GreenLight
 from openpilot.selfdrive.selfdrived.lead_departure import LeadDeparture
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.steering_pause import SteeringPause
+from openpilot.selfdrive.selfdrived.tire_check import TireCheck
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
 
 from openpilot.system.hardware import HARDWARE
@@ -143,6 +144,7 @@ class SelfdriveD(CruiseHelper):
     self.assist_loss = AssistLoss(self.params)
     self.bookmark_button = BookmarkButton(self.params)
     self.reminder_gap = ReminderGap()
+    self.tire_check = TireCheck(self.params)
 
     # some comma three with NVMe experience NVMe dropouts mid-drive that
     # cause loggerd to crash on write, so ignore it only on that platform
@@ -466,6 +468,9 @@ class SelfdriveD(CruiseHelper):
     if gps_ok:
       self.distance_traveled = 0
     self.distance_traveled += abs(CS.vEgo) * DT_CTRL
+
+    if self.tire_check.update(CS, self.sm, self.gps_location_service):
+      self.events.add(EventName.tireAlignmentChanged)
 
     # TODO: fix simulator
     if not SIMULATION or REPLAY:
